@@ -1,6 +1,7 @@
 import type { IpcMain } from 'electron';
 import { app, dialog, nativeImage, nativeTheme, shell, BrowserWindow } from 'electron';
 import log from 'electron-log/main';
+import { declineLegacyBlock, removeLegacyBlock } from '@main/agent-bus/legacy-offer';
 import type { Services } from '@main/services';
 import type { GitDiffKind, IpcChannelName, IpcRequest, IpcResponse, IpcEventName, IpcEvents } from '@shared/ipc-contract';
 import { discoverProjects } from '@main/domain/discovery';
@@ -49,7 +50,6 @@ import { dropHandlers } from '@main/drops/handlers';
 import { keepAwakeHandlers } from '@main/keep-awake/handlers';
 import { UsageService, usageDepsFor } from '@main/usage/service';
 import { LaunchCoalescer, launchKey } from '@main/ipc/shells-launch-coalesce';
-import { ensureAgentStanza, buildOnboardingNudge, nudgeAgentShell } from '@main/chat/onboard';
 import { isManagedMetaprojectSetting } from '@main/repos/settings-repo';
 
 /** `<userData>/usage-debug/` holds the last usage response per provider; undefined outside Electron (unit tests). */
@@ -1736,32 +1736,11 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     return { ok: true as const, nickname: cleaned || null };
   },
 
-  /**
-   * Manual re-onboard: writes the stanza if missing (idempotent) and
-   * always fires the nudge, ignoring `chat_auto_onboard` — the user
-   * explicitly asked for this one, so their earlier opt-out doesn't apply.
-   */
-  'chat:onboard-agent': async (s, { projectId, shellIndex, agent }) => {
-    const project = s.projects.get(projectId);
-    if (!project) throw new Error(`unknown project ${projectId}`);
-    const res = ensureAgentStanza(project.path, agent);
-    if (res.appended) log.info('[chat] onboarded agent (manual)', { cli: agent, file: res.file });
-    try {
-      // Hand nudgeAgentShell a narrow write-only shim rather than
-      // s.ptyManager itself. Passing s.ptyManager as a value escapes it
-      // past the shell-mutation static analyser, which then can't prove
-      // the handler never calls .spawn/.kill. The shim only exposes
-      // write(), which isn't a mutation, and the analyser is happy.
-      nudgeAgentShell(
-        { write: (p, si, d) => s.ptyManager.write(p, si, d) },
-        projectId,
-        shellIndex,
-        buildOnboardingNudge(agent),
-      );
-      log.info('[chat] nudged agent (manual)', { cli: agent, shell: shellIndex });
-    } catch (err) { log.warn('[chat] manual nudge failed', { err: String(err) }); }
-    return { ok: true as const, appended: res.appended, file: res.file };
-  },
+  /** Removes an old chat-bus block from a local project's file, re-checked now; an edited one is left alone. */
+  'agent-bus:legacy-remove': async (s, req) => removeLegacyBlock(s, req),
+
+  /** Keep: remembers the project so the old-block offer never comes back for it. */
+  'agent-bus:legacy-decline': async (s, req) => declineLegacyBlock(s, req),
 
   /**
    * Bootstrap list of every live agent intent for the given project.

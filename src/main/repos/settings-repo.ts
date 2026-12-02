@@ -50,7 +50,8 @@ export const DEFAULT_SETTINGS: SettingsMap = {
     { name: 'opencode',     argv: ['opencode'], icon: '⌬' },
   ],
   'shell_nicknames':               {},
-  'chat_auto_onboard':             true,
+  'agent_bus_legacy_declined':     [],
+  'agent_bus_shell_integration':   true,
 };
 
 type MetaprojectPrivateKey = 'metaproject_restore_grant_v1' | 'metaproject_legacy_assignments_v1';

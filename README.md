@@ -26,6 +26,11 @@ Built on Electron 43, React 18, and TypeScript. The desktop app requires macOS 1
   from any terminal with `tail -f .metaide/activity.jsonl`. On by default;
   turn it off with Settings > General > Workspace > "Record agent activity",
   which stops new log lines and hides the Activity tab (existing logs are kept).
+- Chat tools for agents: Claude Code, Codex and opencode in a metaIDE shell
+  get four tools (send chat, set status, report a bug or idea, read chat)
+  from a local service. metaIDE does not write into `CLAUDE.md` or
+  `AGENTS.md`. Agents typed by hand get the tools in zsh and bash on macOS
+  and Linux. See [docs/agent-bus.md](docs/agent-bus.md).
 
 ### Rich file viewers
 - Markdown editor + preview with `⌘+` / `⌘-` / `⌘0` zoom and
@@ -112,6 +117,7 @@ notarize the artifacts.
 src/
 ├── main/                  # Electron main process
 │   ├── activity/          # Shared agent-memory log (hooks → .metaide/activity.jsonl)
+│   ├── agent-bus/         # Loopback MCP service: chat tools for agents in metaIDE shells
 │   ├── agent-status/      # Agent-state tracker (idle/thinking/needs-input)
 │   ├── claude-hooks/      # Loopback receiver for Claude Code's `http` hooks
 │   ├── db/                # better-sqlite3 handle + migrations

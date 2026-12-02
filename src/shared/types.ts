@@ -161,11 +161,8 @@ export type SettingsMap = {
    * `shells:set-nickname` only.
    */
   'shell_nicknames':               Record<string, string>;
-  /**
-   * Inject a one-time nudge into a supported CLI's shell the first time
-   * metaIDE writes the chat-bus stanza into its project memory file. Off
-   * silences the nudge; the stanza is still written so a fresh shell
-   * picks it up on its own.
-   */
-  'chat_auto_onboard':             boolean;
+  /** Project paths whose owners chose Keep on the old `# metaide-chat-bus` block offer; never asked again. */
+  'agent_bus_legacy_declined':     string[];
+  /** Start local plain zsh/bash shells with metaIDE's startup files so hand-typed agents get the bus tools. No UI. */
+  'agent_bus_shell_integration':   boolean;
 };

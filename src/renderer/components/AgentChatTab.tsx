@@ -177,29 +177,6 @@ export function AgentChatTab({ projectId, selfDevice: selfDeviceProp, focusTick,
   };
 
   /**
-   * Manual re-onboard for an already-running agent. Writes the stanza
-   * (idempotent) and pushes the read-this nudge into the shell. Scoped
-   * to local shells running one of the supported CLIs — remote peers and
-   * unrecognised commands have no chat-bus story.
-   */
-  const onboardAgent = async (r: { projectId: number | null; device: string; shell: number; agent: string }) => {
-    if (r.projectId == null || r.device !== selfDevice) {
-      toast('Re-onboard is only available for local shells', { kind: 'info', timeoutMs: 2000 });
-      return;
-    }
-    if (r.agent !== 'claude' && r.agent !== 'codex' && r.agent !== 'opencode') {
-      toast(`No chat-bus onboarding for ${r.agent}`, { kind: 'info', timeoutMs: 2000 });
-      return;
-    }
-    try {
-      const res = await api.invoke('chat:onboard-agent', { projectId: r.projectId, shellIndex: r.shell, agent: r.agent });
-      toast(res.appended ? `Wrote chat-bus stanza + nudged ${r.agent}` : `Nudged ${r.agent} to re-read stanza`, { kind: 'info', timeoutMs: 2500 });
-    } catch (e) {
-      toast('Onboard failed', { kind: 'error', detail: String(e).replace(/^Error:\s*/, '') });
-    }
-  };
-
-  /**
    * Merged chronological timeline: ambient chat-bus entries + every
    * group's log entries (running and past), sorted by timestamp. The
    * display is the single source of truth for "what happened in this
@@ -334,30 +311,10 @@ export function AgentChatTab({ projectId, selfDevice: selfDeviceProp, focusTick,
                       title={needsName ? `Nickname this ${r.agent} so you can tell it apart from the other ${r.agent} shells` : `Rename ${display}`}
                       aria-label={`Rename ${display}`}
                       onClick={() => void renameAgent(r)}
-                      className={`${showPencilAlways ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'} pl-0.5 py-0.5 ${needsName ? 'text-[--hue-amber]' : 'text-[--text-muted] hover:text-[--text]'}`}
+                      className={`${showPencilAlways ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'} pl-0.5 pr-2 py-0.5 ${needsName ? 'text-[--hue-amber]' : 'text-[--text-muted] hover:text-[--text]'}`}
                     >
                       ✎
                     </button>
-                  )}
-                  {/* Re-onboard: writes the chat-bus stanza (idempotent) and pushes
-                      the read-this nudge into this shell. Only for local shells
-                      running a CLI the chat bus supports. Hidden until hover so
-                      the pill stays compact. */}
-                  {canRename && (r.agent === 'claude' || r.agent === 'codex' || r.agent === 'opencode') && (
-                    <button
-                      title={`Re-teach ${display} about the metaIDE chat bus (writes the stanza if missing and pushes "please read" into this shell)`}
-                      aria-label={`Re-onboard ${display}`}
-                      onClick={() => void onboardAgent(r)}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 pr-2 pl-0.5 py-0.5 text-[--text-muted] hover:text-[--text]"
-                    >
-                      ↻
-                    </button>
-                  )}
-                  {/* Keep the trailing pad consistent when the re-onboard button
-                      is absent (non-supported CLI pills) — the pencil already
-                      used pr-2, so swap it back in via a tiny spacer. */}
-                  {canRename && !(r.agent === 'claude' || r.agent === 'codex' || r.agent === 'opencode') && (
-                    <span className="pr-2" aria-hidden="true" />
                   )}
                 </div>
               );

@@ -14,6 +14,8 @@ import { SessionRegistry, type ShellKey } from './claude-hooks/session-registry'
 import { ClaudeHookReceiver } from './claude-hooks/receiver';
 import { ClaudeHookRuntime } from './claude-hooks/runtime';
 import { createLaunchDecorator } from './claude-hooks/launch-decorator';
+import { createBusDecorator } from './agent-bus/bus-decorator';
+import { rewriteShellLaunch } from './agent-bus/shell-integration/shell-launch';
 import { ViewedShells } from './notifications/viewed-shells';
 import { RemoteViewing } from './notifications/fleet-notices';
 import { ActivityTracker, NoticeRouter } from './notifications/notice-router';
@@ -81,6 +83,10 @@ export interface Services {
    *  "what each agent is doing" badge in the renderer. */
   intent?: import('./chat/intent-watcher').IntentWatcher;
   feedback?: import('./feedback/outbox-watcher').FeedbackWatcher;
+  /** One limiter for agent feedback, shared by the outbox watcher and the bus's `report_issue` tool. */
+  feedbackLimiter?: import('./feedback/rate-limit').RateLimiter;
+  /** Loopback MCP service for agents; attached by `installAgentBus`, absent while it is down. */
+  agentBus?: import('./agent-bus/contract').AgentBusHandle;
   /** safeStorage-backed credential store; attached in createServices once `app` is ready. */
   credentialStore: CredentialStore | null;
 }
@@ -139,9 +145,16 @@ export function buildServices(opts: { dbPath?: string; migrationsDir?: string; h
   const claudeDecorator = createLaunchDecorator({
     sessions: hookSessions, settingsPath: () => hookRuntime.settingsPath(), forwarderEnv: () => hookRuntime.forwarderEnv(),
   });
+  // The agent bus starts after services exist; its handle is read late from `services.agentBus`.
+  let busHandle: () => import('./agent-bus/contract').AgentBusHandle | null = () => null;
+  const busDecorator = createBusDecorator({
+    handle: () => busHandle(),
+    shellIntegrationEnabled: () => settings.get('agent_bus_shell_integration'),
+    rewriteShell: rewriteShellLaunch,
+  });
   const ptyManager = new PtyManager({
     spawnDecorator: (projectId, shellIndex, launch) =>
-      claudeDecorator(projectId, shellIndex, launch),
+      busDecorator(projectId, shellIndex, claudeDecorator(projectId, shellIndex, launch)),
   });
   const watcher = new RootWatcher({ cap: settings.get('max_watched_paths') });
   const hookHistory = new ClaudeHookHistory({
@@ -156,7 +169,7 @@ export function buildServices(opts: { dbPath?: string; migrationsDir?: string; h
     now: () => new Date(),
     uid,
   });
-  return {
+  const services: Services = {
     db, roots, projects, shells, settings, prompts, ptyManager, watcher,
     hookSessions, hookReceiver, hookRuntime, hookHistory, agentStatus: null, groupChat: null,
     viewedShells: new ViewedShells(), remoteViewing: new RemoteViewing(), activity,
@@ -165,4 +178,6 @@ export function buildServices(opts: { dbPath?: string; migrationsDir?: string; h
     homeDir: home, migrationsDir,
     credentialStore: null,
   };
+  busHandle = () => services.agentBus ?? null;
+  return services;
 }

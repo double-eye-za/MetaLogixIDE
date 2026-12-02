@@ -65,8 +65,20 @@ export interface IntentWatcher {
   removeProject(projectId: number): void;
   /** Snapshot of every live intent on a project, for UI bootstrap. */
   list(projectId: number): IntentUpdate[];
+  /** Sets a shell's intent directly (the agent bus's set_status), sharing the outbox path's trim, cap, dedupe and onChanged. */
+  set(projectId: number, input: IntentInput): IntentSetResult;
   stop(): void;
 }
+
+/** One shell's requested intent, before trimming and capping. */
+export interface IntentInput {
+  agent: string;
+  shell: number;
+  text: string;
+}
+
+/** `set` when the badge changed, `unchanged` for a duplicate, `empty` for blank text, `unknown-project` when the project is not watched. */
+export type IntentSetResult = 'set' | 'unchanged' | 'empty' | 'unknown-project';
 
 interface Slot {
   projectId: number;
@@ -166,19 +178,21 @@ export function startIntentWatcher(deps: IntentWatcherDeps): IntentWatcher {
       log.debug('[intent] malformed line ignored', { projectId: slot.projectId, line: line.slice(0, 200) });
       return;
     }
-    const update: IntentUpdate = {
-      agent: req.from.agent,
-      shell: req.from.shell,
-      text: req.text.slice(0, INTENT_TEXT_MAX),
-      ts: new Date().toISOString(),
-    };
+    apply(slot, { agent: req.from.agent, shell: req.from.shell, text: req.text });
+  };
+
+  const apply = (slot: Slot, input: IntentInput): IntentSetResult => {
+    const text = input.text.trim().slice(0, INTENT_TEXT_MAX);
+    if (!text) return 'empty';
+    const update: IntentUpdate = { agent: input.agent, shell: input.shell, text, ts: new Date().toISOString() };
     const prev = slot.state.get(stateKey(update.agent, update.shell));
     // Dedupe: identical text from the same shell is just a retry; the
     // renderer doesn't need to re-render idle timers for nothing.
-    if (prev && prev.text === update.text) return;
+    if (prev && prev.text === update.text) return 'unchanged';
     slot.state.set(stateKey(update.agent, update.shell), update);
     try { deps.onChanged({ projectId: slot.projectId, update }); }
     catch (err) { log.warn('[intent] onChanged threw', { projectId: slot.projectId, err }); }
+    return 'set';
   };
 
   for (const p of deps.projects) add(p);
@@ -191,6 +205,10 @@ export function startIntentWatcher(deps: IntentWatcherDeps): IntentWatcher {
       slot.watcher?.close();
       slot.dirWatcher?.close();
       slots.delete(projectId);
+    },
+    set(projectId, input) {
+      const slot = slots.get(projectId);
+      return slot ? apply(slot, input) : 'unknown-project';
     },
     list(projectId) {
       const slot = slots.get(projectId);

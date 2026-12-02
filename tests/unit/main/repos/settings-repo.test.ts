@@ -577,4 +577,31 @@ describe('SettingsRepo', () => {
       expect(rawFrostTerminal(db)).toBe('true');
     });
   });
+
+  describe('retired chat_auto_onboard key', () => {
+    function rawKeys(db: ReturnType<typeof openDb>): string[] {
+      return (db.prepare('SELECT key FROM settings').all() as { key: string }[]).map((r) => r.key);
+    }
+
+    it('is neither a default nor seeded into a fresh database', () => {
+      const db = openDb(':memory:');
+      runMigrations(db, migrationsDir);
+      new SettingsRepo(db).seedDefaults();
+      expect(Object.keys(DEFAULT_SETTINGS)).not.toContain('chat_auto_onboard');
+      expect(rawKeys(db)).not.toContain('chat_auto_onboard');
+      expect(rawKeys(db)).toContain('agent_bus_legacy_declined');
+    });
+
+    it('tolerates the orphaned row an older build left behind', () => {
+      const db = openDb(':memory:');
+      runMigrations(db, migrationsDir);
+      db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('chat_auto_onboard', 'false');
+      const repo = new SettingsRepo(db);
+      expect(() => repo.seedDefaults()).not.toThrow();
+      const all = repo.getAll();
+      expect(all.agent_bus_legacy_declined).toEqual([]);
+      expect(all.theme).toBe(DEFAULT_SETTINGS.theme);
+      expect(repo.get('agent_bus_shell_integration')).toBe(true);
+    });
+  });
 });

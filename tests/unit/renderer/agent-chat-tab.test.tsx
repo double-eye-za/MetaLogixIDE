@@ -18,6 +18,7 @@ const initial: ChatEntry[] = [{
  * closes over these so each render re-reads them.
  */
 let groupsResponse: GroupView[] = [];
+let rosterRows: unknown[] = [];
 
 vi.mock('@renderer/api', () => ({
   api: {
@@ -27,7 +28,7 @@ vi.mock('@renderer/api', () => ({
       // These two feed hooks AgentChatTab mounts (useChatRoster + useAgentIntent).
       // Returning an empty-but-well-shaped object keeps those hooks' consumers
       // (Map iteration, Array iteration) from blowing up during render.
-      if (ch === 'chat:roster') return Promise.resolve({ rows: [], selfDevice: 'laptop' });
+      if (ch === 'chat:roster') return Promise.resolve({ rows: rosterRows, selfDevice: 'laptop' });
       if (ch === 'intent:list') return Promise.resolve({ updates: [] });
       // Group-chat hook feeds the Start-round affordance. An empty
       // groups list keeps the dock in ambient-chat mode for every test
@@ -42,7 +43,7 @@ vi.mock('@renderer/api', () => ({
 
 import { AgentChatTab } from '@renderer/components/AgentChatTab';
 
-beforeEach(() => { groupsResponse = []; });
+beforeEach(() => { groupsResponse = []; rosterRows = []; });
 afterEach(() => { cleanup(); });
 
 describe('AgentChatTab', () => {
@@ -220,5 +221,16 @@ describe('AgentChatTab dock layout', () => {
     const { container } = render(<AgentChatTab projectId={1} selfDevice="laptop" barMinHeight={44} />);
     await screen.findByText('hello');
     expect((container.querySelector('[data-testid="agent-chat-bar"]') as HTMLElement).style.minHeight).toBe('44px');
+  });
+
+  it('offers no way to re-teach an agent through the project file', async () => {
+    rosterRows = (['claude', 'codex', 'opencode'] as const).map((agent, i) => ({
+      projectId: 1, device: 'laptop', shell: i + 1, agent, label: agent, state: 'idle', mention: `@${agent}`, nickname: null, online: true,
+    }));
+    render(<AgentChatTab projectId={1} selfDevice="laptop" />);
+    await screen.findByRole('button', { name: 'Rename claude' });
+    expect(screen.getAllByRole('button', { name: /^Rename / })).toHaveLength(3);
+    expect(screen.queryAllByRole('button', { name: /onboard|re-teach/i })).toEqual([]);
+    expect(screen.queryByTitle(/chat bus/i)).toBeNull();
   });
 });

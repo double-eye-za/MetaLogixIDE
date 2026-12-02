@@ -73,6 +73,36 @@ export function maybeRotateFeedback(path: string, maxBytes: number = FEEDBACK_MA
   }
 }
 
+/** What an agent supplies for a report; identity comes from the caller, never from the agent's own claims. */
+export interface AgentReportInput {
+  readonly type: 'bug' | 'idea';
+  readonly title: string;
+  readonly description?: string;
+  readonly agent: string;
+  readonly shell?: number;
+}
+
+/**
+ * Builds the full `FeedbackReport` for an agent's report, shared by the outbox watcher and the agent bus's
+ * report_issue tool: title and description capped at `FEEDBACK_LIMITS`, the shell clamped to a non-negative
+ * integer, and the platform context filled in by main so an agent cannot forge it.
+ */
+export function buildAgentReport(input: AgentReportInput, runtime: { appVersion: string }): FeedbackReport {
+  return {
+    type: input.type,
+    title: input.title.slice(0, FEEDBACK_LIMITS.titleMax),
+    description: (input.description ?? '').slice(0, FEEDBACK_LIMITS.descriptionMax),
+    source: { kind: 'agent', agent: input.agent, shellIndex: Math.max(0, Math.trunc(input.shell ?? 0)) },
+    context: {
+      appVersion: runtime.appVersion,
+      osPlatform: process.platform,
+      osRelease: os.release(),
+      terminalEngine: 'unknown',
+      composedAt: new Date().toISOString(),
+    },
+  };
+}
+
 export function startFeedbackWatcher(deps: FeedbackWatcherDeps): FeedbackWatcher {
   const slots = new Map<number, Slot>();
 
@@ -177,19 +207,10 @@ export function startFeedbackWatcher(deps: FeedbackWatcherDeps): FeedbackWatcher
       return;
     }
     const { appVersion, metaprojectOrigin } = deps.runtime();
-    const report: FeedbackReport = {
-      type: parsed.type,
-      title: parsed.title.slice(0, FEEDBACK_LIMITS.titleMax),
-      description: (parsed.description ?? '').slice(0, FEEDBACK_LIMITS.descriptionMax),
-      source: { kind: 'agent', agent: parsed.from.agent, shellIndex: Math.max(0, Math.trunc(parsed.from.shell ?? 0)) },
-      context: {
-        appVersion,
-        osPlatform: process.platform,
-        osRelease: os.release(),
-        terminalEngine: 'unknown',
-        composedAt: new Date().toISOString(),
-      },
-    };
+    const report = buildAgentReport({
+      type: parsed.type, title: parsed.title, description: parsed.description,
+      agent: parsed.from.agent, shell: parsed.from.shell,
+    }, { appVersion });
     const result = submitReport(report, { origin: metaprojectOrigin, limiter: deps.limiter });
     if (!result.ok || !result.submitted) {
       log.warn('[feedback] agent report rejected', { projectId: slot.projectId, agent: parsed.from.agent, reason: result.message });

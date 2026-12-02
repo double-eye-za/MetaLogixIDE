@@ -18,7 +18,20 @@
 // must NOT count as "finished" (AC24-AC26). `/hook-stop-crons` posts a Stop
 // with an empty `background_tasks` but a non-empty `session_crons`, which
 // must still count as "finished" (AC27, `session_crons` is never read).
+//
+// Agent bus (docs/plan agent-bus-mcp §2.6): with `--plugin-dir <dir>` (repeatable, or
+// `--plugin-dir=<dir>`) it loads `<dir>/.mcp.json` and `<dir>/hooks/hooks.json` like real Claude,
+// expanding `${VAR}` from the env, and talks MCP 2026-07-28 (server/discover, tools/list, tools/call)
+// to the `metaide` server. The token is never printed. Commands:
+//   /bus-env                  -> BUS-ENV plugin-dirs=<n> server=<url or none> token=<present|absent>
+//   /bus-tools                -> BUS-TOOLS <comma-separated names>
+//   /bus-instructions         -> BUS-INSTRUCTIONS-BEGIN / <text> / BUS-INSTRUCTIONS-END
+//   /bus-allow <tool>         -> BUS-ALLOW <tool> <yes|no>  (PreToolUse matcher vs mcp__plugin_metaide_metaide__<tool>)
+//   /bus-send <agent> <body>, /bus-read [limit], /bus-status <text>, /bus-report <bug|idea> <title>
+//                             -> BUS-RESULT <text>; a tool the hook does not allow -> BUS-REFUSED approval required
+// Failures print BUS-ERROR <reason>.
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 
 const args = process.argv.slice(2);
@@ -79,6 +92,112 @@ function postHook(body) {
     },
     () => {},
   );
+}
+
+// ─── Agent bus plugin (only present when launched with --plugin-dir <dir>) ──
+const pluginDirs = args.flatMap((a, i) => {
+  if (a.startsWith('--plugin-dir=')) return [a.slice('--plugin-dir='.length)];
+  return a === '--plugin-dir' && args[i + 1] !== undefined ? [args[i + 1]] : [];
+});
+const BUS_VERSION = '2026-07-28';
+const BUS_META = {
+  'io.modelcontextprotocol/protocolVersion': BUS_VERSION,
+  'io.modelcontextprotocol/clientInfo': { name: 'mock-claude', version: '0.0.0' },
+  'io.modelcontextprotocol/clientCapabilities': {},
+};
+
+function expandDollarEnv(value) {
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name) => process.env[name] ?? '');
+}
+
+function readJson(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** The plugin's `metaide` http server with env references expanded, and its PreToolUse matchers. */
+function loadBusPlugin() {
+  for (const dir of pluginDirs) {
+    const server = readJson(join(dir, '.mcp.json'))?.metaide;
+    if (!server || typeof server.url !== 'string') continue;
+    const headers = Object.fromEntries(Object.entries(server.headers ?? {}).map(([k, v]) => [k, expandDollarEnv(String(v))]));
+    const matchers = (readJson(join(dir, 'hooks', 'hooks.json'))?.hooks?.PreToolUse ?? []).map((g) => g.matcher).filter((m) => typeof m === 'string');
+    return { url: expandDollarEnv(server.url), headers, matchers };
+  }
+  return null;
+}
+
+const busPlugin = loadBusPlugin();
+let busNextId = 0;
+
+function busAllowed(tool) {
+  const name = `mcp__plugin_metaide_metaide__${tool}`;
+  return (busPlugin?.matchers ?? []).some((m) => new RegExp(m).test(name));
+}
+
+function parseBusReply(contentType, text) {
+  if (text.trim() === '') return undefined;
+  if (contentType.startsWith('text/event-stream')) {
+    const data = text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).filter(Boolean);
+    return data.length ? JSON.parse(data[data.length - 1]) : undefined;
+  }
+  return JSON.parse(text);
+}
+
+async function busRequest(method, params = {}) {
+  const headers = {
+    'content-type': 'application/json', accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': BUS_VERSION, 'mcp-method': method, ...busPlugin.headers,
+  };
+  if (params.name) headers['mcp-name'] = params.name;
+  const body = { jsonrpc: '2.0', id: busNextId++, method, params: { ...params, _meta: BUS_META } };
+  const res = await fetch(busPlugin.url, { method: 'POST', headers, body: JSON.stringify(body) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const msg = parseBusReply(res.headers.get('content-type') ?? '', text);
+  if (msg?.error) throw new Error(msg.error.message ?? 'error');
+  return msg?.result;
+}
+
+async function busCall(name, toolArgs) {
+  if (!busAllowed(name)) return 'BUS-REFUSED approval required';
+  const result = await busRequest('tools/call', { name, arguments: toolArgs });
+  return `BUS-RESULT ${(result?.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('\n')}`;
+}
+
+/** Runs one /bus-* command; resolves to the line(s) to print. */
+async function busCommand(line) {
+  const [cmd, ...rest] = line.split(' ');
+  const tail = rest.join(' ');
+  if (cmd === '/bus-env') {
+    const token = /^Bearer .+/.test(busPlugin?.headers.Authorization ?? '') ? 'present' : 'absent';
+    return `BUS-ENV plugin-dirs=${pluginDirs.length} server=${busPlugin?.url ?? 'none'} token=${token}`;
+  }
+  if (cmd === '/bus-allow') return `BUS-ALLOW ${tail} ${busAllowed(tail) ? 'yes' : 'no'}`;
+  if (!busPlugin) return 'BUS-ERROR no metaide server configured';
+  if (cmd === '/bus-tools') return `BUS-TOOLS ${((await busRequest('tools/list')).tools ?? []).map((t) => t.name).join(',')}`;
+  if (cmd === '/bus-instructions') return `BUS-INSTRUCTIONS-BEGIN\n${(await busRequest('server/discover'))?.instructions ?? ''}\nBUS-INSTRUCTIONS-END`;
+  if (cmd === '/bus-send') return busCall('send_chat', { to: [{ agent: rest[0] ?? 'human' }], body: rest.slice(1).join(' ') });
+  if (cmd === '/bus-read') return busCall('read_chat', tail ? { limit: Number(tail) } : {});
+  if (cmd === '/bus-status') return busCall('set_status', { text: tail });
+  if (cmd === '/bus-report') return busCall('report_issue', { type: rest[0], title: rest.slice(1).join(' ') });
+  return `BUS-ERROR unknown command ${cmd}`;
+}
+
+let busQueue = Promise.resolve();
+function runBus(line) {
+  busQueue = busQueue.then(async () => {
+    let out;
+    try {
+      out = await busCommand(line);
+    } catch (err) {
+      out = `BUS-ERROR ${err instanceof Error ? err.message : String(err)}`;
+    }
+    process.stdout.write(`${out}\n> `);
+  });
 }
 
 // Text of the /flood footer. Tests match these exactly.
@@ -290,6 +409,8 @@ process.stdin.on('data', (chunk) => {
     const eventName = line.slice('/hook-raw '.length).trim();
     postHook({ hook_event_name: eventName });
     process.stdout.write(`hook: ${eventName}\n> `);
+  } else if (line.startsWith('/bus-')) {
+    runBus(line);
   } else if (line === 'exit' || line === '/quit') {
     process.exit(0);
   } else {

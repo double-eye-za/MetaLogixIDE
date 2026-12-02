@@ -1806,6 +1806,65 @@ Rules:
   mode.
 - A closed lid on battery still sleeps the Mac. The popover says so.
 
+### Agent bus
+
+The agent bus is a loopback MCP service in the main process. It gives
+Claude Code, Codex and opencode in a local metaIDE shell four tools:
+`send_chat`, `set_status`, `report_issue` and `read_chat`. It replaces the
+`# metaide-chat-bus@vN` block that older versions wrote into a project's
+`CLAUDE.md` or `AGENTS.md`. The user guide is `docs/agent-bus.md`.
+
+| Layer | File | Responsibility |
+|---|---|---|
+| Contract | `src/main/agent-bus/contract.ts` | Tool names, env variable names, private paths under `~/.metaide/agent-bus/`, and the Claude and Codex option lists. No I/O. |
+| Composition | `src/main/agent-bus/install.ts` | `installAgentBus` writes the private files, starts the server, binds tokens to PTY `spawn` and revokes them on `exit`. Returns null, logged, on any failure or with `METAIDE_AGENT_BUS_FAIL=1`. `startApp` calls it before `openMainWindow` (`src/main/index.ts:815-818`). |
+| IO | `src/main/agent-bus/http-server.ts` | `node:http` on `127.0.0.1:0`. Checks method, `/mcp/<family>` route, `Host`, no `Origin`, bearer token, 20 requests per second per shell, 64 KiB body and JSON, in that order. |
+| Protocol | `src/main/agent-bus/mcp-handler.ts` | One `createMcpHandler` (`@modelcontextprotocol/server`), built once. Serves the 2026-07-28 protocol and the 2025-06-18 protocol (stateless legacy mode, used by Codex). Drops `Authorization` before the SDK sees the request. |
+| Logic | `src/main/agent-bus/tools.ts` | The four tools over `ChatService`, `IntentWatcher` and the feedback reporter. Strict schemas with no identity fields. |
+| Logic | `src/main/agent-bus/identity-registry.ts` | In-memory per-shell-generation tokens, stored as SHA-256 hashes. |
+| Logic | `src/main/agent-bus/bus-decorator.ts` | PTY spawn decorator. Sets `METAIDE_BUS_*` variables, adds agent options after argv[0], or hands a plain shell to the shell rewriter. Runs after the Claude `--settings` decorator (`src/main/services.ts:150-157`). |
+| Logic | `src/main/agent-bus/integrations/` | The Claude plugin (`--plugin-dir`, `.mcp.json`, PreToolUse allow hook for the four tools), the Codex `-c` options and the opencode config (`OPENCODE_CONFIG`, `--standalone`). |
+| Logic | `src/main/agent-bus/shell-integration/` | zsh (`ZDOTDIR`) and bash (`--posix` + `ENV` for login shells, `--init-file` otherwise) startup files that run the user's files and then define `claude`, `codex` and `opencode` functions. |
+| IO | `src/main/agent-bus/files.ts` | Writes the private files under `~/.metaide/agent-bus/` only, atomically, files 0600 and folders 0700. |
+| Logic | `src/main/agent-bus/connect-watch.ts` | Logs a warning when a detected agent has not connected after 30 s, with the first matching reason. |
+| Logic and IO | `src/main/agent-bus/legacy-block.ts`, `legacy-blocks.ts` | Classifies and strips an old block. Removes only an exact match of a block that v1 to v4 wrote. |
+| Wiring | `src/main/agent-bus/legacy-offer.ts` | Broadcasts `agent-bus:legacy-offer`. Serves `agent-bus:legacy-remove` and `agent-bus:legacy-decline`. |
+| UI | `src/renderer/components/LegacyBlockPrompt.tsx` | The Remove / Keep / Not now banner. |
+
+```mermaid
+flowchart LR
+  subgraph main[Electron main process]
+    D[bus-decorator] -->|issue token| R[identity-registry]
+    P[PtyManager] -->|spawn: bind, exit: revoke| R
+    H[http-server 127.0.0.1] -->|resolve token| R
+    H --> M[mcp-handler]
+    M --> T[tools]
+    T --> C[ChatService]
+    T --> I[IntentWatcher]
+    T --> F[feedback reporter + shared limiter]
+    O[outbox watchers] --> C
+    O --> I
+    O --> F
+  end
+  D -->|env + options| P
+  P --> S[shell / agent]
+  S -->|MCP over HTTP, Bearer token| H
+```
+
+Rules the code keeps:
+
+- **No project file changes when an agent starts.** All private files are
+  under `~/.metaide/agent-bus/`. The old onboarding writer and the chat
+  pane's re-onboard button are gone.
+- **The token is only in the environment.** It is not in argv, on disk or
+  in a log. Each agent expands it from `METAIDE_BUS_TOKEN` itself.
+- **The outbox files stay.** `.metaide/chat-outbox.jsonl`,
+  `intent-outbox.jsonl` and `feedback-outbox.jsonl` are still watched as a
+  deprecated fallback. `report_issue` and the feedback outbox share one
+  rate limiter (`src/main/index.ts:707-709`).
+- **A failed service changes nothing else.** With no handle, the decorator
+  returns the launch unchanged, so shells start as before.
+
 ## Data Flow
 
 1. `MarkdownPreview` calls `renderMarkdown(source)`. This is synchronous.
@@ -1890,6 +1949,29 @@ per-port files that another instance could still be using.
 3. The tracker sends changed identity or state through
    `agent-state:changed`. A new window reads `agent-state:list`.
    An exit removes the renderer entry.
+
+### Agent bus tool call
+
+1. `PtyManager` calls the spawn decorator. The Claude `--settings`
+   decorator runs first, then `bus-decorator`.
+2. `bus-decorator` asks the registry for a new token. It sets
+   `METAIDE_BUS_URL`, `METAIDE_BUS_TOKEN`, `METAIDE_BUS_ROOT` and
+   `METAIDE_BUS_SKIP_FILE`. For an agent argv it adds the agent's options.
+   For a plain zsh or bash shell it rewrites the launch for the shell
+   integration.
+3. `PtyManager` emits `spawn`. The registry binds the pending token to the
+   new generation. Before this step the token does not resolve.
+4. The agent reads its config and sends MCP requests to
+   `<base URL>/<family>` with `Authorization: Bearer <token>`.
+5. `http-server` runs its checks and resolves the token to
+   `{projectId, shellIndex}`. The family comes from the path.
+6. `mcp-handler` builds a fresh `McpServer` for the request, bound to that
+   context, and runs the tool.
+7. The tool calls the chat, intent or feedback service. `send_chat` goes
+   through `chat.append`, the same path as an outbox line, so the message
+   reaches the chat pane and the mentioned shells.
+8. On PTY `exit`, the registry revokes that generation's token and the
+   connect watcher deletes the skip file.
 
 ### Project and app-wide environment variables at spawn
 
@@ -1984,6 +2066,15 @@ inherit it and can raise notifications for that shell, but cannot change
 status dots. Released sessions stop authenticating. The receiver
 authenticates before it buffers the request body.
 
+The agent bus accepts requests only on `127.0.0.1`. The `Host` header must
+match its port and an `Origin` header is refused. Each shell start gets a
+256-bit token in its environment only. The registry stores SHA-256 hashes
+and drops a token when its shell generation exits; a restart drops all of
+them. The bus trusts processes of the same user: such a process can read a
+shell's environment and can already write the outbox files, so the bus does
+not widen the trust boundary. The token and request bodies are never
+logged. Details: `docs/agent-bus.md`, "Security model".
+
 The `agent-state:list` reply and `agent-state:changed` event carry only
 `projectId`, `shellIndex`, `agent` and `state`. No hook message, prompt,
 tool input, tool response, terminal text, session id or credential crosses
@@ -2046,6 +2137,8 @@ the whole side falls back to escaped plain text.
 | Electron `powerSaveBlocker` | electron 43.8.12 | Keep-awake assertion, type `prevent-app-suspension`. On macOS it is a system idle-sleep assertion, not a display one; the E2E suite checks this against `pmset -g assertions`. |
 | `/usr/bin/pmset` | macOS, system | `pmset displaysleepnow` turns the display off for keep-awake. No root needed in practice; this is not documented. `pmset -g assertions` is read in E2E only. |
 | ScreenSaverEngine | macOS, system | Keep-awake darken fallback, launched with `/usr/bin/open`. |
+| `@modelcontextprotocol/server` | 2.4.0, exact pin, Apache-2.0 | Agent bus MCP protocol layer (`createMcpHandler`, `McpServer`). |
+| Claude Code, Codex, opencode | external; tested 2.1.332, 0.172.0, 2.4.3 | Agent bus clients. Older versions are not tested. |
 
 ## Architectural Decisions
 
@@ -2259,3 +2352,20 @@ the whole side falls back to escaped plain text.
 - **`-z` porcelain for the panel status.** Without `-z`, git quotes paths
   with spaces or non-ASCII characters and writes renames as `old -> new`,
   which the diff call could not resolve.
+- **Agents get chat tools through MCP, not a block in project files.** The
+  old `# metaide-chat-bus@vN` block changed shared repository files and
+  made agents guess their shell number. The agent bus derives the shell
+  from a per-shell token and the family from the route, and writes no
+  project file. Old blocks are removed only with the user's consent.
+- **Options per launch, not global agent config.** Claude gets
+  `--plugin-dir`, Codex `-c` options and opencode `OPENCODE_CONFIG`.
+  `CLAUDE_CODE_PLUGIN_DIRS` was rejected because the `env` block in a
+  user's Claude settings overrides it. A `codex` wrapper on `PATH` was
+  rejected because version managers such as mise reorder `PATH` after the
+  shell starts.
+- **opencode gets `--standalone`.** Without it, opencode can run the
+  session in its shared background service, which does not see the
+  shell's environment.
+- **Shell integration for hand-typed agents.** zsh gets a private
+  `ZDOTDIR` and bash (`--posix` with `ENV` for login shells, `--init-file` for the rest). Both run the user's own startup files
+  first. A user alias or function of the same name wins and is logged.

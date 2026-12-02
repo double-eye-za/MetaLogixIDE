@@ -31,6 +31,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { ShortcutsHelp } from './components/ShortcutsHelp';
 import { FeedbackDialog } from './components/FeedbackDialog';
 import { MetaprojectBindPrompt } from './components/MetaprojectBindPrompt';
+import { LegacyBlockPrompt } from './components/LegacyBlockPrompt';
 import type { PaletteRequest, PaletteSeed } from './command-palette-contract';
 import { buildPaletteCommands } from './palette-commands';
 import { paletteKeyAction } from './palette-keys';
@@ -1186,6 +1187,7 @@ function MainApp() {
           )}
         </AnimatePresence>
         <div className="workspace-header-container flex flex-1 flex-col min-h-0 min-w-[360px] overflow-hidden" data-testid="main-column">
+            <LegacyBlockPrompt />
             {!remotePane && !boardVisible && (
               <MetaprojectBindPrompt
                 projectId={localWorkspaceProject?.id ?? null}

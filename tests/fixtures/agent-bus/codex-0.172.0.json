@@ -1,0 +1,65 @@
+{
+  "client": "codex",
+  "clientVersion": "0.172.0",
+  "era": "2025-06-18",
+  "path": "/mcp/codex",
+  "steps": [
+    {
+      "name": "initialize",
+      "source": "reconstructed",
+      "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer <TOKEN>",
+        "content-type": "application/json"
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "clientInfo": { "name": "codex-mcp-client", "version": "0.172.0" }
+        }
+      }
+    },
+    {
+      "name": "notifications/initialized",
+      "source": "reconstructed",
+      "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer <TOKEN>",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2025-06-18"
+      },
+      "body": { "jsonrpc": "2.0", "method": "notifications/initialized" }
+    },
+    {
+      "name": "tools/list",
+      "source": "reconstructed",
+      "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer <TOKEN>",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2025-06-18"
+      },
+      "body": { "jsonrpc": "2.0", "id": 1, "method": "tools/list" }
+    },
+    {
+      "name": "tools/call",
+      "source": "reconstructed",
+      "headers": {
+        "accept": "application/json, text/event-stream",
+        "authorization": "Bearer <TOKEN>",
+        "content-type": "application/json",
+        "mcp-protocol-version": "2025-06-18"
+      },
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": { "name": "read_chat", "arguments": {} }
+      }
+    }
+  ]
+}
