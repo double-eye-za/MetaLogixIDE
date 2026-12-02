@@ -59,7 +59,7 @@ export async function launch(
     }
     const base: Record<string, string | undefined> = {
       ...process.env,
-      HOME: isolatedHome,
+      HOME: isolatedHome, USERPROFILE: isolatedHome,
       SHELL: '/bin/sh',
       METAIDE_TEST_MODE: '1',
       METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

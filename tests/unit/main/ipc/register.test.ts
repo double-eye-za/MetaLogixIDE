@@ -2611,6 +2611,9 @@ describe('git write handlers and project git setup do not block the main process
 
 describe('shells:live-stats', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
+  // These fake `ps` with a shell script on PATH. Windows samples through PowerShell instead
+  // (METAI-16); that path is covered by tests/unit/main/pty/process-stats.test.ts.
+  const posixIt = it.skipIf(process.platform === 'win32');
 
   /** A rig with live shells for `pids` in project 1, and `ps` on PATH replaced by `script` (a sh body). */
   function statsRig(pids: number[], script: string) {
@@ -2632,7 +2635,7 @@ describe('shells:live-stats', () => {
     return () => ipc.handlers.get('shells:live-stats')!({}, undefined) as Promise<{ shells: Array<Record<string, unknown>> }>;
   }
 
-  it('asks ps once for every live pid and maps its CPU and RSS onto each shell', async () => {
+  posixIt('asks ps once for every live pid and maps its CPU and RSS onto each shell', async () => {
     const stats = statsRig([4242, 4343], `[ "$*" = "-o pid=,%cpu=,rss= -p 4242,4343" ] || exit 3\nprintf '  4242  12.5  20480\\n 4343 0.0 1024\\n'`);
     const { shells } = await stats();
     expect(shells).toEqual([
@@ -2641,10 +2644,12 @@ describe('shells:live-stats', () => {
     ]);
   });
 
-  it('gives zero CPU and memory when ps exits non-zero', async () => {
+  posixIt('reports CPU and memory as unknown (null), never hanging, when ps exits non-zero', async () => {
     const stats = statsRig([4242], `printf '4242 50.0 20480\\n'; exit 1`);
     const { shells } = await stats();
-    expect(shells).toEqual([expect.objectContaining({ pid: 4242, cpuPercent: 0, memMB: 0 })]);
+    // METAI-16: a failed sample is "unknown", not 0. The popover shows "–" and a shell is never
+    // badged hanging without a real CPU reading.
+    expect(shells).toEqual([expect.objectContaining({ pid: 4242, cpuPercent: null, memMB: null, hanging: false })]);
   });
 
   it('lets timers run while ps is still running (does not block the main process)', async () => {

@@ -56,7 +56,7 @@ test('Claude permission mode: first-run modal, blocking, argv rewrite, persisten
 
     const launchEnv = {
       ...process.env,
-      HOME: isolatedHome,
+      HOME: isolatedHome, USERPROFILE: isolatedHome,
       METAIDE_TEST_MODE: '1',
       METAIDE_DEFAULT_LAUNCH_FIRST: JSON.stringify({ argv: [shimPath], env: {} }),
       METAIDE_DEFAULT_LAUNCH_SUBSEQUENT: JSON.stringify({ argv: [shimPath, '--continue'], env: {} }),

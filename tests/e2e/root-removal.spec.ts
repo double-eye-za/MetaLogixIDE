@@ -16,7 +16,7 @@ test('removing a root in Settings drops it from the sidebar "Projects" list', as
       // Own user-data dir: the single-instance lock is keyed on it, so a
       // running dev copy of the app would otherwise make this launch quit.
       args: ['.', `--user-data-dir=${join(isolatedHome, 'userData')}`],
-      env: { ...process.env, HOME: isolatedHome, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass' },
+      env: { ...process.env, HOME: isolatedHome, USERPROFILE: isolatedHome, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass' },
     }));
     return { app, isolatedHome, keptRoot, goneRoot };
   });

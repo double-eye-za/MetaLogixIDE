@@ -51,7 +51,7 @@ function launchEnv(home: string): NodeJS.ProcessEnv {
   const claude = makeClaudeShim(home);
   return {
     ...baseEnv(),
-    HOME: home,
+    HOME: home, USERPROFILE: home,
     PATH: `${join(home, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
     METAIDE_TEST_MODE: '1',
     METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

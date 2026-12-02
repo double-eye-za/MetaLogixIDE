@@ -99,7 +99,7 @@ async function relaunch(cur: Harness): Promise<Harness> {
       args: ['.', `--user-data-dir=${join(cur.isolatedHome, 'userData')}`],
       env: {
         ...baseEnv(),
-        HOME: cur.isolatedHome,
+        HOME: cur.isolatedHome, USERPROFILE: cur.isolatedHome,
         SHELL: '/bin/sh',
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

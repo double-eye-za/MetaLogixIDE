@@ -195,7 +195,7 @@ async function launchPeer(scope: LaunchScope, relayPort: number, side: 'HOST' | 
     args: ['.', `--user-data-dir=${join(home, 'userData')}`, '--disable-background-networking', '--disable-features=WebRtcHideLocalIpsWithMdns'],
     env: {
       ...env,
-      HOME: home,
+      HOME: home, USERPROFILE: home,
       SHELL: '/bin/bash',
       METAIDE_TEST_MODE: '1',
       METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

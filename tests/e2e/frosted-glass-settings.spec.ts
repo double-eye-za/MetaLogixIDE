@@ -59,7 +59,7 @@ async function launchGlassApp(opts: { home?: string; userDataDir?: string } = {}
       args: ['.', `--user-data-dir=${userDataDir}`],
       env: {
         ...process.env,
-        HOME: home,
+        HOME: home, USERPROFILE: home,
         SHELL: '/bin/sh',
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

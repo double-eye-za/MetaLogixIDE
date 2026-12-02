@@ -58,7 +58,7 @@ test.beforeAll(async () => {
       args: ['.', `--user-data-dir=${join(home, 'userData')}`],
       env: {
         ...process.env,
-        HOME: home,
+        HOME: home, USERPROFILE: home,
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
         METAIDE_DEFAULT_LAUNCH_FIRST: JSON.stringify({ argv: [shim], env: {} }),

@@ -91,7 +91,7 @@ export async function createBoardProfile(): Promise<BoardProfile> {
           `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${HOST}`,
         ],
         env: {
-          HOME: home,
+          HOME: home, USERPROFILE: home,
           SHELL: '/bin/sh',
           PATH: process.env.PATH ?? '/usr/bin:/bin',
           ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),

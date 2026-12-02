@@ -63,7 +63,7 @@ test('Phase 1 smoke: multi-root, switcher, shell, alive panel, files tab', async
       args: ['.', `--user-data-dir=${join(isolatedHome, 'userData')}`],
       env: {
         ...process.env,
-        HOME: isolatedHome,
+        HOME: isolatedHome, USERPROFILE: isolatedHome,
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
         METAIDE_DEFAULT_LAUNCH_FIRST:      JSON.stringify({ argv: ['node', mockClaude],               env: {} }),

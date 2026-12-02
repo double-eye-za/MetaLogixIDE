@@ -80,7 +80,7 @@ const test = base.extend<{ native: NativeHarness }>({
         args: ['.', `--user-data-dir=${join(home, 'userData')}`],
         env: {
           ...baseEnv(),
-          HOME: home,
+          HOME: home, USERPROFILE: home,
           SHELL: '/bin/sh',
           METAIDE_TEST_MODE: '1',
           METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

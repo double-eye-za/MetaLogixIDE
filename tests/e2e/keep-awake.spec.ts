@@ -70,7 +70,7 @@ async function launchApp(opts: LaunchOpts = {}): Promise<Launched> {
       args: ['.', `--user-data-dir=${join(home, 'userData')}`],
       env: {
         ...process.env,
-        HOME: home,
+        HOME: home, USERPROFILE: home,
         SHELL: '/bin/bash',
         METAIDE_TEST_MODE: '1',
         [KEEP_AWAKE_ENV.darkenLog]: darkenLog,

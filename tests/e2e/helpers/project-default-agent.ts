@@ -99,7 +99,7 @@ export async function restartAgents(h: AgentHarness): Promise<void> {
           args: ['.', `--user-data-dir=${join(h.isolatedHome, 'userData')}`],
           env: {
             ...baseEnv(),
-            HOME: h.isolatedHome,
+            HOME: h.isolatedHome, USERPROFILE: h.isolatedHome,
             SHELL: AGENT_SHELL,
             METAIDE_TEST_MODE: '1',
             METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

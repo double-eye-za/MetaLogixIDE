@@ -42,7 +42,7 @@ test('settings IPC is registered before the initial renderer can invoke it', asy
       args: [`--user-data-dir=${join(isolatedHome, 'userData')}`, '.'],
       env: {
         ...process.env,
-        HOME: isolatedHome,
+        HOME: isolatedHome, USERPROFILE: isolatedHome,
         METAIDE_TEST_MODE: '1',
         ELECTRON_RENDERER_URL: pathToFileURL(rendererPath).href,
       },

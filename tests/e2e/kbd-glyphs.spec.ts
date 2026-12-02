@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     home = scope.tempDir('metaide-kbd-home-');
     app = scope.own(await electron.launch({
       args: ['.', `--user-data-dir=${join(home, 'userData')}`],
-      env: { ...process.env, HOME: home, METAIDE_TEST_MODE: '1' },
+      env: { ...process.env, HOME: home, USERPROFILE: home, METAIDE_TEST_MODE: '1' },
     }));
     win = await app.firstWindow();
     await win.waitForLoadState('domcontentloaded');

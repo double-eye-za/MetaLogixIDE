@@ -97,7 +97,7 @@ async function launchFrostApp(opts: { terminalFrost?: TerminalFrostLevel; home?:
       args: ['.', `--user-data-dir=${userDataDir}`],
       env: {
         ...process.env,
-        HOME: home,
+        HOME: home, USERPROFILE: home,
         // Plain POSIX shell: with the isolated HOME, the user's own shell
         // (zsh) prints its own prompt/setup instead of the `$` the AC8 new-tab
         // check (helpers/focus.ts newShellTab) waits for (same as helpers/focus.ts `launch`).

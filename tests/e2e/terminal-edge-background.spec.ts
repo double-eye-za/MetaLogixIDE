@@ -51,7 +51,7 @@ for (const engine of ['xterm', 'ghostty']) {
         mkdirSync(join(root, 'color-demo', '.git'), { recursive: true });
         launch = scope.own(await electron.launch({
           args: ['.', `--user-data-dir=${join(home, 'userData')}`],
-          env: { ...process.env, HOME: home, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
+          env: { ...process.env, HOME: home, USERPROFILE: home, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
             METAIDE_DEFAULT_LAUNCH_FIRST: JSON.stringify({ argv: ['node', '-e', fixture], env: {} }) },
         }));
         const win = await launch.firstWindow();

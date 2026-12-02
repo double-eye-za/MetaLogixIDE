@@ -80,7 +80,7 @@ async function launchHarness(
       args: ['.', `--user-data-dir=${join(fx.home, 'userData')}`],
       env: {
         ...process.env,
-        HOME: fx.home,
+        HOME: fx.home, USERPROFILE: fx.home,
         SHELL: '/bin/sh',
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',

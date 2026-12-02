@@ -31,7 +31,7 @@ test.beforeAll(async () => {
     const launch = JSON.stringify({ argv: ['node', '-e', SCRIPT], env: {} });
     app = scope.own(await electron.launch({
       args: ['.', `--user-data-dir=${join(home, 'userData')}`],
-      env: { ...process.env, HOME: home, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
+      env: { ...process.env, HOME: home, USERPROFILE: home, METAIDE_TEST_MODE: '1', METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
         METAIDE_DEFAULT_LAUNCH_FIRST: launch, METAIDE_DEFAULT_LAUNCH_SUBSEQUENT: launch },
     }));
     win = await app.firstWindow();

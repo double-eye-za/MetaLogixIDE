@@ -40,7 +40,7 @@ test('full lifecycle: add root → discover → launch shell → echo', async ()
       args: ['.', `--user-data-dir=${join(isolatedHome, 'userData')}`],
       env: {
         ...process.env,
-        HOME: isolatedHome,               // isolate SQLite path
+        HOME: isolatedHome, USERPROFILE: isolatedHome,               // isolate SQLite path
         METAIDE_TEST_MODE: '1',
         METAIDE_CLAUDE_PERMISSION_MODE: 'bypass',
         METAIDE_DEFAULT_LAUNCH_FIRST:      JSON.stringify({ argv: ['node', mockClaude],              env: {} }),
