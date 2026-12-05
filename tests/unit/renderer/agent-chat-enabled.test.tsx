@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@shared/types';
 import { useAgentChatEnabled } from '@renderer/hooks/useAgentChatEnabled';
-import { GeneralPanel } from '@renderer/components/settings/GeneralPanel';
+import { AgentsPanel } from '@renderer/components/settings/AgentsPanel';
 import { AGENT_CHAT_COPY, AGENT_CHAT_TESTIDS } from '@renderer/agent-chat-contract';
 
 const bridge = vi.hoisted(() => ({
@@ -33,14 +33,6 @@ vi.mock('@renderer/api', () => ({
   },
 }));
 
-vi.mock('@renderer/hooks/useTheme', () => ({
-  useTheme: () => ({ mode: 'dark', palette: 'default', effective: 'dark', setMode: () => undefined, setPalette: () => undefined, cycle: () => undefined }),
-}));
-vi.mock('@renderer/fonts/font-settings-context', () => ({ useFontSettings: () => ({ uiFontFamily: null, terminalFontFamily: null }) }));
-vi.mock('@renderer/components/FontControl', () => ({ FontControl: () => null }));
-vi.mock('@renderer/components/settings/TerminalFontSizeControl', () => ({ TerminalFontSizeControl: () => null }));
-vi.mock('@renderer/components/settings/TerminalFontWeightControl', () => ({ TerminalFontWeightControl: () => null, TerminalBoldWeightControl: () => null }));
-vi.mock('@renderer/components/settings/FrostedGlassGroup', () => ({ FrostedGlassGroup: () => null }));
 
 const project = (agentChat?: unknown): Project => ({
   id: 1, rootId: 1, path: '/p', name: 'P', metaprojectProjectId: null, linkedChatChannelId: null,
@@ -107,10 +99,10 @@ describe('useAgentChatEnabled precedence (AC7)', () => {
   });
 });
 
-describe('GeneralPanel agent chat switch (AC1, AC2, AC8, AC10)', () => {
+describe('AgentsPanel agent chat switch (AC1, AC2, AC8, AC10)', () => {
   const toggle = () => screen.getByTestId(AGENT_CHAT_TESTIDS.ideToggle) as HTMLInputElement;
   async function mountPanel() {
-    render(<GeneralPanel fontDiscovery={{ status: 'idle' }} onLoadInstalledFonts={async () => undefined} />);
+    render(<AgentsPanel />);
     await flush();
   }
   const click = async () => { fireEvent.click(toggle()); await flush(); };

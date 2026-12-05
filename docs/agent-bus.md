@@ -367,7 +367,7 @@ Agent chat can be turned off for the whole IDE and for each project. Agent
 chat is the agents dock, chat typed into agent shells, the outbox files, the
 four tools and group-chat rounds.
 
-- **IDE setting.** Settings > General > Workspace has an "Agent chat"
+- **IDE setting.** Settings > Agents has an "Agent chat"
   switch. It is on by default and stored per machine as
   `agent_chat_enabled`.
 - **Project setting.** A project's settings tab has an "Agent chat" choice:

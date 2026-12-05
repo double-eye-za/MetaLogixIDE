@@ -1,4 +1,4 @@
-/** StatusBar port chips follow the "Show ports in the status bar" setting; GeneralPanel loads it with default ON. */
+/** StatusBar port chips follow the "Show ports in the status bar" setting; the General board loads it with default ON. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Project } from '@shared/types';
@@ -21,7 +21,7 @@ vi.mock('@renderer/hooks/usePorts', () => ({
 }));
 
 const { StatusBar } = await import('@renderer/components/StatusBar');
-const { loadBoard } = await import('@renderer/components/settings/GeneralPanel');
+const { loadBoard } = await import('@renderer/components/settings/board-settings');
 
 const project: Project = {
   id: 7, rootId: 1, name: 'demo', path: '/p/demo', config: {},
@@ -49,7 +49,7 @@ describe('StatusBar ports setting', () => {
   });
 });
 
-describe('GeneralPanel board load of show_status_bar_ports', () => {
+describe('General board load of show_status_bar_ports', () => {
   it('defaults to on when unset', async () => {
     expect((await loadBoard()).showPorts).toBe(true);
   });

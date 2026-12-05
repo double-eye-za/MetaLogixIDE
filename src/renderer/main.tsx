@@ -10,6 +10,8 @@ import { applyRootFlags, parseFrostQuery } from './root-flags';
 import './styles.css';
 import './frosted-chrome.css';
 import './frosted-glass-levels.css';
+import './themes/nord.css';
+import './themes/tokyonight.css';
 import 'katex/dist/katex.min.css';
 
 const rootElement = document.getElementById('root');

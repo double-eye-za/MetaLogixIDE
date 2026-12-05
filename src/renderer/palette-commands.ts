@@ -9,6 +9,7 @@ import { SETTINGS_NAV_ITEMS, type SettingsSection } from './components/settings/
 import { KEEP_AWAKE_COPY, KEEP_AWAKE_PRESETS } from '@shared/keep-awake-contract';
 import { DIFF_COPY } from './diff-tab-copy';
 import type { ThemeMode, ThemePalette } from './hooks/useTheme';
+import { FAMILY_LABELS, THEME_FAMILY_IDS } from './theme/theme-contract';
 import { SHORTCUTS, type ShortcutDef, type ShortcutPlatform } from './shortcut-contract';
 import { formatShortcut } from './shortcut-format';
 import { RUNTIME_SHORTCUT_PLATFORM } from './shortcut-platform';
@@ -101,9 +102,12 @@ export function buildPaletteCommands(d: PaletteCommandDeps): PaletteCommand[] {
     { id: 'theme.system', category: 'Theme', title: 'Follow system theme', run: () => d.setThemeMode('system') },
     { id: 'theme.light', category: 'Theme', title: 'Use light theme', run: () => d.setThemeMode('light') },
     { id: 'theme.dark', category: 'Theme', title: 'Use dark theme', run: () => d.setThemeMode('dark') },
-    { id: 'theme.default', category: 'Theme', title: 'Use Default palette', run: () => d.setThemePalette('default') },
-    { id: 'theme.catppuccin', category: 'Theme', title: 'Use Catppuccin palette', run: () => d.setThemePalette('catppuccin') },
-    { id: 'theme.rose-pine', category: 'Theme', title: 'Use Rosé Pine palette', run: () => d.setThemePalette('rose-pine') },
+    ...THEME_FAMILY_IDS.map((family): PaletteCommand => ({
+      id: `theme.${family}`,
+      category: 'Theme',
+      title: `Use ${FAMILY_LABELS[family]} palette`,
+      run: () => d.setThemePalette(family),
+    })),
     { id: 'app.settings', category: 'App', title: 'Open Settings', hint: hint(SHORTCUTS.settings), run: () => d.openSettings() },
     { id: 'app.feedback', category: 'App', title: 'Report a bug / Leave feedback…', run: d.openFeedback },
     ...keepAwakeCommands(d.keepAwake),

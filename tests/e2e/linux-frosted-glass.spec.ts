@@ -39,6 +39,8 @@ import { FROSTED_GLASS_KEYS, toFrostPlatform, type ChromeFrostLevel, type Termin
 import { colourDistance, elementColour, fmtColour, isFrostedChrome, resolveColour, resolveToken } from './helpers/chrome-colour';
 import type { Rgba } from './helpers/mermaid-palette';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
+import { SETTINGS_TAB_COPY } from '../../src/renderer/components/settings/settings-tabs-contract';
 
 const PROJECT = 'linuxglass';
 const LINUX_ONLY = 'Linux frosted glass: runs on linux only';
@@ -112,8 +114,9 @@ async function closePopout(app: ElectronApplication, popout: Page): Promise<void
   await Promise.all([popout.waitForEvent('close'), (await app.browserWindow(popout)).evaluate((w) => w.close())]);
 }
 
-async function openSettings(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
+/** Opens Settings on a tab (Appearance holds the Frosted glass group; Terminal holds Terminal frost). */
+async function openSettings(win: Page, tab: 'Appearance' | 'Terminal' = 'Appearance'): Promise<void> {
+  await openSettingsTab(win, tab);
   await expect(win.getByTestId('settings-modal')).toBeVisible();
 }
 
@@ -141,12 +144,13 @@ async function setFrostChrome(win: Page, on: boolean): Promise<void> {
 
 /** Picks Chrome frost and/or Terminal frost through the Settings UI. Frosted chrome must be on. */
 async function setLevels(win: Page, levels: { chrome?: ChromeFrostLevel; terminal?: TerminalFrostLevel }): Promise<void> {
-  await openSettings(win);
   if (levels.chrome) {
+    await openSettings(win, 'Appearance');
     await win.getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost).getByRole('radio', { name: FROSTED_GLASS_COPY.levels[levels.chrome] }).click();
     await expect.poll(() => storedValue(win, FROSTED_GLASS_KEYS.chromeFrostLevel), { timeout: 2000 }).toBe(levels.chrome);
   }
   if (levels.terminal) {
+    await openSettings(win, 'Terminal');
     await win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost).getByRole('radio', { name: FROSTED_GLASS_COPY.levels[levels.terminal] }).click();
     await expect.poll(() => storedValue(win, FROSTED_GLASS_KEYS.terminalFrostLevel), { timeout: 2000 }).toBe(levels.terminal);
   }
@@ -368,7 +372,8 @@ test('AC12/AC13: Settings shows the Frosted glass group with the switch and both
     await expect(modal.getByRole('group', { name: FROSTED_GLASS_COPY.group }), 'the group is named "Frosted glass"').toHaveCount(1);
     await expect(group.getByRole('switch', { name: FROSTED_GLASS_COPY.frostChrome })).toBeVisible();
     await expect(group.getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost)).toBeVisible();
-    await expect(group.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost)).toBeVisible();
+    // D7: Terminal frost left the group; it lives on the Terminal tab (positive control further down).
+    await expect(group.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost), 'Terminal frost is no longer inside the Frosted glass group').toHaveCount(0);
     // AC12 negative, controlled by the positives above in this same render.
     await expect(modal.getByTestId(FROSTED_GLASS_TESTIDS.material), 'AC12: no Material select on Linux').toHaveCount(0);
     await expect(modal.getByText(FROSTED_GLASS_COPY.material, { exact: true }), 'AC12: no Material label on Linux').toHaveCount(0);
@@ -379,6 +384,35 @@ test('AC12/AC13: Settings shows the Frosted glass group with the switch and both
     await expect(group.getByText(FROSTED_GLASS_COPY.frostChromeHint, { exact: true }), 'AC13: the mac-only hint is not shown').toHaveCount(0);
     await expect(group, 'control: the group has text to scan').toContainText(FROSTED_GLASS_COPY.frostChrome);
     await expect(group, 'AC13: the group never mentions macOS').not.toContainText('macOS');
+
+    // AC4: Terminal frost renders on the Terminal tab on Linux, enabled while Frosted chrome is on (the seeded default).
+    await openSettings(win, 'Terminal');
+    await expect(win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost), 'AC4: Terminal frost on the Terminal tab').toBeVisible();
+    await expect(win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost).getByRole('radio').first()).toBeEnabled();
+    await expect(win.getByTestId('settings-modal').getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost), 'Chrome frost is not on the Terminal tab').toHaveCount(0);
+    await closeSettings(win);
+  } finally {
+    await closeApp(l.app);
+    l.cleanup();
+  }
+});
+
+test('AC4: Terminal frost is disabled with the Appearance hint while Frosted chrome is off, and enabled on the next Terminal show after turning it on', async () => {
+  test.skip(process.platform !== 'linux', LINUX_ONLY);
+  const l = await launchApp();
+  try {
+    const { win } = l;
+    await setFrostChrome(win, false);
+    await openSettings(win, 'Terminal');
+    const radios = win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost).getByRole('radio');
+    await expect(radios.first(), 'Terminal frost disabled while Frosted chrome is off').toBeDisabled();
+    await expect(win.getByText(SETTINGS_TAB_COPY.terminalFrostDisabledHint)).toBeVisible();
+    await closeSettings(win);
+
+    await setFrostChrome(win, true); // on Appearance
+    await openSettings(win, 'Terminal');
+    await expect(radios.first(), 'positive control: enabled with no restart').toBeEnabled();
+    await expect(win.getByText(SETTINGS_TAB_COPY.terminalFrostDisabledHint)).toHaveCount(0);
     await closeSettings(win);
   } finally {
     await closeApp(l.app);

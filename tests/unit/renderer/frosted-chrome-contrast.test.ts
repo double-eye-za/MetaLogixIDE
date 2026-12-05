@@ -27,379 +27,73 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import {
-  CONTRAST_GRAPHIC,
-  CONTRAST_TEXT,
-  REFERENCE_MATERIALS,
-} from '@renderer/markdown/mermaid/paletteContract';
+import { CONTRAST_GRAPHIC, CONTRAST_TEXT, REFERENCE_MATERIALS } from '@renderer/markdown/mermaid/paletteContract';
 import { FROST_ATTR, type SheetContent } from '@renderer/frosted-chrome-contract';
 import {
   CHROME_FROST_LEVELS,
   TERMINAL_FROST_LEVELS,
   type ChromeFrostLevel,
-  type FrostPlatform,
   type TerminalFrostLevel,
 } from '@shared/frosted-glass';
 import { gitStatusTextClass } from '@renderer/git-status-style';
 import { ROOT_HUE_TOKENS, rootHueColour } from '@renderer/root-hue';
-import { MODAL_CLASSES } from '@renderer/modal-glass';
+import type { ThemeFamily } from '@renderer/theme/theme-contract';
 import tailwindColors from 'tailwindcss/colors';
-import { hex, luminance, ratio, type Colour } from './helpers/modal-composite';
+import { hex, luminance, ratio } from './helpers/modal-composite';
+import {
+  ALL_COMBOS,
+  BASE,
+  ENVELOPE,
+  ENVELOPE_HI,
+  ENVELOPE_LO,
+  RENDERER,
+  addSpec,
+  allRules,
+  at,
+  cascade,
+  chip,
+  compositeAlpha,
+  composites,
+  evalColour,
+  evalNumber,
+  lookup,
+  minRatio,
+  over,
+  readCss,
+  regionPath,
+  specificity,
+  splitTop,
+  token,
+  tree,
+  visibleEffect,
+  winners,
+  type Colour,
+  type Combo,
+  type Env,
+  type Region,
+  type Resolved,
+  type Scope,
+  type Spec,
+  type State,
+  type Tree,
+} from './helpers/css-cascade';
 
-const RENDERER = resolve(__dirname, '../../../src/renderer');
-const STYLES = readFileSync(resolve(RENDERER, 'styles.css'), 'utf8');
-const FROSTED = readFileSync(resolve(RENDERER, 'frosted-chrome.css'), 'utf8');
-const LEVELS = readFileSync(resolve(RENDERER, 'frosted-glass-levels.css'), 'utf8');
+const STYLES = readCss('styles.css');
+const FROSTED = readCss('frosted-chrome.css');
 
-type Spec = readonly [number, number, number];
+type Palette = ThemeFamily;
 
-interface Rule {
-  readonly selectors: readonly string[];
-  readonly decls: readonly (readonly [string, string])[];
-  readonly media: readonly string[];
-  readonly order: number;
-}
+/** Families whose values were recorded before this oracle covered the registry: the 26eed37 baseline, the main@6929753 fixture and the pinned lifts, collapses and debts name only these. */
+const LEGACY_FAMILIES = ['default', 'catppuccin', 'rose-pine'] as const satisfies readonly ThemeFamily[];
+type LegacyFamily = (typeof LEGACY_FAMILIES)[number];
+const isLegacy = (c: Combo): boolean => (LEGACY_FAMILIES as readonly string[]).includes(c.palette);
 
-function closingBrace(src: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === '{') depth++;
-    else if (src[i] === '}' && --depth === 0) return i;
-  }
-  throw new Error(`unbalanced brace at ${open}`);
-}
+/** Every registered family × theme; a family added to the registry joins every floor below. */
+const COMBOS: readonly Combo[] = ALL_COMBOS;
+const LEGACY_COMBOS: readonly Combo[] = COMBOS.filter(isLegacy);
+/** Families added with the theme registry: no recorded baseline, so they are held to every floor with no pins. */
+const NEW_COMBOS: readonly Combo[] = COMBOS.filter((c) => !isLegacy(c));
 
-function splitTop(src: string, sep: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (ch === '(' || ch === '[') depth++;
-    else if (ch === ')' || ch === ']') depth--;
-    else if (ch === sep && depth === 0) {
-      parts.push(src.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(src.slice(start).trim());
-  return parts.filter((p) => p.length > 0);
-}
-
-function parseDecls(body: string): [string, string][] {
-  return splitTop(body, ';').flatMap((d) => {
-    const colon = d.indexOf(':');
-    return colon < 0
-      ? []
-      : [[d.slice(0, colon).trim(), d.slice(colon + 1).trim()] as [string, string]];
-  });
-}
-
-/** Flat style rules with their `@media` conditions; other at-rules are skipped. */
-function parseRules(css: string, orderBase: number): Rule[] {
-  const rules: Rule[] = [];
-  const walk = (src: string, media: readonly string[]): void => {
-    let i = 0;
-    while (i < src.length) {
-      const open = src.indexOf('{', i);
-      if (open < 0) return;
-      const semi = src.indexOf(';', i);
-      if (semi >= 0 && semi < open) {
-        i = semi + 1;
-        continue;
-      }
-      const prelude = src.slice(i, open).trim();
-      const close = closingBrace(src, open);
-      const body = src.slice(open + 1, close);
-      if (prelude.startsWith('@media'))
-        walk(body, [...media, prelude.slice('@media'.length).trim()]);
-      else if (!prelude.startsWith('@'))
-        rules.push({
-          selectors: splitTop(prelude, ','),
-          decls: parseDecls(body),
-          media,
-          order: orderBase + rules.length,
-        });
-      i = close + 1;
-    }
-  };
-  walk(css.replace(/\/\*[\s\S]*?\*\//g, ''), []);
-  return rules;
-}
-
-interface El {
-  readonly tag: string;
-  readonly root?: boolean;
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly classes?: readonly string[];
-  /** Utility-class declarations (Tailwind), cascaded as one class ahead of every stylesheet rule. */
-  readonly utility?: readonly (readonly [string, string])[];
-}
-
-function addSpec(a: Spec, b: Spec): Spec {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
-
-const TOKEN = /\[[^\]]+\]|:not\([^)]*\)|:root|::?[\w-]+(?:\([^)]*\))?|\.[\w-]+|\*|[a-z][\w-]*/gy;
-
-function matchAttr(token: string, el: El): boolean {
-  const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(token);
-  if (!m?.[1]) return false;
-  const value = el.attrs[m[1]];
-  return m[2] === undefined ? value !== undefined : value === m[2];
-}
-
-function tokens(compound: string): string[] | null {
-  TOKEN.lastIndex = 0;
-  const found: string[] = [];
-  for (let m = TOKEN.exec(compound); m; m = TOKEN.exec(compound)) found.push(m[0]);
-  return found.join('') === compound ? found : null;
-}
-
-function specificity(compound: string): Spec {
-  return (tokens(compound) ?? []).reduce<Spec>(
-    (s, t) => {
-      if (t === '*') return s;
-      if (t.startsWith(':not(')) return addSpec(s, specificity(t.slice(5, -1)));
-      return /^[a-z]/.test(t) ? addSpec(s, [0, 0, 1]) : addSpec(s, [0, 1, 0]);
-    },
-    [0, 0, 0],
-  );
-}
-
-function matchToken(t: string, el: El): boolean {
-  if (t === '*') return true;
-  if (t === ':root') return el.root === true;
-  if (t.startsWith('[')) return matchAttr(t, el);
-  if (t.startsWith(':not(')) return !matchCompound(t.slice(5, -1), el);
-  if (t.startsWith('.')) return el.classes?.includes(t.slice(1)) === true;
-  return /^[a-z]/.test(t) && el.tag === t;
-}
-
-/** Specificity of a compound selector, or `null` when it does not match `el` (unknown parts never match). */
-function matchCompound(compound: string, el: El): Spec | null {
-  const parts = tokens(compound);
-  return parts?.every((t) => matchToken(t, el)) ? specificity(compound) : null;
-}
-
-/** Specificity of a descendant selector against the element at the end of `path`, or `null`. */
-function matchSelector(selector: string, path: readonly El[]): Spec | null {
-  if (selector.includes('>') || selector.includes('+') || selector.includes('~')) return null;
-  const compounds = selector.split(/\s+/);
-  const last = compounds.pop();
-  const target = path[path.length - 1];
-  if (last === undefined || !target) return null;
-  let spec = matchCompound(last, target);
-  if (!spec) return null;
-  let at = path.length - 2;
-  for (let c = compounds.length - 1; c >= 0; c--) {
-    const compound = compounds[c] ?? '';
-    let found: Spec | null = null;
-    for (; at >= 0 && !found; at--) found = matchCompound(compound, path[at] as El);
-    if (!found) return null;
-    spec = addSpec(spec, found);
-  }
-  return spec;
-}
-
-interface Env {
-  readonly light: boolean;
-  readonly reduceTransparency: boolean;
-}
-
-function mediaMatches(query: string, env: Env): boolean {
-  if (/^\(prefers-color-scheme:\s*light\)$/.test(query)) return env.light;
-  if (/^\(prefers-reduced-transparency:\s*reduce\)$/.test(query)) return env.reduceTransparency;
-  if (/^\(prefers-reduced-transparency:\s*no-preference\)$/.test(query)) return !env.reduceTransparency;
-  return false;
-}
-
-function compareSpec(a: Spec, b: Spec): number {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-}
-
-/** The cascaded declarations of the element at the end of `path`. */
-function cascade(rules: readonly Rule[], path: readonly El[], env: Env): Map<string, string> {
-  const el = path[path.length - 1] as El;
-  const hits: { spec: Spec; order: number; index: number; decl: readonly [string, string] }[] = [];
-  (el.utility ?? []).forEach((decl, index) =>
-    hits.push({ spec: [0, 1, 0], order: -1, index, decl }),
-  );
-  for (const rule of rules) {
-    if (!rule.media.every((q) => mediaMatches(q, env))) continue;
-    const specs = rule.selectors
-      .map((s) => matchSelector(s, path))
-      .filter((s): s is Spec => s !== null);
-    if (specs.length === 0) continue;
-    const spec = specs.sort(compareSpec)[specs.length - 1] as Spec;
-    rule.decls.forEach((decl, index) => hits.push({ spec, order: rule.order, index, decl }));
-  }
-  hits.sort((a, b) => compareSpec(a.spec, b.spec) || a.order - b.order || a.index - b.index);
-  return new Map(hits.map((h) => h.decl));
-}
-
-interface Scope {
-  readonly decls: Map<string, string>;
-  readonly parent?: Scope;
-}
-
-function lookup(name: string, scope: Scope | undefined): { expr: string; scope: Scope } | null {
-  for (let s = scope; s; s = s.parent) {
-    const expr = s.decls.get(name);
-    if (expr !== undefined) return { expr, scope: s };
-  }
-  return null;
-}
-
-function varArgs(expr: string): [string, string | undefined] {
-  const [name, ...rest] = splitTop(expr.slice(4, -1), ',');
-  return [name ?? '', rest.length ? rest.join(',') : undefined];
-}
-
-function evalNumber(expr: string, scope: Scope): number {
-  const e = expr.trim();
-  if (e.startsWith('var(')) {
-    const [name, fallback] = varArgs(e);
-    const hit = lookup(name, scope);
-    if (hit) return evalNumber(hit.expr, hit.scope);
-    if (fallback !== undefined) return evalNumber(fallback, scope);
-    throw new Error(`undefined number ${name}`);
-  }
-  const n = Number(e);
-  if (Number.isNaN(n)) throw new Error(`not a number: ${e}`);
-  return n;
-}
-
-const lin = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const delin = (v: number): number => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-
-function toOklab(rgb: readonly number[]): number[] {
-  const [r, g, b] = rgb.map(lin) as [number, number, number];
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
-function fromOklab([L = 0, A = 0, B = 0]: readonly number[]): Colour['c'] {
-  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
-  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
-  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((v) => Math.min(1, Math.max(0, delin(v)))) as unknown as Colour['c'];
-}
-
-/** `color-mix(in oklab, x p, y)` with premultiplied alpha, as CSS Color 5 specifies. */
-function mixPremultiplied(x: Colour, y: Colour, p: number): Colour {
-  const a = x.a * p + y.a * (1 - p);
-  if (a === 0) return { c: [0, 0, 0], a: 0 };
-  const X = toOklab(x.c);
-  const Y = toOklab(y.c);
-  return { c: fromOklab(X.map((v, i) => (v * x.a * p + (Y[i] ?? 0) * y.a * (1 - p)) / a)), a };
-}
-
-function mixArg(arg: string, scope: Scope): { colour: Colour; pct?: number } {
-  const m = /^(.*?)\s+([\d.]+)%$/.exec(arg.trim());
-  return m?.[1] !== undefined && m[2] !== undefined
-    ? { colour: evalColour(m[1], scope), pct: Number(m[2]) / 100 }
-    : { colour: evalColour(arg, scope) };
-}
-
-function evalRelative(body: string, scope: Scope): Colour {
-  const rest = body.slice('from '.length).trim();
-  const parts = splitTop(rest, ' ');
-  const [origin, r, g, b, slash, alpha] = parts;
-  if (
-    origin === undefined ||
-    `${r} ${g} ${b}` !== 'r g b' ||
-    (slash !== undefined && slash !== '/')
-  )
-    throw new Error(`unsupported relative colour: rgb(${body})`);
-  const base = evalColour(origin, scope);
-  return { c: base.c, a: alpha === undefined ? base.a : evalNumber(alpha, scope) };
-}
-
-function evalRgbFunction(body: string, scope: Scope): Colour {
-  if (body.startsWith('from ')) return evalRelative(body, scope);
-  const nums = body
-    .split(/[\s,/]+/)
-    .filter(Boolean)
-    .map((n) => evalNumber(n, scope));
-  const [r = 0, g = 0, b = 0, a = 1] = nums;
-  return { c: [r / 255, g / 255, b / 255], a };
-}
-
-function evalColour(expr: string, scope: Scope): Colour {
-  const e = expr.trim();
-  if (e.startsWith('var(')) {
-    const [name, fallback] = varArgs(e);
-    const hit = lookup(name, scope);
-    if (hit && hit.expr.trim() !== 'initial') return evalColour(hit.expr, hit.scope);
-    if (fallback !== undefined) return evalColour(fallback, scope);
-    throw new Error(`undefined colour ${name}`);
-  }
-  if (e === 'transparent') return { c: [0, 0, 0], a: 0 };
-  if (e === 'white') return { c: [1, 1, 1], a: 1 };
-  if (/^#[0-9a-f]{6}$/i.test(e)) return { c: hex(e), a: 1 };
-  if (/^#[0-9a-f]{3}$/i.test(e)) return { c: hex(e.replace(/[0-9a-f]/gi, '$&$&')), a: 1 };
-  const fn = /^(rgba?|color-mix)\(([\s\S]*)\)$/.exec(e);
-  if (fn?.[1] === 'color-mix') {
-    const [space, a, b] = splitTop(fn[2] ?? '', ',');
-    if (space !== 'in oklab' || a === undefined || b === undefined)
-      throw new Error(`unsupported color-mix: ${e}`);
-    const x = mixArg(a, scope);
-    const y = mixArg(b, scope);
-    return mixPremultiplied(x.colour, y.colour, x.pct ?? (y.pct === undefined ? 0.5 : 1 - y.pct));
-  }
-  if (fn?.[2] !== undefined) return evalRgbFunction(fn[2].trim(), scope);
-  throw new Error(`unsupported colour: ${e}`);
-}
-
-type Palette = 'default' | 'catppuccin' | 'rose-pine';
-type Theme = 'dark' | 'light' | 'system-dark' | 'system-light';
-type Resolved = 'dark' | 'light';
-
-interface Combo {
-  readonly palette: Palette;
-  readonly theme: Theme;
-  readonly resolved: Resolved;
-  readonly label: string;
-}
-
-const COMBOS: readonly Combo[] = (['default', 'catppuccin', 'rose-pine'] as const).flatMap(
-  (palette) =>
-    (['dark', 'light', 'system-dark', 'system-light'] as const).map((theme) => ({
-      palette,
-      theme,
-      resolved: theme.endsWith('light') ? ('light' as const) : ('dark' as const),
-      label: `${palette}/${theme}`,
-    })),
-);
-
-/** Root state: `platform` is the `data-platform` value Frosted chrome ON sets (`null` when it is off or the platform has no frost); `transparentWindow` marks a Linux window; the levels are the stored settings. */
-interface State {
-  readonly platform: FrostPlatform | null;
-  readonly transparentWindow: boolean;
-  readonly chromeLevel: ChromeFrostLevel;
-  readonly terminalLevel: TerminalFrostLevel;
-  readonly reduceTransparency: boolean;
-}
-
-const at = (
-  chromeLevel: ChromeFrostLevel,
-  terminalLevel: TerminalFrostLevel,
-  reduceTransparency = false,
-  platform: FrostPlatform = 'mac',
-): State => ({ platform, transparentWindow: platform === 'linux', chromeLevel, terminalLevel, reduceTransparency });
-
-const BASE: State = { platform: null, transparentWindow: false, chromeLevel: 'subtle', terminalLevel: 'off', reduceTransparency: false };
 /** #38 with the Frosted terminal setting OFF and ON: chrome Subtle with terminal Off and Subtle. */
 const OFF = at('subtle', 'off');
 const ON = at('subtle', 'subtle');
@@ -414,156 +108,11 @@ const MAC_STATES: readonly (readonly [string, State])[] = [false, true].flatMap(
   ),
 );
 
-const RULES = [
-  ...parseRules(STYLES, 0),
-  ...parseRules(FROSTED, 100_000),
-  ...parseRules(LEVELS, 200_000),
-];
-
-type Region = 'chrome' | 'sheet' | 'card' | 'chat' | 'modal' | 'overlay' | 'sheet-popover';
-
-/** The hook the mac stylesheet resets chrome lifts on for popovers, menus and toasts under the chrome root. */
-const OVERLAY_ATTR = FROST_ATTR.overlay;
-
-interface Tree {
-  readonly scope: Scope;
-  readonly layers: readonly Colour[];
-}
-
-function htmlEl(combo: Combo, state: State): El {
-  const attrs: Record<string, string> = { 'data-palette': combo.palette };
-  if (!combo.theme.startsWith('system')) attrs['data-theme'] = combo.theme;
-  if (state.platform) attrs[FROST_ATTR.platform] = state.platform;
-  if (state.transparentWindow) attrs[FROST_ATTR.transparentWindow] = '';
-  if (state.chromeLevel !== 'subtle') attrs[FROST_ATTR.chromeFrost] = state.chromeLevel;
-  if (state.terminalLevel !== 'off') attrs[FROST_ATTR.terminalFrost] = state.terminalLevel;
-  return { tag: 'html', root: true, attrs };
-}
-
-/** The element path from html down to `region`, with the utility class each element paints in App.tsx, ShellSplit.tsx and ShellTabsBar.tsx (`sheet-popover` is its "Add a shell" popover inside the Shell sheet). */
-function regionPath(combo: Combo, state: State, region: Region, content: SheetContent): El[] {
-  const path: El[] = [
-    htmlEl(combo, state),
-    { tag: 'body', attrs: {} },
-    {
-      tag: 'div',
-      attrs: { [FROST_ATTR.chromeRoot]: '' },
-      utility: [['background-color', 'var(--surface-chrome)']],
-    },
-  ];
-  if (region === 'chat') path.push({ tag: 'div', attrs: { 'data-view': 'chat' } });
-  if (region === 'modal') path.push({ tag: 'div', attrs: {}, classes: [MODAL_CLASSES.layer] });
-  if (region === 'overlay') path.push({ tag: 'div', attrs: { [OVERLAY_ATTR]: '' } });
-  if (region === 'sheet' || region === 'card' || region === 'sheet-popover')
-    path.push({
-      tag: 'main',
-      attrs: { [FROST_ATTR.sheetContent]: content },
-      utility: [['background-color', 'var(--surface-sheet)']],
-    });
-  if (region === 'card')
-    path.push({ tag: 'div', attrs: {}, utility: [['background-color', 'var(--surface-pane)']] });
-  if (region === 'sheet-popover') path.push({ tag: 'div', attrs: { [OVERLAY_ATTR]: '' } });
-  return path;
-}
-
-/** The colour layers a `background` value paints, bottom first: a colour, under any single-colour `linear-gradient(c, c)` images. */
-function backgroundLayers(expr: string, scope: Scope): Colour[] {
-  return splitTop(expr, ',')
-    .reverse()
-    .map((layer) => {
-      const gradient = /^linear-gradient\((.*)\)$/.exec(layer);
-      if (!gradient) return evalColour(layer, scope);
-      const stops = [...new Set(splitTop(gradient[1] ?? '', ','))];
-      if (stops.length !== 1) throw new Error(`unsupported gradient: ${layer}`);
-      return evalColour(stops[0] as string, scope);
-    });
-}
-
-const treeCache = new Map<string, Tree>();
-
-/** Resolved scope of `region` and the background each ancestor-or-self paints, html first. */
-function tree(combo: Combo, state: State, region: Region, content: SheetContent = 'shell'): Tree {
-  const key = JSON.stringify([combo.label, state, region, content]);
-  const cached = treeCache.get(key);
-  if (cached) return cached;
-  const env: Env = {
-    light: combo.theme === 'system-light',
-    reduceTransparency: state.reduceTransparency,
-  };
-  const path = regionPath(combo, state, region, content);
-  let scope: Scope | undefined;
-  const layers: Colour[] = [];
-  path.forEach((_, i) => {
-    const decls = cascade(RULES, path.slice(0, i + 1), env);
-    scope = { decls, parent: scope };
-    const paint = decls.get('background-color') ?? decls.get('background');
-    if (paint !== undefined) layers.push(...backgroundLayers(paint, scope as Scope));
-  });
-  const built = { scope: scope as Scope, layers };
-  treeCache.set(key, built);
-  return built;
-}
-
-function token(t: Tree, name: string): Colour {
-  return evalColour(`var(${name})`, t.scope);
-}
-
-function over(top: Colour, under: Colour): Colour {
-  return {
-    c: top.c.map((v, i) => v * top.a + (under.c[i] ?? 0) * (1 - top.a)) as unknown as Colour['c'],
-    a: 1,
-  };
-}
-
-const [ENVELOPE_LO, ENVELOPE_HI] = REFERENCE_MATERIALS.dark;
-const grey = (i: number, lo: number, hi: number): Colour => {
-  const v = lo + ((hi - lo) * i) / 17;
-  return { c: [v, v, v], a: 1 };
-};
-/** Full black-to-white grey sweep; contrast is not monotonic in the backdrop, so the ends alone are not enough. */
-const ENVELOPE: readonly Colour[] = Array.from({ length: 18 }, (_, i) => grey(i, 0, 1));
-/**
- * Zen-style chrome (a wash below 0.6 alpha, the Strong level) lets the wallpaper bleed through a thin
- * tint, so its guarantee is held over the backdrops a dark (resp. light) vibrancy material can actually paint: a blurred wallpaper under a
- * dark appearance never exceeds mid-grey, and under a light appearance never drops below it.
- */
-const ENVELOPE_DARK: readonly Colour[] = Array.from({ length: 18 }, (_, i) => grey(i, 0, 0.35));
-const ENVELOPE_LIGHT: readonly Colour[] = Array.from({ length: 18 }, (_, i) => grey(i, 0.65, 1));
-
-function envelopeFor(t: Tree): readonly Colour[] {
-  const alpha = lookup('--chrome-glass-alpha', t.scope);
-  if (!alpha || Number(alpha.expr) >= 0.6) return ENVELOPE;
-  const solid = evalColour('var(--chrome-solid)', t.scope);
-  return solid.c[0] + solid.c[1] + solid.c[2] < 1.5 ? ENVELOPE_DARK : ENVELOPE_LIGHT;
-}
-
-function composites(t: Tree): Colour[] {
-  return envelopeFor(t).map((m) => t.layers.reduce((acc, layer) => over(layer, acc), m));
-}
-
-function compositeAlpha(t: Tree): number {
-  return 1 - t.layers.reduce((keep, layer) => keep * (1 - layer.a), 1);
-}
-
-/** Per-channel max of |composite over white − composite over black|, in 0..255 (D11). */
-function visibleEffect(t: Tree): number {
-  const flat = (m: Colour): Colour => t.layers.reduce((acc, layer) => over(layer, acc), m);
-  const lo = flat(ENVELOPE[0] as Colour);
-  const hi = flat(ENVELOPE[ENVELOPE.length - 1] as Colour);
-  return Math.max(...hi.c.map((v, i) => Math.abs(v - (lo.c[i] ?? 0)))) * 255;
-}
-
-function minRatio(fg: Colour, backdrops: readonly Colour[]): number {
-  return Math.min(...backdrops.map((b) => ratio(fg, b)));
-}
-
-function chip(t: Tree, fill: string): Colour[] {
-  return composites(t).map((c) => over(token(t, fill), c));
-}
+const RULES = allRules();
 
 /** Recorded at 26eed37: composite alpha and visible effect of each surface, and terminal text contrast. */
 const BASELINE: Record<
-  `${Palette}/${Resolved}`,
+  `${LegacyFamily}/${Resolved}`,
   {
     readonly chromeAlpha: number;
     readonly sheetAlpha: number;
@@ -713,6 +262,7 @@ function chromeLabels(t: Tree): [string, Colour, Colour[]][] {
 }
 
 const baseKey = (c: Combo): `${Palette}/${Resolved}` => `${c.palette}/${c.resolved}`;
+const legacyKey = (c: Combo): `${LegacyFamily}/${Resolved}` => baseKey(c) as `${LegacyFamily}/${Resolved}`;
 
 interface Fixture {
   readonly commit: string;
@@ -760,6 +310,18 @@ function snapshot(t: Tree): Map<string, string | null> {
   return new Map(FIXTURE.exprs.map((e) => [e, resolvedValue(t, cs, e)]));
 }
 
+/**
+ * The main@6929753 recorder had no `color-mix(in srgb, …)` support, so it recorded `--pane-ring` as unresolved.
+ * The shared engine resolves it now; an unresolved recording of such an expression is compared as "whatever the
+ * engine resolves", which the srgb-mix unit of the accent oracle covers instead.
+ */
+const UNRESOLVED_AT_RECORDING: ReadonlySet<string> = new Set(['var(--pane-ring)']);
+
+function recordedValue(then: readonly number[], i: number, expr: string): string | null | undefined {
+  const was = (then[i] ?? -1) < 0 ? null : (FIXTURE.values[then[i] as number] ?? null);
+  return was === null && UNRESOLVED_AT_RECORDING.has(expr) ? undefined : was;
+}
+
 /** Expressions whose value in `state` differs from the main@6929753 recording of `recorded`, as `region expr: now != then`. */
 function fixtureMismatches(c: Combo, recorded: RecordedState, state: State): string[] {
   return RECORDED_REGIONS.flatMap(([region, content]) => {
@@ -768,8 +330,8 @@ function fixtureMismatches(c: Combo, recorded: RecordedState, state: State): str
     if (!then) return [`${key} not recorded`];
     const now = snapshot(tree(c, state, region, content));
     return FIXTURE.exprs.flatMap((e, i) => {
-      const was = (then[i] ?? -1) < 0 ? null : (FIXTURE.values[then[i] as number] ?? null);
-      return now.get(e) === was ? [] : [`${region}/${content} ${e}: ${now.get(e)} != ${was}`];
+      const was = recordedValue(then, i, e);
+      return was === undefined || now.get(e) === was ? [] : [`${region}/${content} ${e}: ${now.get(e)} != ${was}`];
     });
   });
 }
@@ -1324,8 +886,8 @@ const BASE_TERM_FG = (c: Combo, region: 'sheet' | 'card'): number => {
 };
 
 describe('baseline at 26eed37 (engine without the mac attribute equals the recorded literals)', () => {
-  it.each(COMBOS)('$label', (c) => {
-    const b = BASELINE[baseKey(c)];
+  it.each(LEGACY_COMBOS)('$label', (c) => {
+    const b = BASELINE[legacyKey(c)];
     expect(compositeAlpha(tree(c, BASE, 'chrome'))).toBeCloseTo(b.chromeAlpha, 3);
     expect(compositeAlpha(tree(c, BASE, 'sheet'))).toBeCloseTo(b.sheetAlpha, 3);
     expect(compositeAlpha(tree(c, BASE, 'card'))).toBeCloseTo(b.cardAlpha, 3);
@@ -1345,11 +907,11 @@ describe('baseline at 26eed37 (engine without the mac attribute equals the recor
 describe('Subtle equals main@6929753 (glass-settings AC10)', () => {
   it('the fixture was recorded from main@6929753 for every combination, #38 state and region', () => {
     expect(FIXTURE.commit).toBe('6929753');
-    expect(Object.keys(FIXTURE.entries)).toHaveLength(COMBOS.length * 4 * RECORDED_REGIONS.length);
+    expect(Object.keys(FIXTURE.entries)).toHaveLength(LEGACY_COMBOS.length * 4 * RECORDED_REGIONS.length);
     expect(FIXTURE.exprs.length).toBeGreaterThan(100);
   });
 
-  describe.each(COMBOS)('$label', (c) => {
+  describe.each(LEGACY_COMBOS)('$label', (c) => {
     it.each([
       ['chrome Subtle, terminal Off equals #38 setting OFF', 'off', OFF],
       ['chrome Subtle, terminal Subtle equals #38 setting ON', 'on', ON],
@@ -1362,7 +924,7 @@ describe('Subtle equals main@6929753 (glass-settings AC10)', () => {
 });
 
 describe.each(COMBOS)('$label Frosted chrome OFF and non-mac render pre-#38 (glass-settings AC7, AC25)', (c) => {
-  const stylesOnly = parseRules(STYLES, 0);
+  const stylesOnly = RULES.filter((r) => r.file === 'styles.css' || (r.file.startsWith('themes/') && !r.selectors.some((sel) => sel.includes(FROST_ATTR.platform) || sel.includes(FROST_ATTR.transparentWindow))));
   it.each([false, true])('with Reduce transparency %s, at every stored level, every region matches styles.css alone', (rt) => {
     const env: Env = { light: c.theme === 'system-light', reduceTransparency: rt };
     const drift: string[] = [];
@@ -1517,8 +1079,10 @@ describe.each(COMBOS)('$label terminal frost levels (glass-settings AC14 to AC16
         }
         for (const t of totals) expect(t).toBeGreaterThanOrEqual(chromeAlpha - EPS);
         expect(tooClose).toEqual([]);
-        const pinned = cl === 'subtle' ? COLLAPSES.filter((p) => p.startsWith(`${baseKey(c)} `)) : [];
-        expect(collapsed).toEqual(pinned);
+        if (isLegacy(c)) {
+          const pinned = cl === 'subtle' ? COLLAPSES.filter((p) => p.startsWith(`${baseKey(c)} `)) : [];
+          expect(collapsed).toEqual(pinned);
+        }
       },
     );
 
@@ -1662,7 +1226,7 @@ describe.each(COMBOS)('$label the "Add a shell" popover inside the Shell sheet i
     expect(drift(state)).toEqual([]);
   });
 
-  it.each([
+  (isLegacy(c) ? it : it.skip).each([
     ['off', OFF],
     ['on', ON],
     ['off-rt', at('subtle', 'off', true)],
@@ -1671,8 +1235,8 @@ describe.each(COMBOS)('$label the "Add a shell" popover inside the Shell sheet i
     const then = FIXTURE.entries[`${c.label}|${recorded}|overlay|shell`] as readonly number[];
     const now = snapshot(tree(c, state, 'sheet-popover'));
     const mismatched = FIXTURE.exprs.filter((e, i) => {
-      const was = (then[i] ?? -1) < 0 ? null : (FIXTURE.values[then[i] as number] ?? null);
-      return !POPOVER_HIDDEN.has(e) && now.get(e) !== was;
+      const was = recordedValue(then, i, e);
+      return was !== undefined && !POPOVER_HIDDEN.has(e) && now.get(e) !== was;
     });
     expect(mismatched).toEqual([]);
   });
@@ -1689,7 +1253,7 @@ const SHEET_TEXT_LIFTS: readonly string[] = [
   'rose-pine/light strong',
 ];
 
-describe.each(COMBOS)('$label --text lifts (glass-settings AC32, D17, D24)', (c) => {
+describe.each(LEGACY_COMBOS)('$label --text lifts (glass-settings AC32, D17, D24)', (c) => {
   const palette = token(tree(c, BASE, 'chrome'), '--text');
   const expectLift = (fg: Colour, lifted: boolean, where: string): void => {
     if (lifted) expect(luminance(fg), `${where} darker`).toBeLessThan(luminance(palette));
@@ -1770,7 +1334,7 @@ describe('root --term-fg lift scope (glass-settings AC31, D14)', () => {
   });
 });
 
-describe.each(COMBOS)('$label root --term-fg lift (glass-settings AC31, D14)', (c) => {
+describe.each(LEGACY_COMBOS)('$label root --term-fg lift (glass-settings AC31, D14)', (c) => {
   const today = token(tree(c, BASE, 'chrome'), '--term-fg');
 
   it.each(MAC_STATES)('%s', (_, state) => {
@@ -2013,4 +1577,54 @@ describe('chrome colour inventory (D17)', () => {
   });
 });
 
+/** Every custom property a legacy family overrides on `<html>` in some rule keyed on its `data-palette`. */
+const PALETTE_KEYED = [
+  ...new Set(
+    RULES.filter((r) => r.selectors.some((sel) => /\[data-palette="(catppuccin|rose-pine)"\]/.test(sel))).flatMap((r) =>
+      r.decls.map(([p]) => p).filter((p) => p.startsWith('--')),
+    ),
+  ),
+].sort();
 
+/** The root states AC13 walks: Frosted chrome off, then every mac state. */
+const ROOT_STATES: readonly (readonly [string, State])[] = [['Frosted chrome off', BASE], ...MAC_STATES];
+
+describe.each(NEW_COMBOS)('$label every palette token resolves from its own family (settings-tabs-themes AC13)', (c) => {
+  it('the legacy palette-keyed token set is non-empty', () => {
+    expect(PALETTE_KEYED).toContain('--bg');
+    expect(PALETTE_KEYED).toContain('--chrome-solid');
+  });
+
+  it.each(ROOT_STATES)('%s: html takes every palette-keyed token from a [data-palette] rule of this family', (_, state) => {
+    const path = regionPath(c, state, 'chrome', 'shell').slice(0, 1);
+    const env: Env = { light: c.theme === 'system-light', reduceTransparency: state.reduceTransparency };
+    const won = winners(RULES, path, env);
+    const stray = PALETTE_KEYED.flatMap((name) => {
+      const hit = won.get(name);
+      const own = hit?.source.includes(`[data-palette="${c.palette}"]`) ?? false;
+      if (!hit && legacyOnlyInLevels(name, state)) return [];
+      return own ? [] : [`${name} <- ${hit ? `${hit.file}: ${hit.source}` : 'undeclared'}`];
+    });
+    expect(stray, `${c.label}: tokens inherited from a metaIDE block`).toEqual([]);
+  });
+});
+
+/** Tokens legacy families set only in rules that need an attribute this state lacks (a level, a terminal level or Frosted chrome itself). */
+function legacyOnlyInLevels(name: string, state: State): boolean {
+  const legacy = LEGACY_COMBOS.filter((c) => c.palette !== 'default');
+  return legacy.every((c) => {
+    const path = regionPath(c, state, 'chrome', 'shell').slice(0, 1);
+    return !winners(RULES, path, { light: c.theme === 'system-light', reduceTransparency: state.reduceTransparency }).has(name);
+  });
+}
+
+describe.each(NEW_COMBOS)('$label terminal colours stay the palette values at every level (settings-tabs-themes AC13)', (c) => {
+  it.each(MAC_STATES)('%s', (_, state) => {
+    for (const region of ['chrome', 'sheet', 'card'] as const) {
+      const t = tree(c, state, region);
+      const base = tree(c, BASE, region);
+      for (const name of TERM_TOKENS)
+        expect(resolvedValue(t, [], `var(${name})`), `${c.label} ${region} ${name}`).toBe(resolvedValue(base, [], `var(${name})`));
+    }
+  });
+});

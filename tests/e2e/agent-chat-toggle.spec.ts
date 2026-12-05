@@ -48,7 +48,8 @@ test('AC1/AC2/AC8/AC10: IDE switch is on by default with the hint, toggles with 
     await expect(sw).toBeChecked(); // AC1 default on
     await expect(sw).toHaveAccessibleName(AGENT_CHAT_COPY.ideAriaLabel); // AC10
     const dialog = h.win.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog.getByText(AGENT_CHAT_COPY.ideLabel, { exact: true })).toHaveCount(1);
+    // The Agents tab's section heading is also "Agent chat": count the switch label only, not the h2.
+    await expect(dialog.getByText(AGENT_CHAT_COPY.ideLabel, { exact: true }).and(dialog.locator(':not(h2)'))).toHaveCount(1);
     await expect(dialog.getByText(AGENT_CHAT_COPY.ideHint, { exact: true })).toHaveCount(1);
     // before any change: switch rendered (control) and no notice
     await expect(ideNotice(h.win)).toHaveCount(0);

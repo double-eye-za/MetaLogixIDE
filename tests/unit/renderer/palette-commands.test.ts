@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { buildPaletteCommands, type PaletteCommandDeps } from '@renderer/palette-commands';
 import { PALETTE_COPY, type PaletteCommand } from '@renderer/command-palette-contract';
 import { SETTINGS_NAV_ITEMS } from '@renderer/components/settings/nav-icons';
+import { FAMILY_LABELS, THEME_FAMILY_IDS } from '@renderer/theme/theme-contract';
 import { KEEP_AWAKE_COPY, KEEP_AWAKE_PRESETS } from '@shared/keep-awake-contract';
 
 type DepFn = Exclude<keyof PaletteCommandDeps, 'hasProject' | 'hasPrimary' | 'sidebarOpen' | 'statusBarVisible' | 'platform' | 'keepAwake'>;
@@ -60,9 +61,11 @@ const LEGACY: ReadonlyArray<readonly [string, string, string, string | undefined
   ['theme.system', 'Theme', 'Follow system theme', undefined],
   ['theme.light', 'Theme', 'Use light theme', undefined],
   ['theme.dark', 'Theme', 'Use dark theme', undefined],
-  ['theme.default', 'Theme', 'Use Default palette', undefined],
+  ['theme.default', 'Theme', 'Use metaIDE palette', undefined],
   ['theme.catppuccin', 'Theme', 'Use Catppuccin palette', undefined],
   ['theme.rose-pine', 'Theme', 'Use Rosé Pine palette', undefined],
+  ['theme.nord', 'Theme', 'Use Nord palette', undefined],
+  ['theme.tokyonight', 'Theme', 'Use Tokyo Night palette', undefined],
   ['app.settings', 'App', 'Open Settings', '⌘,'],
   ['app.feedback', 'App', 'Report a bug / Leave feedback…', undefined],
 ];
@@ -104,6 +107,8 @@ const EFFECTS: ReadonlyArray<readonly [string, DepFn, readonly unknown[]]> = [
   ['theme.default', 'setThemePalette', ['default']],
   ['theme.catppuccin', 'setThemePalette', ['catppuccin']],
   ['theme.rose-pine', 'setThemePalette', ['rose-pine']],
+  ['theme.nord', 'setThemePalette', ['nord']],
+  ['theme.tokyonight', 'setThemePalette', ['tokyonight']],
   ['app.settings', 'openSettings', []],
   ['app.feedback', 'openFeedback', []],
   ['term.new', 'openNewTerminal', [false]],
@@ -125,6 +130,11 @@ describe('buildPaletteCommands', () => {
     const ids = buildPaletteCommands(deps().deps).map((c) => c.id);
     expect(ids).toHaveLength(LEGACY.length + 2 + SETTINGS_NAV_ITEMS.length);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('has one "Use <Label> palette" row per registered family, in registry order (AC15, D16)', () => {
+    const rows = buildPaletteCommands(deps().deps).filter((c) => c.id.startsWith('theme.') && c.title.endsWith(' palette'));
+    expect(rows.map((c) => [c.id, c.title])).toEqual(THEME_FAMILY_IDS.map((f) => [`theme.${f}`, `Use ${FAMILY_LABELS[f]} palette`]));
   });
 
   it('titles the sidebar command after the current sidebar state', () => {
@@ -153,6 +163,10 @@ describe('buildPaletteCommands', () => {
     const rows = buildPaletteCommands(d).filter((c) => c.category === 'Settings');
     expect(rows.map((c) => c.title)).toEqual([
       'Settings: General',
+      'Settings: Appearance',
+      'Settings: Terminal',
+      'Settings: Agents',
+      'Settings: Notifications',
       'Settings: Root directories',
       'Settings: Launch commands',
       'Settings: Environment',

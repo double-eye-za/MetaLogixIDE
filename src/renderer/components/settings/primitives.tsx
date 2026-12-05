@@ -24,11 +24,13 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 interface SectionProps {
   readonly title: string;
   readonly hint?: string;
+  /** Test id for the hint paragraph, so a hint repeated on two tabs stays unique (AC8). */
+  readonly hintTestId?: string;
   readonly children: ReactNode;
 }
 
 /** General-board section: a `section` labelled by a muted uppercase `h2` (source text kept as written, so its accessible name is `title`), an optional hint, then its rows. */
-export function SettingsSection({ title, hint, children }: SectionProps) {
+export function SettingsSection({ title, hint, hintTestId, children }: SectionProps) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3.5">
@@ -36,7 +38,11 @@ export function SettingsSection({ title, hint, children }: SectionProps) {
         <h2 id={id} className="m-0 text-xs font-semibold uppercase tracking-[0.05em] text-[--text-muted]">
           {title}
         </h2>
-        {hint && <p className="text-xs text-[--text-muted]">{hint}</p>}
+        {hint && (
+          <p className="text-xs text-[--text-muted]" data-testid={hintTestId}>
+            {hint}
+          </p>
+        )}
       </div>
       {children}
     </section>

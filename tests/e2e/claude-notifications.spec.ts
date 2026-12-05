@@ -47,6 +47,7 @@ import {
   hookCredentials, postRawHook, closeApp, guardedLaunch,
 } from './helpers/claude-harness';
 import { electronOptions } from './helpers/agent-status-harness';
+import { settingsTabButton } from './helpers/settings-nav';
 
 type ClaudePathSnapshot =
   | { present: false }
@@ -584,6 +585,7 @@ test.describe('Claude Code system notifications', () => {
 
       // AC20: both on by default.
       await h.win.getByTestId('settings-open').click();
+      await settingsTabButton(h.win, 'Notifications').click();
       const settingsModal = h.win.getByTestId('settings-modal');
       await expect(settingsModal).toBeVisible({ timeout: 5000 });
       const needsInputToggle = settingsModal.getByTestId('notify-needs-input-toggle');
@@ -630,6 +632,7 @@ test.describe('Claude Code system notifications', () => {
         return { app, win };
       });
       await win2.getByTestId('settings-open').click();
+      await settingsTabButton(win2, 'Notifications').click();
       const modal2 = win2.getByTestId('settings-modal');
       await expect(modal2).toBeVisible({ timeout: 5000 });
       await expect(modal2.getByTestId('notify-finished-toggle'), 'AC20 toggle persisted across restart').not.toBeChecked();

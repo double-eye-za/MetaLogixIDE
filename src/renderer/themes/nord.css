@@ -1,0 +1,533 @@
+/*
+ * Nord theme family (data-palette="nord"): Polar Night dark and Snow Storm light.
+ * Source: https://www.nordtheme.com (MIT). The light-mode terminal ANSI set is derived from
+ * Nord's hues for contrast on Snow Storm, not an official Nord port (D14).
+ * Holds every Nord block: base tokens, frosted Subtle/Medium/Strong, each in dark, light and
+ * system-light. Owned by Agent 4 (plan §5); see THIRD-PARTY-NOTICES.txt.
+ */
+
+/* Base tokens. Dark is Polar Night (nord0-3) with Snow Storm text; light is Snow Storm with
+ * Polar Night text. The light ANSI set is a derived Nord set, not official (D14). */
+:root[data-palette="nord"] {
+  --bg: #2e3440;
+  --panel: #3b4252;
+  --panel-strong: #3b4252;
+  --chat-surface: #2e3440;
+  --chat-row-hover: #3b4252;
+  --scrollbar-thumb: #4c566a;
+  --scrollbar-thumb-hover: #616e88;
+  --border: #434c5e;
+  --input-bg: #2e3440;
+  --input-border: #616e88;
+  --text: #eceff4;
+  --text-muted: #a9b3c5;
+  --accent: #88c0d0;
+  --accent-text: #2e3440;
+  --term-fg: #d8dee9;
+  --term-cursor: #d8dee9;
+  --term-selection: #434c5e;
+  --term-black: #3b4252;
+  --term-red: #bf616a;
+  --term-green: #a3be8c;
+  --term-yellow: #ebcb8b;
+  --term-blue: #81a1c1;
+  --term-magenta: #b48ead;
+  --term-cyan: #88c0d0;
+  --term-white: #e5e9f0;
+  --term-bright-black: #4c566a;
+  --term-bright-red: #bf616a;
+  --term-bright-green: #a3be8c;
+  --term-bright-yellow: #ebcb8b;
+  --term-bright-blue: #81a1c1;
+  --term-bright-magenta: #b48ead;
+  --term-bright-cyan: #8fbcbb;
+  --term-bright-white: #eceff4;
+  --icon-md: #88c0d0;
+  --icon-img: #d08770;
+  --icon-code: #ebcb8b;
+  --icon-mute: #a9b3c5;
+  --danger: #d9848c;
+  --agent-idle: #a3be8c;
+  --agent-busy: #ebcb8b;
+  --agent-blocked: #e0949b;
+  --hljs-comment: #8b95a9;
+  --hljs-keyword: #81a1c1;
+  --hljs-string: #a3be8c;
+  --hljs-number: #b48ead;
+  --hljs-function: #88c0d0;
+  --hljs-title: #88c0d0;
+  --hljs-variable: #d8dee9;
+  --hljs-attr: #8fbcbb;
+  --hljs-tag: #81a1c1;
+  --hljs-name: #81a1c1;
+  --hljs-type: #8fbcbb;
+  --hljs-literal: #81a1c1;
+  --hljs-meta: #d08770;
+  --hljs-symbol: #ebcb8b;
+  --hljs-doctag: #81a1c1;
+  --hljs-selector: #8fbcbb;
+  --hljs-emphasis: #eceff4;
+  --hljs-strong: #eceff4;
+  --hue-orange-default: #d08770;
+  --accent-soft-text: color-mix(in oklab, var(--accent) 48%, var(--text));
+}
+
+:root[data-palette="nord"][data-theme="light"] {
+  --bg: #eceff4;
+  --panel: #e5e9f0;
+  --panel-strong: #d8dee9;
+  --chat-surface: #eceff4;
+  --chat-row-hover: #e5e9f0;
+  --scrollbar-thumb: #a3abba;
+  --scrollbar-thumb-hover: #7b88a1;
+  --border: #c2c9d6;
+  --input-bg: #eceff4;
+  --input-border: #7b88a1;
+  --text: #2e3440;
+  --text-muted: #4c566a;
+  --accent: #415c64;
+  --accent-text: #fff;
+  --term-fg: #2e3440;
+  --term-cursor: #2e3440;
+  --term-selection: #d8dee9;
+  --term-black: #3b4252;
+  --term-red: #bf616a;
+  --term-green: #7c906a;
+  --term-yellow: #9b865c;
+  --term-blue: #708ca8;
+  --term-magenta: #a07e9a;
+  --term-cyan: #66909c;
+  --term-white: #4c566a;
+  --term-bright-black: #4c566a;
+  --term-bright-red: #bf616a;
+  --term-bright-green: #7c906a;
+  --term-bright-yellow: #9b865c;
+  --term-bright-blue: #5e81ac;
+  --term-bright-magenta: #a07e9a;
+  --term-bright-cyan: #6d8f8e;
+  --term-bright-white: #2e3440;
+  --icon-md: #5e81ac;
+  --icon-img: #a06856;
+  --icon-code: #8a6f3e;
+  --icon-mute: #4c566a;
+  --danger: #a54e57;
+  --agent-idle: #4e6b3c;
+  --agent-busy: #75602d;
+  --agent-blocked: #a5434d;
+  --hljs-comment: #4c566a;
+  --hljs-keyword: #5778a0;
+  --hljs-string: #6a7b5b;
+  --hljs-number: #8b6d85;
+  --hljs-function: #577b85;
+  --hljs-title: #577b85;
+  --hljs-variable: #2e3440;
+  --hljs-attr: #5e7c7b;
+  --hljs-tag: #5778a0;
+  --hljs-name: #5778a0;
+  --hljs-type: #5e7c7b;
+  --hljs-literal: #5778a0;
+  --hljs-meta: #a06856;
+  --hljs-symbol: #8a6f3e;
+  --hljs-doctag: #5778a0;
+  --hljs-selector: #5e7c7b;
+  --hljs-emphasis: #2e3440;
+  --hljs-strong: #2e3440;
+  --hue-orange-default: #a06856;
+  --accent-soft-text: color-mix(in oklab, var(--accent) 65%, var(--text));
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-palette="nord"]:not([data-theme]) {
+    --bg: #eceff4;
+    --panel: #e5e9f0;
+    --panel-strong: #d8dee9;
+    --chat-surface: #eceff4;
+    --chat-row-hover: #e5e9f0;
+    --scrollbar-thumb: #a3abba;
+    --scrollbar-thumb-hover: #7b88a1;
+    --border: #c2c9d6;
+    --input-bg: #eceff4;
+    --input-border: #7b88a1;
+    --text: #2e3440;
+    --text-muted: #4c566a;
+    --accent: #415c64;
+    --accent-text: #fff;
+    --term-fg: #2e3440;
+    --term-cursor: #2e3440;
+    --term-selection: #d8dee9;
+    --term-black: #3b4252;
+    --term-red: #bf616a;
+    --term-green: #7c906a;
+    --term-yellow: #9b865c;
+    --term-blue: #708ca8;
+    --term-magenta: #a07e9a;
+    --term-cyan: #66909c;
+    --term-white: #4c566a;
+    --term-bright-black: #4c566a;
+    --term-bright-red: #bf616a;
+    --term-bright-green: #7c906a;
+    --term-bright-yellow: #9b865c;
+    --term-bright-blue: #5e81ac;
+    --term-bright-magenta: #a07e9a;
+    --term-bright-cyan: #6d8f8e;
+    --term-bright-white: #2e3440;
+    --icon-md: #5e81ac;
+    --icon-img: #a06856;
+    --icon-code: #8a6f3e;
+    --icon-mute: #4c566a;
+    --danger: #a54e57;
+    --agent-idle: #4e6b3c;
+    --agent-busy: #75602d;
+    --agent-blocked: #a5434d;
+    --hljs-comment: #4c566a;
+    --hljs-keyword: #5778a0;
+    --hljs-string: #6a7b5b;
+    --hljs-number: #8b6d85;
+    --hljs-function: #577b85;
+    --hljs-title: #577b85;
+    --hljs-variable: #2e3440;
+    --hljs-attr: #5e7c7b;
+    --hljs-tag: #5778a0;
+    --hljs-name: #5778a0;
+    --hljs-type: #5e7c7b;
+    --hljs-literal: #5778a0;
+    --hljs-meta: #a06856;
+    --hljs-symbol: #8a6f3e;
+    --hljs-doctag: #5778a0;
+    --hljs-selector: #5e7c7b;
+    --hljs-emphasis: #2e3440;
+    --hljs-strong: #2e3440;
+    --hue-orange-default: #a06856;
+    --accent-soft-text: color-mix(in oklab, var(--accent) 65%, var(--text));
+  }
+}
+
+/* Frosted chrome Subtle: solids, alphas and lifted labels (mirrors frosted-chrome.css). */
+:root[data-platform][data-palette="nord"] {
+  --chrome-solid: #242933;
+  --chrome-glass-alpha: 0.805;
+  --sheet-solid: #2e3440;
+  --pane-solid: #2b303b;
+  --terminal-glass-alpha: 0.18;
+  --terminal-pane-alpha: 0.18;
+  --terminal-medium-glass-alpha: 0;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text-muted: #ced5e0;
+  --chrome-chip-text: #a6d0dc;
+  --terminal-text-muted: #c8cfdb;
+  --terminal-medium-text-muted: #c8cfdb;
+  --terminal-strong-text-muted: #c8cfdb;
+  --chrome-hue-pink: #efbcc0;
+  --chrome-git-modified: #ebcb8b;
+  --chrome-git-added: #bcd2a9;
+  --chrome-git-deleted: #efbcc0;
+  --chrome-git-untracked: #a6d0dc;
+  --chrome-accent-label: #a6d0dc;
+  --chrome-hue-cyan: #a6d0dc;
+  --chrome-hue-yellow: #ebcb8b;
+  --chrome-hue-purple: #cbaec5;
+  --chrome-danger: #efbcc0;
+  --chrome-agent-idle: #b0c99b;
+  --chrome-agent-busy: #ebcb8b;
+  --chrome-agent-blocked: #e6a3a9;
+  --chrome-focus-ring: #88c0d0;
+  --panel: #3b4252;
+  --panel-strong: #3b4252;
+  --chat-surface: #2e3440;
+}
+
+:root[data-platform][data-palette="nord"][data-theme="light"] {
+  --chrome-solid: #f9fafc;
+  --chrome-glass-alpha: 0.86;
+  --sheet-solid: #eceff4;
+  --pane-solid: #eef1f5;
+  --terminal-glass-alpha: 0;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text-muted: #434c5e;
+  --chrome-chip-text: #34525a;
+  --terminal-text-muted: #434c5e;
+  --terminal-medium-text-muted: #434c5e;
+  --terminal-strong-text-muted: #434c5e;
+  --chrome-hue-pink: #8a3640;
+  --chrome-git-modified: #5f4c22;
+  --chrome-git-added: #42573a;
+  --chrome-git-deleted: #8a3640;
+  --chrome-git-untracked: #30555f;
+  --chrome-accent-label: #3b5d67;
+  --chrome-hue-cyan: #30555f;
+  --chrome-hue-yellow: #5f4c22;
+  --chrome-hue-purple: #6b4c66;
+  --chrome-danger: #8a3640;
+  --chrome-agent-idle: #4e6b3c;
+  --chrome-agent-busy: #75602d;
+  --chrome-agent-blocked: #a5434d;
+  --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+  --panel: #e5e9f0;
+  --panel-strong: #d8dee9;
+  --chat-surface: #eceff4;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="nord"]:not([data-theme]) {
+    --chrome-solid: #f9fafc;
+    --chrome-glass-alpha: 0.86;
+    --sheet-solid: #eceff4;
+    --pane-solid: #eef1f5;
+    --terminal-glass-alpha: 0;
+    --terminal-pane-alpha: 0;
+    --terminal-medium-glass-alpha: 0;
+    --terminal-medium-pane-alpha: 0;
+    --terminal-strong-glass-alpha: 0;
+    --terminal-strong-pane-alpha: 0;
+    --chrome-text-muted: #434c5e;
+    --chrome-chip-text: #34525a;
+    --terminal-text-muted: #434c5e;
+    --terminal-medium-text-muted: #434c5e;
+    --terminal-strong-text-muted: #434c5e;
+    --chrome-hue-pink: #8a3640;
+    --chrome-git-modified: #5f4c22;
+    --chrome-git-added: #42573a;
+    --chrome-git-deleted: #8a3640;
+    --chrome-git-untracked: #30555f;
+    --chrome-accent-label: #3b5d67;
+    --chrome-hue-cyan: #30555f;
+    --chrome-hue-yellow: #5f4c22;
+    --chrome-hue-purple: #6b4c66;
+    --chrome-danger: #8a3640;
+    --chrome-agent-idle: #4e6b3c;
+    --chrome-agent-busy: #75602d;
+    --chrome-agent-blocked: #a5434d;
+    --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+    --panel: #e5e9f0;
+    --panel-strong: #d8dee9;
+    --chat-surface: #eceff4;
+  }
+}
+
+/* Frosted chrome Medium (mirrors frosted-glass-levels.css). */
+:root[data-platform][data-palette="nord"][data-chrome-frost="medium"] {
+  --chrome-glass-alpha: 0.77;
+  --terminal-glass-alpha: 0.27522;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.13826;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.0013;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: var(--accent);
+  --chrome-text-muted: #ced5e0;
+  --chrome-chip-text: #a6d0dc;
+  --terminal-text-muted: #c8cfdb;
+  --terminal-medium-text-muted: #c8cfdb;
+  --terminal-strong-text-muted: color-mix(in oklab, #c8cfdb 95%, #ffffff);
+  --chrome-hue-pink: color-mix(in oklab, #efbcc0 84%, #ffffff);
+  --chrome-git-modified: color-mix(in oklab, #ebcb8b 96%, #ffffff);
+  --chrome-git-added: color-mix(in oklab, #bcd2a9 88%, #ffffff);
+  --chrome-git-deleted: color-mix(in oklab, #efbcc0 84%, #ffffff);
+  --chrome-git-untracked: color-mix(in oklab, #a6d0dc 85%, #ffffff);
+  --chrome-accent-label: color-mix(in oklab, #a6d0dc 85%, #ffffff);
+  --chrome-hue-cyan: color-mix(in oklab, #a6d0dc 85%, #ffffff);
+  --chrome-hue-yellow: color-mix(in oklab, #ebcb8b 96%, #ffffff);
+  --chrome-hue-purple: #cbaec5;
+  --chrome-danger: color-mix(in oklab, #efbcc0 84%, #ffffff);
+  --chrome-agent-idle: #b0c99b;
+  --chrome-agent-busy: #ebcb8b;
+  --chrome-agent-blocked: #e6a3a9;
+  --chrome-focus-ring: #88c0d0;
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: var(--accent);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: color-mix(in oklab, var(--agent-blocked-base) 97%, #ffffff);
+}
+
+:root[data-platform][data-palette="nord"][data-theme="light"][data-chrome-frost="medium"] {
+  --chrome-glass-alpha: 0.81;
+  --terminal-glass-alpha: 0.33526;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.16947;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.00368;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: color-mix(in oklab, var(--accent) 97%, #000000);
+  --chrome-text-muted: #434c5e;
+  --chrome-chip-text: #34525a;
+  --terminal-text-muted: #434c5e;
+  --terminal-medium-text-muted: #434c5e;
+  --terminal-strong-text-muted: #434c5e;
+  --chrome-hue-pink: #8a3640;
+  --chrome-git-modified: #5f4c22;
+  --chrome-git-added: #42573a;
+  --chrome-git-deleted: #8a3640;
+  --chrome-git-untracked: #30555f;
+  --chrome-accent-label: color-mix(in oklab, #3b5d67 98%, #000000);
+  --chrome-hue-cyan: #30555f;
+  --chrome-hue-yellow: #5f4c22;
+  --chrome-hue-purple: #6b4c66;
+  --chrome-danger: #8a3640;
+  --chrome-agent-idle: #4e6b3c;
+  --chrome-agent-busy: #75602d;
+  --chrome-agent-blocked: #a5434d;
+  --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: color-mix(in oklab, var(--accent) 97%, #000000);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="nord"][data-chrome-frost="medium"]:not([data-theme]) {
+    --chrome-glass-alpha: 0.81;
+    --terminal-glass-alpha: 0.33526;
+    --terminal-pane-alpha: 0;
+    --terminal-medium-glass-alpha: 0.16947;
+    --terminal-medium-pane-alpha: 0;
+    --terminal-strong-glass-alpha: 0.00368;
+    --terminal-strong-pane-alpha: 0;
+    --chrome-text: var(--text-base);
+    --chrome-accent-mark: color-mix(in oklab, var(--accent) 97%, #000000);
+    --chrome-text-muted: #434c5e;
+    --chrome-chip-text: #34525a;
+    --terminal-text-muted: #434c5e;
+    --terminal-medium-text-muted: #434c5e;
+    --terminal-strong-text-muted: #434c5e;
+    --chrome-hue-pink: #8a3640;
+    --chrome-git-modified: #5f4c22;
+    --chrome-git-added: #42573a;
+    --chrome-git-deleted: #8a3640;
+    --chrome-git-untracked: #30555f;
+    --chrome-accent-label: color-mix(in oklab, #3b5d67 98%, #000000);
+    --chrome-hue-cyan: #30555f;
+    --chrome-hue-yellow: #5f4c22;
+    --chrome-hue-purple: #6b4c66;
+    --chrome-danger: #8a3640;
+    --chrome-agent-idle: #4e6b3c;
+    --chrome-agent-busy: #75602d;
+    --chrome-agent-blocked: #a5434d;
+    --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+    --terminal-text: var(--text-base);
+    --terminal-accent-mark: color-mix(in oklab, var(--accent) 97%, #000000);
+    --terminal-agent-idle: var(--agent-idle-base);
+    --terminal-agent-busy: var(--agent-busy-base);
+    --terminal-agent-blocked: var(--agent-blocked-base);
+  }
+}
+
+/* Frosted chrome Strong (mirrors frosted-glass-levels.css). */
+:root[data-platform][data-palette="nord"][data-chrome-frost="strong"] {
+  --chrome-glass-alpha: 0.32;
+  --terminal-glass-alpha: 0.23887;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.12;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.00113;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: var(--accent);
+  --chrome-text-muted: #ced5e0;
+  --chrome-chip-text: #a6d0dc;
+  --terminal-text-muted: #c8cfdb;
+  --terminal-medium-text-muted: #c8cfdb;
+  --terminal-strong-text-muted: #c8cfdb;
+  --chrome-hue-pink: #efbcc0;
+  --chrome-git-modified: #ebcb8b;
+  --chrome-git-added: #bcd2a9;
+  --chrome-git-deleted: #efbcc0;
+  --chrome-git-untracked: #a6d0dc;
+  --chrome-accent-label: #a6d0dc;
+  --chrome-hue-cyan: #a6d0dc;
+  --chrome-hue-yellow: #ebcb8b;
+  --chrome-hue-purple: #cbaec5;
+  --chrome-danger: #efbcc0;
+  --chrome-agent-idle: #b0c99b;
+  --chrome-agent-busy: #ebcb8b;
+  --chrome-agent-blocked: #e6a3a9;
+  --chrome-focus-ring: #88c0d0;
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: var(--accent);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+:root[data-platform][data-palette="nord"][data-theme="light"][data-chrome-frost="strong"] {
+  --chrome-glass-alpha: 0.55;
+  --terminal-glass-alpha: 0.44133;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.30133;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.16133;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: color-mix(in oklab, var(--accent) 95%, #000000);
+  --chrome-text-muted: #434c5e;
+  --chrome-chip-text: #34525a;
+  --terminal-text-muted: #434c5e;
+  --terminal-medium-text-muted: #434c5e;
+  --terminal-strong-text-muted: #434c5e;
+  --chrome-hue-pink: #8a3640;
+  --chrome-git-modified: #5f4c22;
+  --chrome-git-added: #42573a;
+  --chrome-git-deleted: #8a3640;
+  --chrome-git-untracked: #30555f;
+  --chrome-accent-label: #3b5d67;
+  --chrome-hue-cyan: #30555f;
+  --chrome-hue-yellow: #5f4c22;
+  --chrome-hue-purple: #6b4c66;
+  --chrome-danger: #8a3640;
+  --chrome-agent-idle: #4e6b3c;
+  --chrome-agent-busy: #75602d;
+  --chrome-agent-blocked: #a5434d;
+  --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: var(--accent);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="nord"][data-chrome-frost="strong"]:not([data-theme]) {
+    --chrome-glass-alpha: 0.55;
+    --terminal-glass-alpha: 0.44133;
+    --terminal-pane-alpha: 0;
+    --terminal-medium-glass-alpha: 0.30133;
+    --terminal-medium-pane-alpha: 0;
+    --terminal-strong-glass-alpha: 0.16133;
+    --terminal-strong-pane-alpha: 0;
+    --chrome-text: var(--text-base);
+    --chrome-accent-mark: color-mix(in oklab, var(--accent) 95%, #000000);
+    --chrome-text-muted: #434c5e;
+    --chrome-chip-text: #34525a;
+    --terminal-text-muted: #434c5e;
+    --terminal-medium-text-muted: #434c5e;
+    --terminal-strong-text-muted: #434c5e;
+    --chrome-hue-pink: #8a3640;
+    --chrome-git-modified: #5f4c22;
+    --chrome-git-added: #42573a;
+    --chrome-git-deleted: #8a3640;
+    --chrome-git-untracked: #30555f;
+    --chrome-accent-label: #3b5d67;
+    --chrome-hue-cyan: #30555f;
+    --chrome-hue-yellow: #5f4c22;
+    --chrome-hue-purple: #6b4c66;
+    --chrome-danger: #8a3640;
+    --chrome-agent-idle: #4e6b3c;
+    --chrome-agent-busy: #75602d;
+    --chrome-agent-blocked: #a5434d;
+    --chrome-focus-ring: color-mix(in oklab, var(--accent) 80%, #000000);
+    --terminal-text: var(--text-base);
+    --terminal-accent-mark: var(--accent);
+    --terminal-agent-idle: var(--agent-idle-base);
+    --terminal-agent-busy: var(--agent-busy-base);
+    --terminal-agent-blocked: var(--agent-blocked-base);
+  }
+}

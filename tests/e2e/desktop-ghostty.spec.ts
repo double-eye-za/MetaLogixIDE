@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { dropOn, launchDropFixture, PNG_1X1, PROJECT, RIGHT, shellWrites } from './helpers/drop';
 import { shellOutput } from './helpers/focus';
+import { openSettingsTab } from './helpers/settings-nav';
 
 async function openGhosttySplit(fixture: Awaited<ReturnType<typeof launchDropFixture>>) {
   const { win } = fixture;
@@ -464,7 +465,7 @@ test('General applies a committed engine choice on reopen in an already-open pop
       await popout.getByRole('button', { name: 'Shell', exact: true }).click();
       await expect(popoutEngine).toBeVisible();
     }
-    await win.getByRole('button', { name: /^Settings \(/ }).click();
+    await openSettingsTab(win, 'Terminal');
     const chooser = win.getByRole('radiogroup', { name: 'Terminal engine' });
     const xterm = chooser.getByRole('radio', { name: 'xterm.js', exact: true });
     const ghostty = chooser.getByRole('radio', { name: 'Ghostty (WASM)', exact: true });

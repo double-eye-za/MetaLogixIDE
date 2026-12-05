@@ -68,6 +68,15 @@ describe('SettingsSection', () => {
     expect(html).toContain('<p>child</p>');
   });
 
+  it('puts hintTestId on the hint paragraph only (AC8)', () => {
+    const tagged = renderToStaticMarkup(
+      <SettingsSection title="Fonts" hint="Pick a font." hintTestId="font-hint-terminal"><p>child</p></SettingsSection>,
+    );
+    expect(tagged).toMatch(/<p[^>]*data-testid="font-hint-terminal"[^>]*>Pick a font\.<\/p>/);
+    expect(tagged.match(/data-testid=/g)).toHaveLength(1);
+    expect(html).not.toContain('data-testid');
+  });
+
   it('omits the hint when none is given', () => {
     const bare = renderToStaticMarkup(<SettingsSection title="Workspace"><p>child</p></SettingsSection>);
     expect(bare.match(/<h2/g)).toHaveLength(1);

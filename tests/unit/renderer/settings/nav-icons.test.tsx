@@ -7,7 +7,13 @@ import {
 } from '@renderer/components/settings/nav-icons';
 import { APP_ENV_COPY, APP_ENV_TESTIDS, ENV_COPY } from '@renderer/project-env-copy';
 
-const SECTIONS: readonly SettingsSection[] = ['general', 'roots', 'launch', 'env', 'metaproject', 'p2p'];
+const SECTIONS: readonly SettingsSection[] = [
+  'general',
+  'appearance',
+  'terminal',
+  'agents',
+  'notifications',
+  'roots', 'launch', 'env', 'metaproject', 'p2p'];
 
 const ENV_GLYPH = 'M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1';
 
@@ -47,6 +53,10 @@ describe('NavIcon', () => {
 
   it.each([
     ['general', '<circle cx="16" cy="6" r="2">'],
+    ['appearance', '<circle cx="10.5" cy="7.5" r="1">'],
+    ['terminal', 'M7 10l3 2-3 2M12 15h5'],
+    ['agents', 'M12 3l1.8 5.2L19 10'],
+    ['notifications', 'M6 16V11a6 6 0 0 1 12 0v5'],
     ['roots', 'M3 7a2 2 0 0 1 2-2h4l2 2h8'],
     ['launch', 'M4 17l6-5-6-5M12 19h8'],
     ['env', ENV_GLYPH],
@@ -79,6 +89,10 @@ describe('SectionButton', () => {
 
   it.each([
     ['general', 'General'],
+    ['appearance', 'Appearance'],
+    ['terminal', 'Terminal'],
+    ['agents', 'Agents'],
+    ['notifications', 'Notifications'],
     ['roots', 'Root directories'],
     ['launch', 'Launch commands'],
     ['env', 'Environment'],

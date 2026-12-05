@@ -22,7 +22,7 @@ export const FROST_ATTR = {
 export const MAC_PLATFORM = 'mac' as const;
 export type SheetContent = 'shell' | 'other';
 
-/** Settings > General > Appearance "Frosted glass" group copy (spec D12) and option labels. */
+/** Settings > Appearance "Frosted glass" group copy (spec D12) and option labels. */
 export const FROSTED_GLASS_COPY = {
   group: 'Frosted glass',
   frostChrome: 'Frosted chrome',

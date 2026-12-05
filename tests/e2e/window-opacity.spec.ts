@@ -2,6 +2,7 @@ import { test, expect, _electron as electron } from '@playwright/test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 /**
  * A window created after the Window opacity setting changes (a shell
@@ -50,7 +51,7 @@ test('popout opened after an opacity change starts at the new opacity', async ()
     expect(await allOpacities()).toEqual([1]);
 
     // Change the opacity through the Settings UI.
-    await win.getByTestId('settings-open').click();
+    await openSettingsTab(win, 'Appearance');
     await win.getByTestId('window-opacity-slider').fill('50');
     await win.getByTestId('settings-done').click();
     await expect(win.getByTestId('settings-modal')).toHaveCount(0);

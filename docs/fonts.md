@@ -1,6 +1,6 @@
 # Fonts
 
-MetaLogix IDE has separate font preferences for application text and terminal text. Open **Settings → General → Fonts** to change them (`src/renderer/components/settings/GeneralPanel.tsx:240-280`).
+MetaLogix IDE has separate font preferences for application text and terminal text. Set the interface font in **Settings → Appearance** and the terminal font in **Settings → Terminal**.
 
 ## UI font
 
@@ -18,7 +18,7 @@ The app loads the symbols before opening or repainting a terminal, including spl
 
 ## Terminal font size
 
-One font size applies to every integrated terminal in every window: single and split panes, and popped-out shell windows. Set it in **Settings → General → Fonts → Terminal font size**, directly below the Terminal font field (`src/renderer/components/settings/TerminalFontSizeControl.tsx`).
+One font size applies to every integrated terminal in every window: single and split panes, and popped-out shell windows. Set it in **Settings → Terminal → Terminal font size**, directly below the Terminal font field (`src/renderer/components/settings/TerminalFontSizeControl.tsx`).
 
 - Sizes are whole numbers from 9 to 28 px. The default is 14 px.
 - The **−** and **+** buttons, and the Up and Down arrow keys in the field, change the size by 1 px and save it immediately. If you have typed a whole number that is not yet saved, they step from that number. At 9 or 28 px they do nothing.
@@ -32,7 +32,7 @@ Before this setting existed, keyboard zoom saved the size in the window's `metai
 
 ## Terminal font weight
 
-Two settings control how heavy terminal text is. Both apply to every integrated terminal in every window. Set them in **Settings → General → Fonts**, directly below Terminal font size (`src/renderer/components/settings/TerminalFontWeightControl.tsx`).
+Two settings control how heavy terminal text is. Both apply to every integrated terminal in every window. Set them in **Settings → Terminal**, directly below Terminal font size (`src/renderer/components/settings/TerminalFontWeightControl.tsx`).
 
 - **Terminal font weight** sets normal text. Choose one of nine weights, from Thin (100) to Black (900). The default is Regular (400).
 - **Terminal bold weight** sets bold text. The default is Bold (700). The list offers only weights heavier than the font weight.
@@ -49,7 +49,7 @@ Two settings control how heavy terminal text is. Both apply to every integrated 
 
 Each preference is one field: **Interface** for application text and **Terminal** for terminals (`src/renderer/components/FontControl.tsx`).
 
-1. Open **Settings → General → Fonts**.
+1. Open **Settings → Appearance** for the Interface field, or **Settings → Terminal** for the Terminal field.
 2. Click the **Interface** or **Terminal** field. A list opens with **System default** first, then the installed families (up to 500) drawn in their own face.
 3. Allow font access if requested.
 4. Type to filter the list. If the text does not match an installed family exactly, the list also offers **Use “…”** to save the typed name as an exact family. While you type, the highlight goes to the family whose name matches exactly, then to one that starts with the text, then to the first that contains it.

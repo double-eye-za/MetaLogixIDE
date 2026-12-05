@@ -34,9 +34,17 @@ import {
   type ModalParams,
   type ThemeColours,
 } from './helpers/modal-composite';
+import { THEME_FAMILY_IDS, type ThemeFamily } from '@renderer/theme/theme-contract';
+import { stylesheetFiles, themeFileFamily } from './helpers/css-cascade';
 
 const cssPath = resolve(__dirname, '../../../src/renderer/styles.css');
 const css = readFileSync(cssPath, 'utf8');
+/** Every family file under `themes/`, concatenated: Nord and Tokyo Night keep their base, frosted and level blocks there. */
+const themeCss = stylesheetFiles()
+  .filter((f) => themeFileFamily(f) !== null)
+  .map((f) => readFileSync(resolve(__dirname, '../../../src/renderer', f), 'utf8'))
+  .join('\n');
+const esc = (s: string): string => s.replace(/[[\]().*+?^$|"-]/g, '\\$&');
 
 function extractBlock(source: string, selector: RegExp): string {
   const m = selector.exec(source);
@@ -75,17 +83,21 @@ function parseColour(value: string): Colour {
 
 const DARK_PALETTE_BLOCK = extractBlock(css, /:root,\s*:root\[data-theme="dark"\]\s*\{/);
 const LIGHT_PALETTE_BLOCK = extractBlock(css, /:root\[data-theme="light"\]\s*\{/);
-const PALETTE_BLOCKS: Record<string, { dark: string; light: string }> = {
-  default: { dark: DARK_PALETTE_BLOCK, light: LIGHT_PALETTE_BLOCK },
-  catppuccin: {
-    dark: extractBlock(css, /:root\[data-palette="catppuccin"\]\s*\{/),
-    light: extractBlock(css, /:root\[data-palette="catppuccin"\]\[data-theme="light"\]\s*\{/),
-  },
-  'rose-pine': {
-    dark: extractBlock(css, /:root\[data-palette="rose-pine"\]\s*\{/),
-    light: extractBlock(css, /:root\[data-palette="rose-pine"\]\[data-theme="light"\]\s*\{/),
-  },
-};
+/** A family's dark and explicit-light blocks in `source`, found by exact selector; `frosted` picks the platform-gated blocks. */
+function familyBlocks(source: string, family: ThemeFamily, frosted: boolean): { dark: string; light: string } {
+  const pal = `:root${frosted ? '[data-platform]' : ''}[data-palette="${family}"]`;
+  return {
+    dark: extractBlock(source, new RegExp(`${esc(pal)}\\s*\\{`)),
+    light: extractBlock(source, new RegExp(`${esc(`${pal}[data-theme="light"]`)}\\s*\\{`)),
+  };
+}
+
+const PALETTE_BLOCKS: Record<string, { dark: string; light: string }> = Object.fromEntries(
+  THEME_FAMILY_IDS.map((f) => [
+    f,
+    f === 'default' ? { dark: DARK_PALETTE_BLOCK, light: LIGHT_PALETTE_BLOCK } : familyBlocks(`${css}\n${themeCss}`, f, false),
+  ]),
+);
 
 const modalSection = css.slice(css.indexOf('Modal material (D1T'));
 const modalShared = extractBlock(modalSection, /:root\s*\{/);
@@ -123,14 +135,7 @@ function makeCase(palette: string, dark: boolean): Case {
   return { palette, dark, label: `${palette}/${dark ? 'dark' : 'light'}` };
 }
 
-const CASES: readonly Case[] = [
-  makeCase('default', true),
-  makeCase('default', false),
-  makeCase('catppuccin', true),
-  makeCase('catppuccin', false),
-  makeCase('rose-pine', true),
-  makeCase('rose-pine', false),
-];
+const CASES: readonly Case[] = THEME_FAMILY_IDS.flatMap((f) => [makeCase(f, true), makeCase(f, false)]);
 
 function themeFor(c: Case): ThemeColours {
   const block = PALETTE_BLOCKS[c.palette]![c.dark ? 'dark' : 'light'];
@@ -263,25 +268,22 @@ describe.each(CASES)('$label AC23 contrast', (c) => {
   });
 });
 
-const frostedCss = readFileSync(resolve(__dirname, '../../../src/renderer/frosted-chrome.css'), 'utf8');
-const MAC_BLOCKS: Record<string, { dark: string; light: string }> = {
-  default: {
-    dark: extractBlock(frostedCss, /:root\[data-platform\],\s*:root\[data-platform\]\[data-theme="dark"\]\s*\{/),
-    light: extractBlock(frostedCss, /:root\[data-platform\]\[data-theme="light"\]\s*\{/),
-  },
-  catppuccin: {
-    dark: extractBlock(frostedCss, /:root\[data-platform\]\[data-palette="catppuccin"\]\s*\{/),
-    light: extractBlock(frostedCss, /:root\[data-platform\]\[data-palette="catppuccin"\]\[data-theme="light"\]\s*\{/),
-  },
-  'rose-pine': {
-    dark: extractBlock(frostedCss, /:root\[data-platform\]\[data-palette="rose-pine"\]\s*\{/),
-    light: extractBlock(frostedCss, /:root\[data-platform\]\[data-palette="rose-pine"\]\[data-theme="light"\]\s*\{/),
-  },
-};
+const frostedCss = `${readFileSync(resolve(__dirname, '../../../src/renderer/frosted-chrome.css'), 'utf8')}\n${themeCss}`;
+const MAC_BLOCKS: Record<string, { dark: string; light: string }> = Object.fromEntries(
+  THEME_FAMILY_IDS.map((f) => [
+    f,
+    f === 'default'
+      ? {
+          dark: extractBlock(frostedCss, /:root\[data-platform\],\s*:root\[data-platform\]\[data-theme="dark"\]\s*\{/),
+          light: extractBlock(frostedCss, /:root\[data-platform\]\[data-theme="light"\]\s*\{/),
+        }
+      : familyBlocks(frostedCss, f, true),
+  ]),
+);
 
 const MATERIAL_SWEEP: readonly Colour[] = Array.from({ length: 18 }, (_, i) => rgba(i * 15, i * 15, i * 15));
 
-const levelsCss = readFileSync(resolve(__dirname, '../../../src/renderer/frosted-glass-levels.css'), 'utf8');
+const levelsCss = `${readFileSync(resolve(__dirname, '../../../src/renderer/frosted-glass-levels.css'), 'utf8')}\n${themeCss}`;
 const CHROME_LEVELS = ['subtle', 'medium', 'strong'] as const;
 type ChromeLevel = (typeof CHROME_LEVELS)[number];
 const escape = (s: string): string => s.replace(/[[\]().*+?^$|]/g, '\\$&');

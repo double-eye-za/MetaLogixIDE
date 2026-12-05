@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { launch, newShellTab, PRIMARY, projectIdByName, projectRow, shellOutput, waitForProjectShown } from './helpers/focus';
+import { openSettingsTab } from './helpers/settings-nav';
 
 const horizontal = 'Terminal horizontal padding';
 const vertical = 'Terminal vertical padding';
@@ -51,7 +52,7 @@ for (const engine of ['xterm', 'ghostty'] as const) {
       if (!originalHost) throw new Error('Terminal host did not mount');
       const [pid, rows, cols] = await shellSize(win, projectId, index, 'PADDING-BASE');
 
-      await win.getByTestId('settings-open').click();
+      await openSettingsTab(win, 'Terminal');
       await savePadding(win, horizontal, 32);
       await savePadding(win, vertical, 32);
       await expectPadding(frame, 32, 32, 32);
@@ -96,7 +97,7 @@ test('main window Settings updates both split panes and an already-open popout',
     const right = win.getByTestId('split-right').getByTestId('shell-tab');
     await expectPadding(left, 12, 8, 4);
     await expectPadding(right, 12, 8, 4);
-    await win.getByTestId('settings-open').click();
+    await openSettingsTab(win, 'Terminal');
     await savePadding(win, horizontal, 4);
     await savePadding(win, vertical, 0);
     for (const frame of [left, right, popoutFrame]) await expectPadding(frame, 4, 0, 0);
@@ -123,7 +124,7 @@ test('a rejected padding save keeps the committed spacing', async () => {
         return original(event, request);
       });
     });
-    await win.getByTestId('settings-open').click();
+    await openSettingsTab(win, 'Terminal');
     const input = win.getByRole('spinbutton', { name: horizontal });
     await input.fill('22');
     await input.press('Enter');

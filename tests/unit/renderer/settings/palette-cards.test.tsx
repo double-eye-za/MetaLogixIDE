@@ -3,6 +3,8 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PaletteCards } from '@renderer/components/settings/PaletteCards';
 import type { ThemePalette } from '@renderer/hooks/useTheme';
+import { ACCENT_TABLE, FAMILY_SWATCHES } from '@renderer/theme/accent-table';
+import { DEFAULT_ACCENT, THEME_FAMILY_IDS, type ThemeFamily } from '@renderer/theme/theme-contract';
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
@@ -11,20 +13,15 @@ interface Card {
   inner: string;
 }
 
-const AC15A: Record<'dark' | 'light', Record<string, string[]>> = {
-  dark: {
-    Default: ['#1c2028', '#3b82f6', '#22c55e', '#fbbf24'],
-    Catppuccin: ['#1e1e2e', '#89b4fa', '#a6e3a1', '#f5c2e7'],
-    'Rosé Pine': ['#191724', '#c4a7e7', '#9ccfd8', '#f6c177'],
-  },
-  light: {
-    Default: ['#eceef3', '#2563eb', '#16a34a', '#d97706'],
-    Catppuccin: ['#eff1f5', '#1e66f5', '#40a02b', '#ea76cb'],
-    'Rosé Pine': ['#faf4ed', '#907aa9', '#56949f', '#ea9d34'],
-  },
-};
+const FAMILY_NAMES = ['metaIDE', 'Catppuccin', 'Rosé Pine', 'Nord', 'Tokyo Night'];
 
-const PALETTES: ThemePalette[] = ['default', 'catppuccin', 'rose-pine'];
+function expectedSwatches(family: ThemeFamily, mode: 'dark' | 'light'): string[] {
+  const [base, green, highlight] = FAMILY_SWATCHES[family][mode];
+  const accent = ACCENT_TABLE[family] as Record<string, Record<'dark' | 'light', { accent: string }>>;
+  return [base, accent[DEFAULT_ACCENT[family][mode]]![mode].accent, green, highlight];
+}
+
+const PALETTES: ThemePalette[] = [...THEME_FAMILY_IDS];
 
 function render(palette: ThemePalette, effective: 'light' | 'dark'): string {
   return renderToStaticMarkup(<PaletteCards palette={palette} effective={effective} onSelect={() => {}} />);
@@ -32,7 +29,7 @@ function render(palette: ThemePalette, effective: 'light' | 'dark'): string {
 
 function cards(html: string): Card[] {
   const found = [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map((m) => ({ attrs: m[1] ?? '', inner: m[2] ?? '' }));
-  expect(found).toHaveLength(3);
+  expect(found).toHaveLength(5);
   return found;
 }
 
@@ -51,9 +48,9 @@ function elements(node: ReactNode): ReactElement<Props>[] {
 }
 
 describe('PaletteCards', () => {
-  it('renders three buttons named exactly Default, Catppuccin and Rosé Pine', () => {
+  it('renders five buttons in order named metaIDE, Catppuccin, Rosé Pine, Nord and Tokyo Night', () => {
     const cs = cards(render('default', 'dark'));
-    expect(cs.map((c) => accessibleName(c.inner))).toEqual(['Default', 'Catppuccin', 'Rosé Pine']);
+    expect(cs.map((c) => accessibleName(c.inner))).toEqual(FAMILY_NAMES);
     for (const c of cs) expect(c.attrs).toContain('type="button"');
   });
 
@@ -67,17 +64,29 @@ describe('PaletteCards', () => {
 
   it('gives only the selected card the accent-soft fill and inset accent ring', () => {
     const cs = cards(render('catppuccin', 'light'));
-    expect(cs.map((c) => c.attrs.includes('bg-[--accent-soft]'))).toEqual([false, true, false]);
-    expect(cs.map((c) => c.attrs.includes('shadow-[inset_0_0_0_1.5px_var(--accent)]'))).toEqual([false, true, false]);
+    expect(cs.map((c) => c.attrs.includes('bg-[--accent-soft]'))).toEqual([false, true, false, false, false]);
+    expect(cs.map((c) => c.attrs.includes('shadow-[inset_0_0_0_1.5px_var(--accent)]'))).toEqual([false, true, false, false, false]);
   });
 
   it.each(['dark', 'light'] as const)('each card previews its own %s swatch set whichever palette is selected', (effective) => {
     for (const palette of PALETTES) {
       const cs = cards(render(palette, effective));
       for (const c of cs) {
-        expect(swatches(c.inner)).toEqual(AC15A[effective][accessibleName(c.inner)]);
+        expect(swatches(c.inner)).toEqual(expectedSwatches(PALETTES[FAMILY_NAMES.indexOf(accessibleName(c.inner))]!, effective));
       }
     }
+  });
+
+  it('shows the family default accent in the card: Rosé Pine light previews Pine, dark previews Iris', () => {
+    const light = cards(render('default', 'light'))[2]!;
+    expect(swatches(light.inner)[1]).toBe('#286983');
+    expect(swatches(cards(render('default', 'dark'))[2]!.inner)[1]).toBe(ACCENT_TABLE['rose-pine'].iris.dark.accent);
+  });
+
+  it('gives each card its family test id', () => {
+    expect(cards(render('default', 'dark')).map((c) => /data-testid="([^"]*)"/.exec(c.attrs)?.[1])).toEqual(
+      PALETTES.map((p) => `theme-card-${p}`),
+    );
   });
 
   it('keeps the swatch bar hidden from assistive technology', () => {
@@ -96,8 +105,8 @@ describe('PaletteCards', () => {
   it('clicking a card selects its palette', () => {
     const onSelect = vi.fn();
     const buttons = elements(PaletteCards({ palette: 'default', effective: 'dark', onSelect })).filter((e) => e.type === 'button');
-    expect(buttons).toHaveLength(3);
+    expect(buttons).toHaveLength(5);
     buttons.forEach((b) => (b.props.onClick as () => void)());
-    expect(onSelect.mock.calls).toEqual([['default'], ['catppuccin'], ['rose-pine']]);
+    expect(onSelect.mock.calls).toEqual(PALETTES.map((p) => [p]));
   });
 });

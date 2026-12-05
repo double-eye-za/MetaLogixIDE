@@ -63,6 +63,7 @@ import { backgroundAlpha, isFrostedChrome } from './helpers/chrome-colour';
 import { newShellTab } from './helpers/focus';
 import { SPLIT_TESTIDS } from '../../src/renderer/split-copy';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 const PROJECT = 'frostproj';
 type Api = { invoke: (c: string, r: unknown) => Promise<unknown> };
@@ -151,7 +152,7 @@ function surfaces(win: Page) {
 
 /** Opens Settings, selects the given Terminal frost level, and closes the dialog. */
 async function setFrostToggle(win: Page, level: TerminalFrostLevel): Promise<void> {
-  await win.getByTestId('settings-open').click();
+  await openSettingsTab(win, 'Terminal');
   const group = win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost);
   await expect(group).toBeVisible({ timeout: 5000 });
   const option = group.getByRole('radio', { name: FROSTED_GLASS_COPY.levels[level] });
@@ -491,9 +492,10 @@ test('AC28: window opacity still applies to main and popout with terminal frost 
     test.skip(!(await isFrostedChrome(win)), 'data-platform (frosted chrome) was not set');
     await focusOutOfTerminal(win);
 
-    await win.getByTestId('settings-open').click();
+    await openSettingsTab(win, 'Terminal');
     const subtle = win.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost).getByRole('radio', { name: FROSTED_GLASS_COPY.levels.subtle });
     await expect(subtle).toHaveAttribute('aria-checked', 'true');
+    await openSettingsTab(win, 'Appearance');
     await win.getByTestId('window-opacity-slider').fill('70');
     await win.getByTestId('settings-done').click();
     await expect(win.getByTestId('settings-modal')).toHaveCount(0);

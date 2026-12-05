@@ -1,0 +1,552 @@
+/*
+ * Tokyo Night theme family (data-palette="tokyonight"): Night in dark, Day in light, colours from
+ * folke/tokyonight.nvim (Apache-2.0; see resources/themes/THIRD-PARTY-NOTICES.txt): base roles from
+ * colors/night.lua and extras/lua/tokyonight_day.lua, ANSI from extras/kitty, --hljs-* from the plugin's
+ * highlight groups. Where an official colour misses a contrast floor it is moved toward the mode's pole
+ * just enough to pass (spec D12): Day text, muted text, terminal foreground, comments, danger, agent and
+ * chrome status colours are darkened, and Night comments and chrome reds lightened. Day's
+ * --accent-soft-text uses a 35% accent mix so tinted rows read. Holds every Tokyo Night block: base
+ * tokens, frosted Subtle, Medium and Strong, each in dark, light and system-light, plus the D14
+ * --term-fg lift. Tuned against frosted-chrome-contrast.test.ts and accent-contrast.test.ts.
+ */
+
+:root[data-palette="tokyonight"] {
+  --bg: #1a1b26;
+  --panel: #16161e;
+  --panel-strong: #292e42;
+  --chat-surface: #1a1b26;
+  --chat-row-hover: #292e42;
+  --scrollbar-thumb: #414868;
+  --scrollbar-thumb-hover: #737aa2;
+  --border: #3b4261;
+  --input-bg: #1a1b26;
+  --input-border: #737aa2;
+  --text: #c0caf5;
+  --text-muted: #a9b1d6;
+  --accent: #7aa2f7;
+  --accent-text: #1a1b26;
+  --term-fg: #c0caf5;
+  --term-cursor: #c0caf5;
+  --term-selection: #283457;
+  --term-black: #15161e;
+  --term-red: #f7768e;
+  --term-green: #9ece6a;
+  --term-yellow: #e0af68;
+  --term-blue: #7aa2f7;
+  --term-magenta: #bb9af7;
+  --term-cyan: #7dcfff;
+  --term-white: #a9b1d6;
+  --term-bright-black: #414868;
+  --term-bright-red: #ff899d;
+  --term-bright-green: #9fe044;
+  --term-bright-yellow: #faba4a;
+  --term-bright-blue: #8db0ff;
+  --term-bright-magenta: #c7a9ff;
+  --term-bright-cyan: #a4daff;
+  --term-bright-white: #c0caf5;
+  --icon-md: #7aa2f7;
+  --icon-img: #bb9af7;
+  --icon-code: #9ece6a;
+  --icon-mute: #a9b1d6;
+  --danger: #f7768e;
+  --agent-idle: #9ece6a;
+  --agent-busy: #e0af68;
+  --agent-blocked: #f7768e;
+  --hljs-comment: #8f95b5;
+  --hljs-keyword: #9d7cd8;
+  --hljs-string: #9ece6a;
+  --hljs-number: #ff9e64;
+  --hljs-function: #7aa2f7;
+  --hljs-title: #7aa2f7;
+  --hljs-variable: #c0caf5;
+  --hljs-attr: #73daca;
+  --hljs-tag: #f7768e;
+  --hljs-name: #f7768e;
+  --hljs-type: #2ac3de;
+  --hljs-literal: #ff9e64;
+  --hljs-meta: #7dcfff;
+  --hljs-symbol: #89ddff;
+  --hljs-doctag: #bb9af7;
+  --hljs-selector: #bb9af7;
+  --hljs-emphasis: #c0caf5;
+  --hljs-strong: #c0caf5;
+}
+
+:root[data-palette="tokyonight"][data-theme="light"] {
+  --bg: #e1e2e7;
+  --panel: #d0d5e3;
+  --panel-strong: #ebecf0;
+  --chat-surface: #e1e2e7;
+  --chat-row-hover: #d0d5e3;
+  --scrollbar-thumb: #a8aecb;
+  --scrollbar-thumb-hover: #8990b3;
+  --border: #a8aecb;
+  --input-bg: #e1e2e7;
+  --input-border: #68709a;
+  --text: #243f7f;
+  --text-muted: #434f79;
+  --accent: #1e5299;
+  --accent-soft-text: color-mix(in oklab, var(--accent) 35%, var(--text));
+  --accent-text: #fff;
+  --term-fg: #2d4f9d;
+  --term-cursor: #3760bf;
+  --term-selection: #b7c1e3;
+  --term-black: #b4b5b9;
+  --term-red: #f52a65;
+  --term-green: #587539;
+  --term-yellow: #8c6c3e;
+  --term-blue: #2e7de9;
+  --term-magenta: #9854f1;
+  --term-cyan: #007197;
+  --term-white: #6172b0;
+  --term-bright-black: #a1a6c5;
+  --term-bright-red: #ff4774;
+  --term-bright-green: #5c8524;
+  --term-bright-yellow: #a27629;
+  --term-bright-blue: #358aff;
+  --term-bright-magenta: #a463ff;
+  --term-bright-cyan: #007ea8;
+  --term-bright-white: #3760bf;
+  --icon-md: #1e5299;
+  --icon-img: #723fb5;
+  --icon-code: #4a6230;
+  --icon-mute: #434f79;
+  --danger: #af1e48;
+  --agent-idle: #4a6230;
+  --agent-busy: #6c5330;
+  --agent-blocked: #a83838;
+  --hljs-comment: #545a74;
+  --hljs-keyword: #7847bd;
+  --hljs-string: #587539;
+  --hljs-number: #b15c00;
+  --hljs-function: #2e7de9;
+  --hljs-title: #2e7de9;
+  --hljs-variable: #3760bf;
+  --hljs-attr: #387068;
+  --hljs-tag: #f52a65;
+  --hljs-name: #f52a65;
+  --hljs-type: #188092;
+  --hljs-literal: #b15c00;
+  --hljs-meta: #007197;
+  --hljs-symbol: #006a83;
+  --hljs-doctag: #9854f1;
+  --hljs-selector: #9854f1;
+  --hljs-emphasis: #3760bf;
+  --hljs-strong: #3760bf;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-palette="tokyonight"]:not([data-theme]) {
+    --bg: #e1e2e7;
+    --panel: #d0d5e3;
+    --panel-strong: #ebecf0;
+    --chat-surface: #e1e2e7;
+    --chat-row-hover: #d0d5e3;
+    --scrollbar-thumb: #a8aecb;
+    --scrollbar-thumb-hover: #8990b3;
+    --border: #a8aecb;
+    --input-bg: #e1e2e7;
+    --input-border: #68709a;
+    --text: #243f7f;
+    --text-muted: #434f79;
+    --accent: #1e5299;
+    --accent-soft-text: color-mix(in oklab, var(--accent) 35%, var(--text));
+    --accent-text: #fff;
+    --term-fg: #2d4f9d;
+    --term-cursor: #3760bf;
+    --term-selection: #b7c1e3;
+    --term-black: #b4b5b9;
+    --term-red: #f52a65;
+    --term-green: #587539;
+    --term-yellow: #8c6c3e;
+    --term-blue: #2e7de9;
+    --term-magenta: #9854f1;
+    --term-cyan: #007197;
+    --term-white: #6172b0;
+    --term-bright-black: #a1a6c5;
+    --term-bright-red: #ff4774;
+    --term-bright-green: #5c8524;
+    --term-bright-yellow: #a27629;
+    --term-bright-blue: #358aff;
+    --term-bright-magenta: #a463ff;
+    --term-bright-cyan: #007ea8;
+    --term-bright-white: #3760bf;
+    --icon-md: #1e5299;
+    --icon-img: #723fb5;
+    --icon-code: #4a6230;
+    --icon-mute: #434f79;
+    --danger: #af1e48;
+    --agent-idle: #4a6230;
+    --agent-busy: #6c5330;
+    --agent-blocked: #a83838;
+    --hljs-comment: #545a74;
+    --hljs-keyword: #7847bd;
+    --hljs-string: #587539;
+    --hljs-number: #b15c00;
+    --hljs-function: #2e7de9;
+    --hljs-title: #2e7de9;
+    --hljs-variable: #3760bf;
+    --hljs-attr: #387068;
+    --hljs-tag: #f52a65;
+    --hljs-name: #f52a65;
+    --hljs-type: #188092;
+    --hljs-literal: #b15c00;
+    --hljs-meta: #007197;
+    --hljs-symbol: #006a83;
+    --hljs-doctag: #9854f1;
+    --hljs-selector: #9854f1;
+    --hljs-emphasis: #3760bf;
+    --hljs-strong: #3760bf;
+  }
+}
+
+:root[data-palette="tokyonight"] {
+  --hue-orange-default: #ff9e64;
+}
+
+:root[data-palette="tokyonight"][data-theme="light"] {
+  --hue-orange-default: #b15c00;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-palette="tokyonight"]:not([data-theme]) {
+    --hue-orange-default: #b15c00;
+  }
+}
+
+:root[data-platform][data-palette="tokyonight"] {
+  --chrome-solid: #16161e;
+  --chrome-glass-alpha: 0.805;
+  --sheet-solid: #1f2030;
+  --pane-solid: #1d1e2b;
+  --terminal-glass-alpha: 0.18;
+  --terminal-pane-alpha: 0.18;
+  --terminal-medium-glass-alpha: 0;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text-muted: #b1b8db;
+  --chrome-chip-text: #93b4f8;
+  --terminal-text-muted: #a9b1d6;
+  --terminal-medium-text-muted: color-mix(in oklab, #a9b1d6 93.4%, #ffffff);
+  --terminal-strong-text-muted: color-mix(in oklab, #a9b1d6 93.4%, #ffffff);
+  --chrome-hue-pink: #fba5b4;
+  --chrome-git-modified: #fbbf24;
+  --chrome-git-added: #34d399;
+  --chrome-git-deleted: #ff99a4;
+  --chrome-git-untracked: #48c1f9;
+  --chrome-accent-label: #93b4f8;
+  --chrome-hue-cyan: #7dcfff;
+  --chrome-hue-yellow: #e5bb7e;
+  --chrome-hue-purple: #bb9af7;
+  --chrome-danger: #fba5b4;
+  --chrome-agent-idle: #9ece6a;
+  --chrome-agent-busy: #e0af68;
+  --chrome-agent-blocked: #f7768e;
+  --chrome-focus-ring: #7aa2f7;
+  --panel: #16161e;
+  --panel-strong: #292e42;
+  --chat-surface: #1a1b26;
+}
+
+:root[data-platform][data-palette="tokyonight"][data-theme="light"] {
+  --chrome-solid: #f3f4f7;
+  --chrome-glass-alpha: 0.855;
+  --sheet-solid: #e1e2e7;
+  --pane-solid: #eaebef;
+  --terminal-glass-alpha: 0.05;
+  --terminal-pane-alpha: 0.05;
+  --terminal-medium-glass-alpha: 0.05;
+  --terminal-medium-pane-alpha: 0.05;
+  --terminal-strong-glass-alpha: 0.05;
+  --terminal-strong-pane-alpha: 0.05;
+  --chrome-text-muted: #3e4974;
+  --chrome-chip-text: #263f7a;
+  --terminal-text-muted: #434f79;
+  --terminal-medium-text-muted: #434f79;
+  --terminal-strong-text-muted: #434f79;
+  --chrome-hue-pink: #981a3f;
+  --chrome-git-modified: #5e4508;
+  --chrome-git-added: #10553c;
+  --chrome-git-deleted: #7c3540;
+  --chrome-git-untracked: #134f6a;
+  --chrome-accent-label: #1b4889;
+  --chrome-hue-cyan: #004e68;
+  --chrome-hue-yellow: #5e4729;
+  --chrome-hue-purple: #6236a0;
+  --chrome-danger: #981a3f;
+  --chrome-agent-idle: #42572a;
+  --chrome-agent-busy: #644d2c;
+  --chrome-agent-blocked: #a03535;
+  --chrome-focus-ring: #1e5299;
+  --panel: #d0d5e3;
+  --panel-strong: #ebecf0;
+  --chat-surface: #e1e2e7;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="tokyonight"]:not([data-theme]) {
+    --chrome-solid: #f3f4f7;
+    --chrome-glass-alpha: 0.855;
+    --sheet-solid: #e1e2e7;
+    --pane-solid: #eaebef;
+    --terminal-glass-alpha: 0.05;
+    --terminal-pane-alpha: 0.05;
+    --terminal-medium-glass-alpha: 0.05;
+    --terminal-medium-pane-alpha: 0.05;
+    --terminal-strong-glass-alpha: 0.05;
+    --terminal-strong-pane-alpha: 0.05;
+    --chrome-text-muted: #3e4974;
+    --chrome-chip-text: #263f7a;
+    --terminal-text-muted: #434f79;
+    --terminal-medium-text-muted: #434f79;
+    --terminal-strong-text-muted: #434f79;
+    --chrome-hue-pink: #981a3f;
+    --chrome-git-modified: #5e4508;
+    --chrome-git-added: #10553c;
+    --chrome-git-deleted: #7c3540;
+    --chrome-git-untracked: #134f6a;
+    --chrome-accent-label: #1b4889;
+    --chrome-hue-cyan: #004e68;
+    --chrome-hue-yellow: #5e4729;
+    --chrome-hue-purple: #6236a0;
+    --chrome-danger: #981a3f;
+    --chrome-agent-idle: #42572a;
+    --chrome-agent-busy: #644d2c;
+    --chrome-agent-blocked: #a03535;
+    --chrome-focus-ring: #1e5299;
+    --panel: #d0d5e3;
+    --panel-strong: #ebecf0;
+    --chat-surface: #e1e2e7;
+  }
+}
+
+:root[data-platform][data-palette="tokyonight"][data-chrome-frost="medium"] {
+  --chrome-glass-alpha: 0.77;
+  --terminal-glass-alpha: 0.27522;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.13826;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.0013;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: var(--accent);
+  --chrome-text-muted: color-mix(in oklab, #b1b8db 86.6%, #ffffff);
+  --chrome-chip-text: #93b4f8;
+  --terminal-text-muted: color-mix(in oklab, #a9b1d6 98%, #ffffff);
+  --terminal-medium-text-muted: color-mix(in oklab, color-mix(in oklab, #a9b1d6 93.4%, #ffffff) 94.9%, #ffffff);
+  --terminal-strong-text-muted: color-mix(in oklab, color-mix(in oklab, #a9b1d6 93.4%, #ffffff) 84.5%, #ffffff);
+  --chrome-hue-pink: color-mix(in oklab, #fba5b4 87.1%, #ffffff);
+  --chrome-git-modified: #fbbf24;
+  --chrome-git-added: color-mix(in oklab, #34d399 94.7%, #ffffff);
+  --chrome-git-deleted: color-mix(in oklab, #ff99a4 87.4%, #ffffff);
+  --chrome-git-untracked: color-mix(in oklab, #48c1f9 87.4%, #ffffff);
+  --chrome-accent-label: color-mix(in oklab, #93b4f8 87.6%, #ffffff);
+  --chrome-hue-cyan: #7dcfff;
+  --chrome-hue-yellow: #e5bb7e;
+  --chrome-hue-purple: #bb9af7;
+  --chrome-danger: color-mix(in oklab, #fba5b4 87.1%, #ffffff);
+  --chrome-agent-idle: #9ece6a;
+  --chrome-agent-busy: #e0af68;
+  --chrome-agent-blocked: #f7768e;
+  --chrome-focus-ring: #7aa2f7;
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: var(--accent);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+:root[data-platform][data-palette="tokyonight"][data-theme="light"][data-chrome-frost="medium"] {
+  --chrome-glass-alpha: 0.81;
+  --terminal-glass-alpha: 0.33526;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.16947;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.00368;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: color-mix(in oklab, var(--text-base) 99.9%, #000000);
+  --chrome-accent-mark: color-mix(in oklab, var(--accent) 96.4%, #000000);
+  --chrome-text-muted: color-mix(in oklab, #3e4974 95.2%, #000000);
+  --chrome-chip-text: #263f7a;
+  --terminal-text-muted: #434f79;
+  --terminal-medium-text-muted: color-mix(in oklab, #434f79 97.6%, #000000);
+  --terminal-strong-text-muted: color-mix(in oklab, #434f79 94.6%, #000000);
+  --chrome-hue-pink: color-mix(in oklab, #981a3f 96%, #000000);
+  --chrome-git-modified: color-mix(in oklab, #5e4508 96.1%, #000000);
+  --chrome-git-added: color-mix(in oklab, #10553c 96.2%, #000000);
+  --chrome-git-deleted: color-mix(in oklab, #7c3540 95.3%, #000000);
+  --chrome-git-untracked: color-mix(in oklab, #134f6a 96.5%, #000000);
+  --chrome-accent-label: color-mix(in oklab, #1b4889 95.3%, #000000);
+  --chrome-hue-cyan: color-mix(in oklab, #004e68 96.7%, #000000);
+  --chrome-hue-yellow: color-mix(in oklab, #5e4729 96%, #000000);
+  --chrome-hue-purple: color-mix(in oklab, #6236a0 97.5%, #000000);
+  --chrome-danger: color-mix(in oklab, #981a3f 96%, #000000);
+  --chrome-agent-idle: color-mix(in oklab, #42572a 96.7%, #000000);
+  --chrome-agent-busy: color-mix(in oklab, #644d2c 96.9%, #000000);
+  --chrome-agent-blocked: #a03535;
+  --chrome-focus-ring: color-mix(in oklab, #1e5299 96.4%, #000000);
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: color-mix(in oklab, var(--accent) 96.5%, #000000);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="tokyonight"][data-chrome-frost="medium"]:not([data-theme]) {
+    --chrome-glass-alpha: 0.81;
+    --terminal-glass-alpha: 0.33526;
+    --terminal-pane-alpha: 0;
+    --terminal-medium-glass-alpha: 0.16947;
+    --terminal-medium-pane-alpha: 0;
+    --terminal-strong-glass-alpha: 0.00368;
+    --terminal-strong-pane-alpha: 0;
+    --chrome-text: color-mix(in oklab, var(--text-base) 99.9%, #000000);
+    --chrome-accent-mark: color-mix(in oklab, var(--accent) 96.4%, #000000);
+    --chrome-text-muted: color-mix(in oklab, #3e4974 95.2%, #000000);
+    --chrome-chip-text: #263f7a;
+    --terminal-text-muted: #434f79;
+    --terminal-medium-text-muted: color-mix(in oklab, #434f79 97.6%, #000000);
+    --terminal-strong-text-muted: color-mix(in oklab, #434f79 94.6%, #000000);
+    --chrome-hue-pink: color-mix(in oklab, #981a3f 96%, #000000);
+    --chrome-git-modified: color-mix(in oklab, #5e4508 96.1%, #000000);
+    --chrome-git-added: color-mix(in oklab, #10553c 96.2%, #000000);
+    --chrome-git-deleted: color-mix(in oklab, #7c3540 95.3%, #000000);
+    --chrome-git-untracked: color-mix(in oklab, #134f6a 96.5%, #000000);
+    --chrome-accent-label: color-mix(in oklab, #1b4889 95.3%, #000000);
+    --chrome-hue-cyan: color-mix(in oklab, #004e68 96.7%, #000000);
+    --chrome-hue-yellow: color-mix(in oklab, #5e4729 96%, #000000);
+    --chrome-hue-purple: color-mix(in oklab, #6236a0 97.5%, #000000);
+    --chrome-danger: color-mix(in oklab, #981a3f 96%, #000000);
+    --chrome-agent-idle: color-mix(in oklab, #42572a 96.7%, #000000);
+    --chrome-agent-busy: color-mix(in oklab, #644d2c 96.9%, #000000);
+    --chrome-agent-blocked: #a03535;
+    --chrome-focus-ring: color-mix(in oklab, #1e5299 96.4%, #000000);
+    --terminal-text: var(--text-base);
+    --terminal-accent-mark: color-mix(in oklab, var(--accent) 96.5%, #000000);
+    --terminal-agent-idle: var(--agent-idle-base);
+    --terminal-agent-busy: var(--agent-busy-base);
+    --terminal-agent-blocked: var(--agent-blocked-base);
+  }
+}
+
+:root[data-platform][data-palette="tokyonight"][data-chrome-frost="strong"] {
+  --chrome-glass-alpha: 0.32;
+  --terminal-glass-alpha: 0.23887;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.12;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.00113;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: var(--text-base);
+  --chrome-accent-mark: var(--accent);
+  --chrome-text-muted: color-mix(in oklab, #b1b8db 60.1%, #ffffff);
+  --chrome-chip-text: #93b4f8;
+  --terminal-text-muted: color-mix(in oklab, #a9b1d6 84.6%, #ffffff);
+  --terminal-medium-text-muted: color-mix(in oklab, color-mix(in oklab, #a9b1d6 93.4%, #ffffff) 79.6%, #ffffff);
+  --terminal-strong-text-muted: color-mix(in oklab, color-mix(in oklab, #a9b1d6 93.4%, #ffffff) 68.5%, #ffffff);
+  --chrome-hue-pink: color-mix(in oklab, #fba5b4 60.5%, #ffffff);
+  --chrome-git-modified: color-mix(in oklab, #fbbf24 86%, #ffffff);
+  --chrome-git-added: color-mix(in oklab, #34d399 66.6%, #ffffff);
+  --chrome-git-deleted: color-mix(in oklab, #ff99a4 60.1%, #ffffff);
+  --chrome-git-untracked: color-mix(in oklab, #48c1f9 60.8%, #ffffff);
+  --chrome-accent-label: color-mix(in oklab, #93b4f8 61.1%, #ffffff);
+  --chrome-hue-cyan: #7dcfff;
+  --chrome-hue-yellow: #e5bb7e;
+  --chrome-hue-purple: #bb9af7;
+  --chrome-danger: color-mix(in oklab, #fba5b4 60.5%, #ffffff);
+  --chrome-agent-idle: #9ece6a;
+  --chrome-agent-busy: #e0af68;
+  --chrome-agent-blocked: #f7768e;
+  --chrome-focus-ring: #7aa2f7;
+  --terminal-text: var(--text-base);
+  --terminal-accent-mark: var(--accent);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+:root[data-platform][data-palette="tokyonight"][data-theme="light"][data-chrome-frost="strong"] {
+  --chrome-glass-alpha: 0.55;
+  --terminal-glass-alpha: 0.44133;
+  --terminal-pane-alpha: 0;
+  --terminal-medium-glass-alpha: 0.30133;
+  --terminal-medium-pane-alpha: 0;
+  --terminal-strong-glass-alpha: 0.16133;
+  --terminal-strong-pane-alpha: 0;
+  --chrome-text: color-mix(in oklab, var(--text-base) 95%, #000000);
+  --chrome-accent-mark: color-mix(in oklab, var(--accent) 84.6%, #000000);
+  --chrome-text-muted: color-mix(in oklab, #3e4974 82.5%, #000000);
+  --chrome-chip-text: #263f7a;
+  --terminal-text-muted: color-mix(in oklab, #434f79 99.9%, #000000);
+  --terminal-medium-text-muted: color-mix(in oklab, #434f79 96.8%, #000000);
+  --terminal-strong-text-muted: color-mix(in oklab, #434f79 93.7%, #000000);
+  --chrome-hue-pink: color-mix(in oklab, #981a3f 83.3%, #000000);
+  --chrome-git-modified: color-mix(in oklab, #5e4508 83.4%, #000000);
+  --chrome-git-added: color-mix(in oklab, #10553c 83.5%, #000000);
+  --chrome-git-deleted: color-mix(in oklab, #7c3540 82.7%, #000000);
+  --chrome-git-untracked: color-mix(in oklab, #134f6a 83.8%, #000000);
+  --chrome-accent-label: color-mix(in oklab, #1b4889 82.7%, #000000);
+  --chrome-hue-cyan: color-mix(in oklab, #004e68 84%, #000000);
+  --chrome-hue-yellow: color-mix(in oklab, #5e4729 83.3%, #000000);
+  --chrome-hue-purple: color-mix(in oklab, #6236a0 85.6%, #000000);
+  --chrome-danger: color-mix(in oklab, #981a3f 83.3%, #000000);
+  --chrome-agent-idle: color-mix(in oklab, #42572a 84.9%, #000000);
+  --chrome-agent-busy: color-mix(in oklab, #644d2c 85%, #000000);
+  --chrome-agent-blocked: color-mix(in oklab, #a03535 88.7%, #000000);
+  --chrome-focus-ring: color-mix(in oklab, #1e5299 84.6%, #000000);
+  --terminal-text: color-mix(in oklab, var(--text-base) 99%, #000000);
+  --terminal-accent-mark: color-mix(in oklab, var(--accent) 95.7%, #000000);
+  --terminal-agent-idle: var(--agent-idle-base);
+  --terminal-agent-busy: var(--agent-busy-base);
+  --terminal-agent-blocked: var(--agent-blocked-base);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="tokyonight"][data-chrome-frost="strong"]:not([data-theme]) {
+    --chrome-glass-alpha: 0.55;
+    --terminal-glass-alpha: 0.44133;
+    --terminal-pane-alpha: 0;
+    --terminal-medium-glass-alpha: 0.30133;
+    --terminal-medium-pane-alpha: 0;
+    --terminal-strong-glass-alpha: 0.16133;
+    --terminal-strong-pane-alpha: 0;
+    --chrome-text: color-mix(in oklab, var(--text-base) 95%, #000000);
+    --chrome-accent-mark: color-mix(in oklab, var(--accent) 84.6%, #000000);
+    --chrome-text-muted: color-mix(in oklab, #3e4974 82.5%, #000000);
+    --chrome-chip-text: #263f7a;
+    --terminal-text-muted: color-mix(in oklab, #434f79 99.9%, #000000);
+    --terminal-medium-text-muted: color-mix(in oklab, #434f79 96.8%, #000000);
+    --terminal-strong-text-muted: color-mix(in oklab, #434f79 93.7%, #000000);
+    --chrome-hue-pink: color-mix(in oklab, #981a3f 83.3%, #000000);
+    --chrome-git-modified: color-mix(in oklab, #5e4508 83.4%, #000000);
+    --chrome-git-added: color-mix(in oklab, #10553c 83.5%, #000000);
+    --chrome-git-deleted: color-mix(in oklab, #7c3540 82.7%, #000000);
+    --chrome-git-untracked: color-mix(in oklab, #134f6a 83.8%, #000000);
+    --chrome-accent-label: color-mix(in oklab, #1b4889 82.7%, #000000);
+    --chrome-hue-cyan: color-mix(in oklab, #004e68 84%, #000000);
+    --chrome-hue-yellow: color-mix(in oklab, #5e4729 83.3%, #000000);
+    --chrome-hue-purple: color-mix(in oklab, #6236a0 85.6%, #000000);
+    --chrome-danger: color-mix(in oklab, #981a3f 83.3%, #000000);
+    --chrome-agent-idle: color-mix(in oklab, #42572a 84.9%, #000000);
+    --chrome-agent-busy: color-mix(in oklab, #644d2c 85%, #000000);
+    --chrome-agent-blocked: color-mix(in oklab, #a03535 88.7%, #000000);
+    --chrome-focus-ring: color-mix(in oklab, #1e5299 84.6%, #000000);
+    --terminal-text: color-mix(in oklab, var(--text-base) 99%, #000000);
+    --terminal-accent-mark: color-mix(in oklab, var(--accent) 95.7%, #000000);
+    --terminal-agent-idle: var(--agent-idle-base);
+    --terminal-agent-busy: var(--agent-busy-base);
+    --terminal-agent-blocked: var(--agent-blocked-base);
+  }
+}
+
+:root[data-platform][data-palette="tokyonight"][data-theme="light"][data-chrome-frost="strong"][data-terminal-frost] {
+  --term-fg: color-mix(in oklab, #2d4f9d 99%, #000000);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-platform][data-palette="tokyonight"][data-chrome-frost="strong"][data-terminal-frost]:not([data-theme]) {
+    --term-fg: color-mix(in oklab, #2d4f9d 99%, #000000);
+  }
+}

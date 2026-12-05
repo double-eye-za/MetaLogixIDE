@@ -22,6 +22,8 @@ import {
   latestCallsByShell,
 } from './helpers/terminal-probe';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
+import { SETTINGS_TAB_TESTIDS } from '../../src/renderer/components/settings/settings-tabs-contract';
 
 const PROJECT = 'fonts-e2e';
 const E2E_TIMEOUT = 10_000;
@@ -136,7 +138,13 @@ function fontStatus(win: Page, key: FontSettingKey) {
   return win.getByTestId(key === 'ui_font_family' ? FONT_TEST_IDS.uiStatus : FONT_TEST_IDS.terminalStatus);
 }
 
+/** The UI font lives on Appearance, the terminal font on Terminal; switch to the tab that shows `key`. */
+async function showFont(win: Page, key: FontSettingKey): Promise<void> {
+  await openSettingsTab(win, key === 'ui_font_family' ? 'Appearance' : 'Terminal');
+}
+
 async function setFontThroughUi(win: Page, key: FontSettingKey, value: string): Promise<void> {
+  await showFont(win, key);
   const input = fontInput(win, key);
   await input.fill(value);
   await input.press('Enter');
@@ -354,9 +362,12 @@ async function hoverRow(win: Page, row: Locator): Promise<void> {
   await win.mouse.move(x + 6, y + 1);
 }
 
-/** Clicks the Fonts heading: neutral Settings content outside both font lists. */
-async function clickElsewhere(win: Page): Promise<void> {
-  await win.getByTestId('settings-modal').getByRole('heading', { name: FONT_COPY.sectionLabel, exact: true }).click();
+/** Clicks the font hint on the tab for `key`: neutral Settings content outside both font lists. */
+async function clickElsewhere(win: Page, key: FontSettingKey = 'ui_font_family'): Promise<void> {
+  await showFont(win, key);
+  await win.getByTestId(key === 'ui_font_family'
+    ? SETTINGS_TAB_TESTIDS.fontHintAppearance
+    : SETTINGS_TAB_TESTIDS.fontHintTerminal).click();
 }
 
 test.describe.serial('configurable UI and terminal fonts', () => {
@@ -368,15 +379,18 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await openSettings(win);
       const modal = win.getByTestId('settings-modal');
       // AC40: the labels are literal copy, not read back from the contract under test.
-      const ui = win.getByLabel('Interface', { exact: true });
-      const terminal = win.getByLabel('Terminal', { exact: true });
+      // The Interface font is on Appearance, the Terminal font on Terminal, never both.
+      const ui = win.getByRole('combobox', { name: 'Interface', exact: true });
+      const terminal = win.getByRole('combobox', { name: 'Terminal', exact: true });
 
-      await expect(ui).toHaveCount(1);
+      await showFont(win, 'terminal_font_family');
       await expect(terminal).toHaveCount(1);
-      await expect(ui).toHaveAttribute('role', 'combobox');
-      await expect(terminal).toHaveAttribute('role', 'combobox');
-      await expect(fontInput(win, 'ui_font_family')).toHaveValue('');
+      await expect(ui, 'the Interface font is not on the Terminal tab').toHaveCount(0);
       await expect(fontInput(win, 'terminal_font_family')).toHaveValue('');
+      await showFont(win, 'ui_font_family');
+      await expect(ui).toHaveCount(1);
+      await expect(terminal, 'the Terminal font is not on the Appearance tab').toHaveCount(0);
+      await expect(fontInput(win, 'ui_font_family')).toHaveValue('');
       await expect(ui).toHaveAttribute('placeholder', FONT_COPY.defaultValue);
 
       await ui.focus();
@@ -407,11 +421,13 @@ test.describe.serial('configurable UI and terminal fonts', () => {
 
       // The "System default" option replaces the old Reset button.
       await setFontThroughUi(win, 'terminal_font_family', 'Independent Terminal');
+      await showFont(win, 'ui_font_family');
       await ui.click();
       await fontReset(win, 'ui_font_family').click();
       await expect.poll(() => setting(win, 'ui_font_family')).toBeNull();
       expect(await setting(win, 'terminal_font_family')).toBe('Independent Terminal');
       await expect(ui).toHaveValue('');
+      await showFont(win, 'terminal_font_family');
       await expect(terminal).toHaveValue('Independent Terminal');
 
       // AC42: an empty or whitespace-only field saves System default. This
@@ -420,6 +436,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await terminal.press('Enter');
       await expect.poll(() => setting(win, 'terminal_font_family')).toBeNull();
       await expect(terminal).toHaveValue('');
+      await showFont(win, 'ui_font_family');
       for (const blank of ['', '   ']) {
         await setFontThroughUi(win, 'ui_font_family', 'Blank Probe');
         await ui.fill(blank);
@@ -445,13 +462,14 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       const modal = win.getByTestId('settings-modal');
       await setFontThroughUi(win, 'ui_font_family', 'Missing UI Family');
       await setFontThroughUi(win, 'terminal_font_family', 'Missing Font Family');
-      await expect(fontStatus(win, 'ui_font_family')).toHaveText(FONT_COPY.unavailable);
       await expect(fontStatus(win, 'terminal_font_family')).toHaveText(FONT_COPY.unavailable);
       const unavailablePreviewStack = await modal.getByLabel(`${FONT_COPY.terminalLabel} preview`)
         .evaluate((element) => getComputedStyle(element).fontFamily);
       expect(unavailablePreviewStack).toContain('Missing Font Family');
       expect(unavailablePreviewStack).toContain(TERMINAL_FONT_FALLBACK);
 
+      await showFont(win, 'ui_font_family');
+      await expect(fontStatus(win, 'ui_font_family')).toHaveText(FONT_COPY.unavailable);
       // Opening the field lists System default plus every installed family, each in its own face.
       const ui = fontInput(win, 'ui_font_family');
       await ui.click();
@@ -483,6 +501,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await expect(uiOptions).toHaveCount(0);
       expect(await setting(win, 'terminal_font_family')).toBe('Missing Font Family');
 
+      await showFont(win, 'terminal_font_family');
       const terminal = fontInput(win, 'terminal_font_family');
       await terminal.fill('ZETA');
       const terminalOptions = fontOptions(win, 'terminal_font_family');
@@ -505,6 +524,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       expect(await setting(win, 'terminal_font_family')).toBe('zeta Mono');
 
       // The same for the Interface list.
+      await showFont(win, 'ui_font_family');
       await ui.click();
       await expect(uiOptions).toBeVisible();
       await ui.fill('Comma');
@@ -517,7 +537,9 @@ test.describe.serial('configurable UI and terminal fonts', () => {
 
       await win.getByTestId('settings-done').click();
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       await expect(fontInput(win, 'ui_font_family')).toHaveValue('Éclair Mono');
+      await showFont(win, 'terminal_font_family');
       await expect(fontInput(win, 'terminal_font_family')).toHaveValue('zeta Mono');
 
       // AC46: ArrowDown/ArrowUp move the highlight and Enter saves the highlighted option.
@@ -598,6 +620,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await win.getByTestId('settings-done').click();
       await mockLocalFonts(win, { kind: 'unsupported' });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       await setFontThroughUi(win, 'ui_font_family', 'Manual Unsupported');
       await fontInput(win, 'ui_font_family').click();
       await expect(fontOptions(win, 'ui_font_family').getByRole('status')).toHaveText(FONT_COPY.discoveryUnsupported);
@@ -620,6 +643,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       const { win } = harness;
       await mockLocalFonts(win, { kind: 'success', families: ['Alpha Sans', 'Beta Sans', 'Gamma Mono'] });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       const ui = fontInput(win, 'ui_font_family');
       const terminal = fontInput(win, 'terminal_font_family');
       await expect(ui).toBeVisible();
@@ -633,9 +657,11 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       // After a success neither list asks again in this session.
       await ui.press('Escape');
       await expect(fontOptions(win, 'ui_font_family')).toHaveCount(0);
+      await showFont(win, 'terminal_font_family');
       await terminal.click();
       await expect(fontOptions(win, 'terminal_font_family').getByRole('option'), 'the Terminal list shows the discovered families').toHaveCount(4);
       await terminal.press('Escape');
+      await showFont(win, 'ui_font_family');
       await ui.click();
       await expect(fontOptions(win, 'ui_font_family').getByRole('option')).toHaveCount(4);
       expect(await fontQueryCount(win), 'no second request after a success').toBe(1);
@@ -645,6 +671,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await win.getByTestId('settings-done').click();
       await openSettings(win);
       expect(await fontQueryCount(win)).toBe(1);
+      await showFont(win, 'terminal_font_family');
       await fontInput(win, 'terminal_font_family').click();
       await expect.poll(() => fontQueryCount(win), { message: 'a new session requests discovery again' }).toBe(2);
       await expect(fontOptions(win, 'terminal_font_family').getByRole('option')).toHaveCount(4);
@@ -671,6 +698,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       // open; Enter on the untouched field must not fall back to System default.
       await mockLocalFonts(win, { kind: 'deferred', families });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       await expect(ui).toHaveValue('Gamma Mono');
       const queriesBefore = await fontQueryCount(win);
       await ui.focus();
@@ -685,6 +713,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       // it lands, a wrong save from the Enter would already be stored.
       await setFontThroughUi(win, 'terminal_font_family', 'Barrier Terminal');
       expect(await setting(win, 'ui_font_family'), 'Enter on an unmodified field keeps the current font').toBe('Gamma Mono');
+      await showFont(win, 'ui_font_family');
       await expect(ui).toHaveValue('Gamma Mono');
 
       // AC43 (gate B2 trigger 1): one input event into a closed list opens it with the
@@ -784,6 +813,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
         });
       });
       await openSettings(harness.win);
+      await showFont(harness.win, 'ui_font_family');
       const ui = fontInput(harness.win, 'ui_font_family');
       await ui.fill('Must Not Apply');
       await ui.press('Enter');
@@ -987,7 +1017,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       // Existing zoom stays live, refits, and does not recreate the Terminal.
       await win.locator('.split-left .xterm').click();
       const beforeZoom = (await terminalProbes(win)).find((probe) => probe.key === 'left')!;
-      await win.keyboard.press('Meta+=');
+      await win.keyboard.press('ControlOrMeta+=');
       await expect.poll(async () => (await terminalProbes(win)).find((probe) => probe.key === 'left')?.fontSize).toBe(beforeZoom.fontSize + 1);
       const afterZoom = (await terminalProbes(win)).find((probe) => probe.key === 'left')!;
       expect(afterZoom.token).toBe(beforeZoom.token);
@@ -1047,6 +1077,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await installSetFontRecorder(app);
       await mockLocalFonts(win, { kind: 'success', families });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
 
       // Typed text, then blur: the best match is saved. Catches blur saving nothing.
       await ui.click();
@@ -1093,6 +1124,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       // Ordering barrier: a wrong save from the blur would already be stored.
       await setFontThroughUi(win, 'terminal_font_family', 'Barrier Terminal');
       expect(await setting(win, 'ui_font_family'), 'pointer-only highlight must not save on blur').toBe('Gamma Mono');
+      await showFont(win, 'ui_font_family');
       await expect(ui).toHaveValue('Gamma Mono');
 
       // Positive control: same hover, Enter saves the hovered row.
@@ -1114,6 +1146,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       const uiOptions = fontOptions(win, 'ui_font_family');
       await mockLocalFonts(win, { kind: 'success', families: ['Alpha Sans', 'Beta Sans', 'Gamma Mono'] });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       await ui.click();
       await expect(uiOptions.getByRole('option')).toHaveCount(4);
       await ui.press('ArrowDown');
@@ -1137,6 +1170,7 @@ test.describe.serial('configurable UI and terminal fonts', () => {
       await installSetFontRecorder(app);
       await mockLocalFonts(win, { kind: 'success', families: ['Alpha Sans', 'Beta Sans', 'Gamma Mono'] });
       await openSettings(win);
+      await showFont(win, 'ui_font_family');
       await ui.click();
       await uiOptions.getByRole('option', { name: 'Beta Sans', exact: true }).click();
       await expect.poll(() => setting(win, 'ui_font_family')).toBe('Beta Sans');

@@ -1,11 +1,15 @@
 /** Settings dialog content routes each nav section to its dedicated settings panel. */
 import type { FontDiscoveryState } from '@renderer/components/FontControl';
+import { AgentsPanel } from '@renderer/components/settings/AgentsPanel';
+import { AppearancePanel } from '@renderer/components/settings/AppearancePanel';
 import { EnvironmentPanel } from '@renderer/components/settings/EnvironmentPanel';
 import { GeneralPanel } from '@renderer/components/settings/GeneralPanel';
 import { LaunchPanel } from '@renderer/components/settings/LaunchPanel';
 import { MetaprojectPanel } from '@renderer/components/settings/MetaprojectPanel';
+import { NotificationsPanel } from '@renderer/components/settings/NotificationsPanel';
 import { P2PSettings } from '@renderer/components/settings/P2PSettings';
 import { RootsPanel } from '@renderer/components/settings/RootsPanel';
+import { TerminalPanel } from '@renderer/components/settings/TerminalPanel';
 import type { SettingsSection } from '@renderer/components/settings/nav-icons';
 import type { EnvDrafts } from '@renderer/hooks/useEnvDrafts';
 
@@ -25,9 +29,15 @@ export function SettingsSectionPanel({
 }: Props): React.JSX.Element {
   return (
     <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-7 pt-1 sm:pl-3 sm:pr-7">
-      {section === 'general' && (
-        <GeneralPanel fontDiscovery={fontDiscovery} onLoadInstalledFonts={onLoadInstalledFonts} />
+      {section === 'general' && <GeneralPanel />}
+      {section === 'appearance' && (
+        <AppearancePanel fontDiscovery={fontDiscovery} onLoadInstalledFonts={onLoadInstalledFonts} />
       )}
+      {section === 'terminal' && (
+        <TerminalPanel fontDiscovery={fontDiscovery} onLoadInstalledFonts={onLoadInstalledFonts} />
+      )}
+      {section === 'agents' && <AgentsPanel />}
+      {section === 'notifications' && <NotificationsPanel />}
       {section === 'roots' && <RootsPanel />}
       {section === 'launch' && <LaunchPanel />}
       {section === 'env' && <EnvironmentPanel drafts={envDrafts} />}

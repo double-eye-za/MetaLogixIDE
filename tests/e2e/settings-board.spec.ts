@@ -6,9 +6,16 @@ import { effectiveColours, backgroundLuminance, paintedOver, textContrast, type 
 import { isFrostedChrome } from './helpers/chrome-colour';
 import { FROSTED_GLASS_COPY, FROSTED_GLASS_TESTIDS } from '../../src/renderer/frosted-chrome-contract';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { accentValues } from '../../src/renderer/theme/accent-table';
+import { DEFAULT_ACCENT } from '../../src/renderer/theme/theme-contract';
+import { openSettingsTab, settingsRegion } from './helpers/settings-nav';
+import { FONT_TEST_IDS } from '../../src/renderer/fonts/font-contract';
+import { SETTINGS_TAB_COPY, SETTINGS_TAB_TESTIDS } from '../../src/renderer/components/settings/settings-tabs-contract';
 
 /**
- * Settings General board restyle (docs/specs/2026-10-06-settings-board-restyle.md).
+ * Settings board oracle (docs/specs/2026-10-06-settings-board-restyle.md), migrated to the tab layout
+ * of docs/specs/2026-12-03-1710-settings-tabs-themes.md. Labels are BOARD-n so they never clash with
+ * that spec's AC numbering. The board's geometry and colour rules now run per tab.
  *
  * Runs against the built app in Electron at window 1440x900, zoom 1, with an isolated profile;
  * the renderer is the real one, so computed styles and boxes are what the user sees. Colours
@@ -21,37 +28,75 @@ type InvokeHandler = (event: unknown, request: unknown) => unknown;
 type IpcMainWithHandlers = { _invokeHandlers?: Map<string, InvokeHandler> };
 
 const PALETTES = [
-  { id: 'default', label: 'Default' },
+  { id: 'default', label: 'metaIDE' },
   { id: 'catppuccin', label: 'Catppuccin' },
   { id: 'rose-pine', label: 'Rosé Pine' },
+  { id: 'nord', label: 'Nord' },
+  { id: 'tokyonight', label: 'Tokyo Night' },
 ] as const;
 type PaletteId = (typeof PALETTES)[number]['id'];
 const THEMES: readonly Theme[] = ['dark', 'light'];
 
-/** AC15a, left to right. */
+/**
+ * Default accent per family and mode, read from the accent table (the plan §7 values for Nord and Tokyo Night
+ * light were tuned by the contrast oracle). The six AC23 values stay pinned as literals in accent-picker.spec.ts.
+ */
+const DEFAULT_ACCENT_HEX = {
+  nord: { light: accentValues('nord', DEFAULT_ACCENT.nord.light, 'light').accent },
+  tokyonight: { light: accentValues('tokyonight', DEFAULT_ACCENT.tokyonight.light, 'light').accent },
+} as const;
+
+/** BOARD-8, left to right: base, default accent for the mode, green, highlight (plan §7). */
 const SWATCHES: Record<PaletteId, Record<Theme, readonly string[]>> = {
   default: { dark: ['#1c2028', '#3b82f6', '#22c55e', '#fbbf24'], light: ['#eceef3', '#2563eb', '#16a34a', '#d97706'] },
   catppuccin: { dark: ['#1e1e2e', '#89b4fa', '#a6e3a1', '#f5c2e7'], light: ['#eff1f5', '#1e66f5', '#40a02b', '#ea76cb'] },
-  'rose-pine': { dark: ['#191724', '#c4a7e7', '#9ccfd8', '#f6c177'], light: ['#faf4ed', '#907aa9', '#56949f', '#ea9d34'] },
+  'rose-pine': { dark: ['#191724', '#c4a7e7', '#9ccfd8', '#f6c177'], light: ['#faf4ed', '#286983', '#56949f', '#ea9d34'] },
+  nord: { dark: ['#2e3440', '#88c0d0', '#a3be8c', '#ebcb8b'], light: ['#eceff4', DEFAULT_ACCENT_HEX.nord.light, '#6a7b5b', '#d08770'] },
+  tokyonight: { dark: ['#1a1b26', '#7aa2f7', '#9ece6a', '#bb9af7'], light: ['#e1e2e7', DEFAULT_ACCENT_HEX.tokyonight.light, '#587539', '#9854f1'] },
 };
 
 const ROW_HINTS = {
   Mode: 'System follows your OS appearance.',
   'Window opacity': 'Below 100% your desktop shows through.',
-  // Literal copy, not read back from `FONT_COPY` (the contract under test): AC1.
-  'Terminal font size': 'Every terminal uses this size. ⌘= / ⌘- / ⌘0 also change it.',
+  // Literal copy, not read back from `FONT_COPY` (the contract under test): BOARD-1.
+  // The zoom shortcuts render per platform (⌘ on macOS, Ctrl elsewhere): pin the sentence, not the key names.
+  'Terminal font size': /^Every terminal uses this size\. \S.* also change it\.$/,
   'Keep-alive cap': 'Shells kept running at once; the oldest is closed first.',
   'Root scan depth': 'Folder levels below a root that count as projects.',
   'Max watched paths': 'File-watcher limit across all roots.',
 } as const;
 const FONTS_HINT = 'Pick an installed font or type an exact family name.';
-const NAV = ['General', 'Root directories', 'Launch commands', 'Environment', 'Metaproject', 'P2P'] as const;
-const SECTIONS = ['Appearance', 'Fonts', 'Terminal', 'Workspace', 'Notifications'] as const;
+const NAV = ['General', 'Appearance', 'Terminal', 'Agents', 'Notifications', 'Root directories', 'Launch commands', 'Environment', 'Metaproject', 'P2P'] as const;
+/** Nav icon hue per tab; General keeps the inherited text colour. Literals, not read from nav-icons. */
+const NAV_HUES = [
+  ['Appearance', '--hue-pink'],
+  ['Terminal', '--hue-green'],
+  ['Agents', '--hue-purple'],
+  ['Notifications', '--hue-yellow'],
+  ['Root directories', '--hue-yellow'],
+  ['Launch commands', '--hue-purple'],
+  ['Metaproject', '--hue-cyan'],
+  ['P2P', '--hue-pink'],
+] as const;
+type Tab = 'General' | 'Appearance' | 'Terminal' | 'Agents' | 'Notifications';
+const S = SETTINGS_TAB_COPY.sections;
+const FROSTED_PLATFORM = process.platform === 'darwin' || process.platform === 'linux';
+/**
+ * Section headings (h2) per tab, in order, from the Settings tabs contract. The Frosted glass group is
+ * a role=group inside Appearance, not a heading; Terminal frost is a section only where frost exists.
+ */
+const SECTIONS: Record<Tab, readonly string[]> = {
+  General: [S.workspace],
+  Appearance: [S.theme, S.accent, S.mode, S.window, S.uiFont],
+  Terminal: [S.terminalEngine, S.terminalFont, S.terminalLayout, ...(FROSTED_PLATFORM ? [S.terminalFrost] : [])],
+  Agents: [S.agentChat, S.activity],
+  Notifications: [S.notifications],
+};
 const SWITCHES = [
   { testId: 'notify-needs-input-toggle', label: 'When Claude needs input', key: 'notify_claude_needs_input' },
   { testId: 'notify-finished-toggle', label: 'When Claude finishes', key: 'notify_claude_finished' },
 ] as const;
-/** Workspace switch for the activity log (docs/specs/activity-log-toggle.md AC2). Literals, not read from the contract under test. */
+/** Agents-tab switch for the activity log (docs/specs/activity-log-toggle.md spec AC2). Literals, not read from the contract under test. */
 const ACTIVITY_SWITCH = {
   testId: 'activity-log-toggle',
   label: 'Record agent activity',
@@ -116,8 +161,14 @@ function dialog(): Locator {
   return win.getByRole('dialog', { name: 'Settings' });
 }
 
-function region(name: (typeof SECTIONS)[number]): Locator {
-  return dialog().getByRole('region', { name });
+/** A section region by its heading; only meaningful while its tab is the open one. */
+function region(name: string): Locator {
+  return settingsRegion(win, name);
+}
+
+/** The first region of a tab, used to reach the tab's scroller and for presence checks. */
+function tabRegion(tab: Tab): Locator {
+  return region(SECTIONS[tab][0] ?? tab);
 }
 
 /**
@@ -127,20 +178,17 @@ function region(name: (typeof SECTIONS)[number]): Locator {
  * ancestors.
  */
 async function settle(): Promise<void> {
+  if ((await win.getByTestId('settings-modal').count()) === 0) return;
   await win.getByTestId('settings-modal').evaluate((el) =>
     Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))),
   );
 }
 
-/** Opens Settings (if closed) on the General section. */
-async function openGeneral(): Promise<void> {
-  if (!(await win.getByTestId('settings-modal').isVisible())) {
-    await win.getByTestId('settings-open').click();
-  }
-  await expect(dialog()).toBeVisible();
+/** Opens Settings (if closed) on `tab` and waits for its first section. */
+async function openTab(tab: Tab): Promise<void> {
+  await openSettingsTab(win, tab);
   await settle();
-  await dialog().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
-  await expect(region('Appearance')).toBeVisible();
+  await expect(tabRegion(tab)).toBeVisible();
 }
 
 async function closeSettings(): Promise<void> {
@@ -149,8 +197,9 @@ async function closeSettings(): Promise<void> {
 }
 
 /** Selects a palette and an explicit Light/Dark mode through the board's own controls. */
+/** Cards, Mode and the accent live on Appearance, so every palette x theme loop selects them there. */
 async function applyAppearance(palette: PaletteId, theme: Theme): Promise<void> {
-  await openGeneral();
+  await openTab('Appearance');
   const label = PALETTES.find((p) => p.id === palette)?.label ?? '';
   await dialog().getByRole('button', { name: label, exact: true }).click();
   await dialog().getByRole('radio', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true }).click();
@@ -161,11 +210,15 @@ async function applyAppearance(palette: PaletteId, theme: Theme): Promise<void> 
   await settle();
 }
 
-/** Runs `fn` in every palette x theme, then restores Default / Dark. */
-async function forEachAppearance(fn: (palette: PaletteId, theme: Theme) => Promise<void>): Promise<void> {
+/**
+ * Runs `fn` in every palette x theme with `tab` shown, then restores metaIDE / Dark. The palette is
+ * applied on Appearance, then the dialog moves to `tab` (a no-op for Appearance).
+ */
+async function forEachAppearance(fn: (palette: PaletteId, theme: Theme) => Promise<void>, tab: Tab = 'Appearance'): Promise<void> {
   for (const { id } of PALETTES) {
     for (const theme of THEMES) {
       await applyAppearance(id, theme);
+      if (tab !== 'Appearance') await openTab(tab);
       await fn(id, theme);
     }
   }
@@ -229,12 +282,14 @@ function expectPx(actual: number, expected: number, what: string, tolerance = 0.
   expect(Math.abs(actual - expected), `${what}: ${actual} vs ${expected}`).toBeLessThanOrEqual(tolerance);
 }
 
-function scroller(): Locator {
-  return region('Appearance').locator('xpath=../..');
+/** The tab's content scroller. */
+function scroller(tab: Tab = 'Appearance'): Locator {
+  // The nearest ancestor that scrolls: General's panel is a bare section, so its depth differs from the other tabs.
+  return tabRegion(tab).locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]');
 }
 
 function cards(): Locator {
-  return region('Appearance').getByRole('group', { name: 'Theme' }).getByRole('button');
+  return dialog().getByRole('region', { name: 'Theme' }).getByRole('button');
 }
 
 function swatchStrip(card: Locator): Locator {
@@ -253,7 +308,7 @@ test('colour oracle reads oklab() the way the browser paints it', async () => {
   expect(Math.abs(half.r - 128)).toBeLessThanOrEqual(1);
 });
 
-test('AC1-AC3, AC8: dialog shell geometry, semantics and footer fill in every palette x theme', async () => {
+test('BOARD-1: dialog shell geometry, semantics and footer fill in every palette x theme', async () => {
   await forEachAppearance(async (palette, theme) => {
     const at = `${palette}/${theme}`;
     const panel = dialog();
@@ -303,13 +358,13 @@ test('AC1-AC3, AC8: dialog shell geometry, semantics and footer fill in every pa
   });
 });
 
-test('AC4: focus moves to the panel, Tab is contained, and returns to the opener', async () => {
+test('BOARD-2: focus moves to the panel, Tab is contained, and returns to the opener', async () => {
   await closeSettings();
   const gear = win.getByTestId('settings-open');
   await gear.focus();
   await gear.press('Enter');
   await expect(dialog()).toBeFocused();
-  // Not the first input: the Interface combobox would open its list and start discovery.
+  // Not the first input: opening a font list would start discovery.
   await expect(dialog().getByRole('listbox')).toHaveCount(0);
 
   const insidePanel = () =>
@@ -344,7 +399,10 @@ test('AC4: focus moves to the panel, Tab is contained, and returns to the opener
   await expect(gear).toBeFocused();
 
   // Escape on an open font list closes the list only; the trap still holds; a second Escape closes Settings.
-  await openGeneral();
+  // The UI font is the last control on Appearance (spec Tab contents), so Shift+Tab from it walks back
+  // through the Frosted glass group (macOS and Linux only), then the Window opacity slider. Terminal
+  // frost is no longer in that group (D7): it lives on the Terminal tab.
+  await openTab('Appearance');
   const input = dialog().getByRole('combobox', { name: 'Interface' });
   await input.click();
   await expect(dialog().getByRole('listbox', { name: 'Interface options' })).toBeVisible();
@@ -352,40 +410,22 @@ test('AC4: focus moves to the panel, Tab is contained, and returns to the opener
   await expect(dialog().getByRole('listbox')).toHaveCount(0);
   await expect(dialog()).toBeVisible();
   await expect(input).toBeFocused();
-  // Shift+Tab: backwards to the opacity slider (Tab would open the Terminal
-  // list, whose Escape is its own). On macOS (docs/specs/macos-frosted-glass-settings.md
-  // D21/AC26/AC27), GeneralPanel renders the Frosted glass group directly
-  // below Window opacity, so the tab order there is Window opacity ->
-  // Frosted chrome (switch) -> Chrome frost (radiogroup) -> Terminal frost
-  // (radiogroup) -> Material (select) -> Interface, each radiogroup being
-  // one roving-tabindex stop (the control's own `aria-checked="true"`
-  // option), four stops longer than off mac. On Linux
-  // (docs/specs/linux-wayland-frosted-glass.md AC12) the same group renders
-  // without the Material select, so it is three stops longer and the first
-  // Shift+Tab lands on Terminal frost. The group's presence follows the
-  // frosted platform, and the fresh profile here boots with Frosted chrome on
-  // (the default), so `isFrostedChrome` is true exactly where the group
-  // renders. The Material stop is macOS-only and guarded on process.platform.
   await win.keyboard.press('Shift+Tab');
   expect(await insidePanel()).toBe(true);
   if (await isFrostedChrome(win)) {
     const material = dialog().getByTestId(FROSTED_GLASS_TESTIDS.material);
-    // Positive control: the group is actually there to land on, not absent
-    // (which would make the following assertions fail for an unrelated reason).
-    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.group), 'the Frosted glass group is rendered (mac AC26, linux AC12)').toBeVisible();
+    // Positive control: the group is actually there to land on.
+    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.group), 'the Frosted glass group is rendered on Appearance').toBeVisible();
+    // The group no longer holds Terminal frost (tabs spec: Terminal frost moved), so there is no such tab stop here.
+    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost)).toHaveCount(0);
     if (process.platform === 'darwin') {
-      await expect(material, 'the Material select is rendered on mac (AC26)').toBeVisible();
+      await expect(material, 'the Material select is rendered on mac').toBeVisible();
       await expect(material).toBeFocused();
       await win.keyboard.press('Shift+Tab');
       expect(await insidePanel()).toBe(true);
     } else {
-      await expect(material, 'linux AC12: no Material select, so no Material tab stop').toHaveCount(0);
+      await expect(material, 'linux: no Material select, so no Material tab stop').toHaveCount(0);
     }
-
-    const terminalFrost = dialog().getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost).locator('[aria-checked="true"]');
-    await expect(terminalFrost).toBeFocused();
-    await win.keyboard.press('Shift+Tab');
-    expect(await insidePanel()).toBe(true);
 
     const chromeFrost = dialog().getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost).locator('[aria-checked="true"]');
     await expect(chromeFrost).toBeFocused();
@@ -402,7 +442,7 @@ test('AC4: focus moves to the panel, Tab is contained, and returns to the opener
   await expect(win.getByTestId('settings-modal')).toBeHidden();
 });
 
-test('AC5, AC6: nav geometry, icons, names, aria-current; every label on one line', async () => {
+test('BOARD-3: nav geometry, icons, names, aria-current; ten items, every label on one line', async () => {
   const nav = () => dialog().getByRole('navigation', { name: 'Settings sections' });
   const item = (name: string) => nav().getByRole('button', { name, exact: true });
 
@@ -427,12 +467,17 @@ test('AC5, AC6: nav geometry, icons, names, aria-current; every label on one lin
     }
     const iconColour = (name: string) => item(name).locator('svg').evaluate((e) => getComputedStyle(e).color);
     expect(await iconColour('General'), `${at} General icon`).toBe(await style(item('General'), 'color'));
-    for (const [name, hue] of [['Root directories', '--hue-yellow'], ['Launch commands', '--hue-purple'], ['Metaproject', '--hue-cyan'], ['P2P', '--hue-pink']] as const) {
+    // Every item reachable: the nav may scroll vertically, so bring each into view before it is measured.
+    for (const name of NAV) await item(name).scrollIntoViewIfNeeded();
+    for (const [name, hue] of NAV_HUES) {
       const expected = await resolveIn(nav(), 'color', `var(${hue})`);
       expect(await iconColour(name), `${at} ${name} icon`).toBe(expected);
       // Positive control: the hue is not just the inherited item text colour.
       expect(expected).not.toBe(await style(item(name), 'color'));
     }
+    // Each tab has its own glyph, so no two nav icons are the same drawing.
+    const glyphs = await Promise.all(NAV.map((name) => item(name).locator('svg').evaluate((e) => e.innerHTML)));
+    expect(new Set(glyphs).size, `${at} distinct nav glyphs`).toBe(NAV.length);
   });
 
   for (const active of NAV) {
@@ -455,11 +500,23 @@ test('AC5, AC6: nav geometry, icons, names, aria-current; every label on one lin
       expect(m.scrollWidth, `${name} not truncated while ${active} active`).toBeLessThanOrEqual(m.clientWidth);
     }
   }
-  await openGeneral();
+  await openTab('General');
 });
 
-test('AC7: footer shows the real version; no "Phase 1" in any section', async () => {
-  await openGeneral();
+test('BOARD-3b: nav items are in the spec order and exactly one carries aria-current', async () => {
+  await openTab('General');
+  const nav = dialog().getByRole('navigation', { name: 'Settings sections' });
+  const labels = await nav.getByRole('button').evaluateAll((els) =>
+    els.map((e) => e.querySelector(':scope > span:last-child')?.textContent ?? ''),
+  );
+  // Environment may carry an unsaved marker in its accessible name only; the visible label is plain.
+  expect(labels).toEqual([...NAV]);
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(nav.getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-current', 'page');
+});
+
+test('BOARD-4: footer shows the real version; no "Phase 1" in any section', async () => {
+  await openTab('General');
   const version = await app.evaluate(({ app: a }) => a.getVersion());
   expect(version).toMatch(/^\d+\.\d+\.\d+/);
   const label = dialog().getByRole('navigation', { name: 'Settings sections' }).getByText(/^MetaLogix IDE/);
@@ -473,14 +530,18 @@ test('AC7: footer shows the real version; no "Phase 1" in any section', async ()
     expect(text, `${name} section text`).toContain('MetaLogix IDE');
     expect(text, `${name} section`).not.toContain('Phase 1');
   }
-  await openGeneral();
+  await openTab('General');
 });
 
-test('AC9-AC12: section headings, control order, spacing, row layout and hints', async () => {
+test('BOARD-5: section headings, control order, spacing, row layout and hints, per tab', async () => {
+  const TABS = ['General', 'Appearance', 'Terminal', 'Agents', 'Notifications'] as const;
+  const frosted = await isFrostedChrome(win);
+
+  // Heading style in every palette x theme (Appearance), then heading names and order on every tab.
   await forEachAppearance(async (palette, theme) => {
     const at = `${palette}/${theme}`;
-    const headings = scroller().getByRole('heading', { level: 2 });
-    await expect(headings).toHaveText([...SECTIONS]);
+    const headings = scroller('Appearance').getByRole('heading', { level: 2 });
+    await expect(headings).toHaveText([...SECTIONS.Appearance]);
     const muted = await resolveIn(dialog(), 'color', 'var(--text-muted)');
     for (const h of await headings.all()) {
       expect(await style(h, 'font-size')).toBe('12px');
@@ -490,132 +551,232 @@ test('AC9-AC12: section headings, control order, spacing, row layout and hints',
       expect(await style(h, 'color'), `${at} heading colour`).toBe(muted);
     }
   });
+  for (const tab of TABS) {
+    await openTab(tab);
+    await expect(scroller(tab).getByRole('heading', { level: 2 }), `${tab} headings`).toHaveText([...SECTIONS[tab]]);
+  }
 
-  // AC9: no board header; the nav item named General is the positive control that the word exists in the dialog.
-  await expect(scroller().getByText('General', { exact: true })).toHaveCount(0);
-  await expect(scroller().getByText('Appearance and workspace defaults')).toHaveCount(0);
+  // No board header; the nav item named General is the positive control that the word exists in the dialog.
+  await openTab('General');
+  await expect(scroller('General').getByText('Appearance and workspace defaults')).toHaveCount(0);
   await expect(dialog().getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(dialog().getByRole('button', { name: 'General', exact: true })).toHaveCount(1);
+  // The old five-heading General layout is gone: no Fonts section on any tab (spec: Tab contents).
+  for (const tab of TABS) {
+    await openTab(tab);
+    await expect(dialog().getByRole('heading', { level: 2, name: 'Fonts', exact: true }), `Fonts heading on ${tab}`).toHaveCount(0);
+  }
 
-  // AC10: each control in its own section, in order top to bottom. On
-  // macOS the Frosted glass group (docs/specs/macos-frosted-glass-settings.md
-  // AC26) sits in Appearance, directly after Window opacity: switch, Chrome
-  // frost radiogroup, Terminal frost radiogroup, Material select, in order.
-  // On Linux (docs/specs/linux-wayland-frosted-glass.md AC12) the same group
-  // renders there without the Material select (macOS-only, process.platform).
-  const frosted = await isFrostedChrome(win);
-  const order: [string, Locator[]][] = [
+  // Control order per tab, top to bottom (spec Tab contents table).
+  const inDialog = (role: Parameters<Locator['getByRole']>[0], name: string) => dialog().getByRole(role, { name, exact: true });
+  const order: [Tab, Locator[]][] = [
+    ['General', [
+      dialog().getByTestId('show-status-bar-toggle'),
+      dialog().getByTestId('show-status-bar-ports-toggle'),
+      ...NUMBERS.map((n) => inDialog('spinbutton', n.label)),
+    ]],
     ['Appearance', [
-      region('Appearance').getByRole('group', { name: 'Theme' }),
-      region('Appearance').getByRole('radiogroup', { name: 'Mode' }),
-      region('Appearance').getByRole('slider', { name: 'Window opacity' }),
+      dialog().getByRole('region', { name: 'Theme' }),
+      dialog().getByTestId(SETTINGS_TAB_TESTIDS.accentPicker),
+      dialog().getByRole('radiogroup', { name: 'Mode' }),
+      dialog().getByRole('slider', { name: 'Window opacity' }),
       ...(frosted ? [
-        region('Appearance').getByRole('switch', { name: FROSTED_GLASS_COPY.frostChrome }),
-        region('Appearance').getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost),
-        region('Appearance').getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost),
-        ...(process.platform === 'darwin' ? [region('Appearance').getByTestId(FROSTED_GLASS_TESTIDS.material)] : []),
+        dialog().getByRole('switch', { name: FROSTED_GLASS_COPY.frostChrome }),
+        dialog().getByTestId(FROSTED_GLASS_TESTIDS.chromeFrost),
+        ...(process.platform === 'darwin' ? [dialog().getByTestId(FROSTED_GLASS_TESTIDS.material)] : []),
       ] : []),
+      inDialog('combobox', 'Interface'),
     ]],
-    ['Fonts', [
-      region('Fonts').getByRole('combobox', { name: 'Interface', exact: true }),
-      region('Fonts').getByRole('combobox', { name: 'Terminal', exact: true }),
-      region('Fonts').getByRole('spinbutton', { name: 'Terminal font size', exact: true }),
+    ['Terminal', [
+      inDialog('radiogroup', 'Terminal engine'),
+      inDialog('combobox', 'Terminal'),
+      inDialog('spinbutton', 'Terminal font size'),
+      dialog().getByTestId(FONT_TEST_IDS.terminalWeightSelect),
+      dialog().getByTestId(FONT_TEST_IDS.terminalBoldSelect),
+      inDialog('spinbutton', 'Terminal horizontal padding'),
+      inDialog('spinbutton', 'Terminal vertical padding'),
+      ...(FROSTED_PLATFORM ? [dialog().getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost)] : []),
     ]],
-    ['Terminal', [region('Terminal').getByRole('radiogroup', { name: 'Terminal engine' })]],
-    ['Workspace', NUMBERS.map((n) => region('Workspace').getByRole('spinbutton', { name: n.label, exact: true }))],
-    ['Notifications', SWITCHES.map((s) => region('Notifications').getByRole('switch', { name: new RegExp(s.label, 'i') }))],
+    ['Agents', [
+      dialog().getByTestId('agent-chat-toggle'),
+      dialog().getByTestId(ACTIVITY_SWITCH.testId),
+    ]],
+    ['Notifications', SWITCHES.map((sw) => dialog().getByTestId(sw.testId))],
   ];
-  for (const [name, controls] of order) {
+  for (const [tab, controls] of order) {
+    await openTab(tab);
     let prevY = -Infinity;
-    for (const control of controls) {
-      await expect(control, `${name} control`).toHaveCount(1);
+    for (const [i, control] of controls.entries()) {
+      await expect(control, `${tab} control ${i}`).toHaveCount(1);
       const y = (await box(control)).y;
-      expect(y, `${name} order`).toBeGreaterThan(prevY);
+      expect(y, `${tab} order at ${i}`).toBeGreaterThan(prevY);
       prevY = y;
     }
   }
-
-  // AC11: content padding and section gap.
-  const sc = scroller();
-  expect(await style(sc, 'padding-top')).toBe('4px');
-  expect(await style(sc, 'padding-right')).toBe('28px');
-  expect(await style(sc, 'padding-bottom')).toBe('28px');
-  expect(await style(sc, 'padding-left')).toBe('12px');
-  let prevBottom: number | null = null;
-  for (const name of SECTIONS) {
-    const b = await box(region(name));
-    if (prevBottom !== null) expectPx(b.y - prevBottom, 30, `gap before ${name}`);
-    prevBottom = b.y + b.height;
+  // Each control lives in exactly one tab: a probe from another tab finds none of this tab's ids.
+  await openTab('Notifications');
+  for (const id of ['agent-chat-toggle', ACTIVITY_SWITCH.testId, FONT_TEST_IDS.terminalWeightSelect, 'window-opacity-slider']) {
+    await expect(dialog().getByTestId(id), `${id} absent on Notifications`).toHaveCount(0);
   }
 
-  // AC12: row layout and exact hints; Theme has a label and no hint.
-  const muted = await resolveIn(dialog(), 'color', 'var(--text-muted)');
-  for (const [label, hint] of Object.entries(ROW_HINTS)) {
-    const hintEl = scroller().getByText(hint, { exact: true });
-    await expect(hintEl).toHaveCount(1);
-    const labelCol = hintEl.locator('xpath=..');
-    const row = labelCol.locator('xpath=..');
-    const labelEl = labelCol.locator(':scope > *').first();
-    await expect(labelEl).toHaveText(label);
-    expect(await style(labelEl, 'font-weight')).toBe('500');
-    expect(await style(hintEl, 'font-size')).toBe('12px');
-    expect(await style(hintEl, 'color')).toBe(muted);
-    const control = row.locator(':scope > *').nth(1);
-    const [l, c, r] = [await box(labelCol), await box(control), await box(row)];
-    expect(c.x - (l.x + l.width), `${label}: label/control gap`).toBeGreaterThanOrEqual(16);
-    expectPx(c.y + c.height / 2, l.y + l.height / 2, `${label}: vertical centre`, 1);
-    expectPx(c.x + c.width, r.x + r.width, `${label}: control at right`, 1);
+  for (const tab of TABS) {
+    await openTab(tab);
+    // Content padding and section gap.
+    const sc = scroller(tab);
+    expect(await style(sc, 'padding-top')).toBe('4px');
+    expect(await style(sc, 'padding-right')).toBe('28px');
+    expect(await style(sc, 'padding-bottom')).toBe('28px');
+    expect(await style(sc, 'padding-left')).toBe('12px');
+    let prevBottom: number | null = null;
+    for (const name of SECTIONS[tab]) {
+      const b = await box(region(name));
+      if (prevBottom !== null) expectPx(b.y - prevBottom, 30, `${tab}: gap before ${name}`);
+      prevBottom = b.y + b.height;
+    }
   }
-  await expect(region('Appearance').getByRole('group', { name: 'Theme' })).toHaveText('ThemeDefaultCatppuccinRosé Pine');
 
-  // AC26 (docs/specs/macos-frosted-glass-settings.md): the Frosted glass group is a
-  // `role="group"` named "Frosted glass", a descendant of the Appearance section (not a
-  // 5th SettingsSection — the `headings.toHaveText([...SECTIONS])` check above already
-  // pins the section count at 4), and its own row hints render only there, mac-gated so
-  // the generic ROW_HINTS loop above (which runs unconditionally) is never asked to find
-  // a mac-only hint off mac. On Linux (docs/specs/linux-wayland-frosted-glass.md
-  // AC12/AC13) the group renders with the compositor hint and no Material row; the
-  // hint/Material copy is macOS-only and guarded on process.platform.
-  if (await isFrostedChrome(win)) {
-    const group = region('Appearance').getByRole('group', { name: FROSTED_GLASS_COPY.group });
+  // Row layout and exact hints, per owning tab; Theme has a label and no hint.
+  const HINT_TABS: Record<Tab, readonly (keyof typeof ROW_HINTS)[]> = {
+    General: ['Keep-alive cap', 'Root scan depth', 'Max watched paths'],
+    Appearance: ['Window opacity'],
+    Terminal: ['Terminal font size'],
+    Agents: [],
+    Notifications: [],
+  };
+  for (const tab of TABS) {
+    await openTab(tab);
+    const muted = await resolveIn(dialog(), 'color', 'var(--text-muted)');
+    for (const label of HINT_TABS[tab]) {
+      const hint = ROW_HINTS[label];
+      const hintEl = dialog().getByText(hint, { exact: true });
+      await expect(hintEl, `${tab}: ${label} hint`).toHaveCount(1);
+      const labelCol = hintEl.locator('xpath=..');
+      const row = labelCol.locator('xpath=..');
+      const labelEl = labelCol.locator(':scope > *').first();
+      await expect(labelEl).toHaveText(label);
+      expect(await style(labelEl, 'font-weight')).toBe('500');
+      expect(await style(hintEl, 'font-size')).toBe('12px');
+      expect(await style(hintEl, 'color')).toBe(muted);
+      // The row is a wrapping flex row: off macOS the zoom hint ("Ctrl+= / Ctrl+- / Ctrl+0") is long enough that the
+      // stepper wraps under the label, so the one-line geometry below holds only where the hint is short (⌘).
+      if (label === 'Terminal font size' && process.platform !== 'darwin') continue;
+      const control = row.locator(':scope > *').nth(1);
+      const [l, c, r] = [await box(labelCol), await box(control), await box(row)];
+      expect(c.x - (l.x + l.width), `${label}: label/control gap`).toBeGreaterThanOrEqual(16);
+      expectPx(c.y + c.height / 2, l.y + l.height / 2, `${label}: vertical centre`, 1);
+      expectPx(c.x + c.width, r.x + r.width, `${label}: control at right`, 1);
+    }
+  }
+  // Mode's hint is the section hint under its heading (not a row): muted, 12px, exactly once.
+  await openTab('Appearance');
+  const modeHint = dialog().getByText(ROW_HINTS.Mode, { exact: true });
+  await expect(modeHint).toHaveCount(1);
+  expect(await style(modeHint, 'font-size')).toBe('12px');
+  expect(await style(modeHint, 'color')).toBe(await resolveIn(dialog(), 'color', 'var(--text-muted)'));
+  // The font hint shows once on Appearance and once on Terminal, each with its own test id (unique test ids).
+  for (const [tab, testId] of [['Appearance', SETTINGS_TAB_TESTIDS.fontHintAppearance], ['Terminal', SETTINGS_TAB_TESTIDS.fontHintTerminal]] as const) {
+    await openTab(tab);
+    await expect(dialog().getByText(FONTS_HINT, { exact: true })).toHaveCount(1);
+    await expect(dialog().getByTestId(testId)).toHaveText(FONTS_HINT);
+  }
+  for (const tab of ['General', 'Agents', 'Notifications'] as const) {
+    await openTab(tab);
+    await expect(dialog().getByText(FONTS_HINT, { exact: true }), `no font hint on ${tab}`).toHaveCount(0);
+  }
+
+  await openTab('Appearance');
+  await expect(dialog().getByRole('region', { name: 'Theme' })).toHaveText('ThememetaIDECatppuccinRosé PineNordTokyo Night');
+
+  // The Frosted glass group is a role=group named "Frosted glass" inside Appearance, with its own hints
+  // (mac-gated copy, guarded on process.platform). Terminal frost left it (D7).
+  if (frosted) {
+    const group = dialog().getByRole('group', { name: FROSTED_GLASS_COPY.group });
     await expect(group).toHaveCount(1);
+    await expect(group.getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost), 'Terminal frost is not in the group').toHaveCount(0);
     if (process.platform === 'darwin') {
-      await expect(scroller().getByText(FROSTED_GLASS_COPY.frostChromeHint, { exact: true })).toHaveCount(1);
-      await expect(scroller().getByText(FROSTED_GLASS_COPY.materialHint, { exact: true })).toHaveCount(1);
+      await expect(dialog().getByText(FROSTED_GLASS_COPY.frostChromeHint, { exact: true })).toHaveCount(1);
+      await expect(dialog().getByText(FROSTED_GLASS_COPY.materialHint, { exact: true })).toHaveCount(1);
     } else {
       // Positive control first (the Linux hint is there), then the absences.
-      await expect(scroller().getByText(FROSTED_GLASS_COPY.frostChromeHintLinux, { exact: true })).toHaveCount(1);
-      await expect(scroller().getByText(FROSTED_GLASS_COPY.frostChromeHint, { exact: true })).toHaveCount(0);
-      await expect(scroller().getByText(FROSTED_GLASS_COPY.materialHint, { exact: true })).toHaveCount(0);
+      await expect(dialog().getByText(FROSTED_GLASS_COPY.frostChromeHintLinux, { exact: true })).toHaveCount(1);
+      await expect(dialog().getByText(FROSTED_GLASS_COPY.frostChromeHint, { exact: true })).toHaveCount(0);
+      await expect(dialog().getByText(FROSTED_GLASS_COPY.materialHint, { exact: true })).toHaveCount(0);
     }
+    await openTab('Terminal');
+    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost), 'Terminal frost is on the Terminal tab').toHaveCount(1);
   } else {
-    await expect(scroller().getByTestId(FROSTED_GLASS_TESTIDS.group)).toHaveCount(0);
+    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.group)).toHaveCount(0);
+    await openTab('Terminal');
+    await expect(dialog().getByTestId(FROSTED_GLASS_TESTIDS.terminalFrost)).toHaveCount(0);
   }
 });
 
-test('AC11: the content never scrolls horizontally at 1440 and 900 wide', async () => {
-  await openGeneral();
-  for (const width of [1440, 900]) {
-    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, 900), width);
-    await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width);
-    const m = await scroller().evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight }));
-    expect(m.sw, `scrollWidth at ${width}`).toBe(m.cw);
-    // Positive control: the same region does scroll vertically, so the measure reads overflow.
-    expect(m.sh, `vertical overflow at ${width}`).toBeGreaterThan(m.ch);
+test('BOARD-6: no tab scrolls horizontally in the 820x640 dialog at 1440 and 900 wide, or in a 900x600 window', async () => {
+  const TABS = ['General', 'Appearance', 'Terminal', 'Agents', 'Notifications'] as const;
+  const probe = async (what: string) => {
+    for (const tab of TABS) {
+      await openTab(tab);
+      const m = await scroller(tab).evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+      expect(m.sw, `${what}: ${tab} scrollWidth`).toBe(m.cw);
+    }
+    // Every nav item is reachable: scrolling the nav into each one works and the item ends up inside the panel.
+    const panel = await box(dialog());
+    for (const name of NAV) {
+      const item = dialog().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name, exact: true });
+      await item.scrollIntoViewIfNeeded();
+      const b = await box(item);
+      expect(b.y, `${what}: ${name} top inside panel`).toBeGreaterThanOrEqual(panel.y - 0.5);
+      expect(b.y + b.height, `${what}: ${name} bottom inside panel`).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    }
+  };
+  const setSize = async (w: number, h: number) => {
+    await app.evaluate(({ BrowserWindow }, [cw, ch]) => {
+      const win0 = BrowserWindow.getAllWindows()[0];
+      // The main window's minimum is 1024x640 (src/main/index.ts); lift it so 900 wide / 600 high is reachable.
+      win0?.setMinimumSize(1, 1);
+      win0?.setContentSize(cw as number, ch as number);
+    }, [w, h]);
+    await expect.poll(() => win.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([w, h]);
+    await settle();
+  };
+  try {
+    for (const width of [1440, 900]) {
+      await setSize(width, 900);
+      await probe(`${width}x900`);
+    }
+    // Positive control: with room for the full dialog the Appearance tab scrolls vertically, so the measure reads overflow.
+    await setSize(1440, 900);
+    await openTab('Appearance');
+    const full = await box(dialog());
+    expectPx(full.width, 820, 'full dialog width');
+    expectPx(full.height, 640, 'full dialog height');
+    const m = await scroller('Appearance').evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight }));
+    expect(m.sh, 'Appearance vertical overflow at 1440x900').toBeGreaterThan(m.ch);
+
+    // A 900x600 window caps the dialog at 92% of it: 828 x 552.
+    await setSize(900, 600);
+    await probe('900x600');
+    const capped = await box(dialog());
+    expect(capped.width, 'capped width').toBeLessThanOrEqual(900 * 0.92 + 1);
+    expect(capped.height, 'capped height').toBeLessThanOrEqual(600 * 0.92 + 1);
+    expect(capped.height, 'capped below full height').toBeLessThan(640);
+  } finally {
+    await setSize(1440, 900);
   }
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900));
-  await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(1440);
 });
 
-test('AC13-AC15a: palette card geometry, selected state and swatch colours in every palette x theme', async () => {
+test('BOARD-7: palette card geometry, selected state and swatch colours in every palette x theme', async () => {
   await forEachAppearance(async (selected, theme) => {
     const at = `${selected}/${theme}`;
-    await expect(cards()).toHaveCount(3);
+    // Five families, in order: metaIDE, Catppuccin, Rosé Pine, Nord, Tokyo Night.
+    await expect(cards()).toHaveCount(5);
+    expect(await cards().evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent?.trim() ?? ''))).toEqual(PALETTES.map((p) => p.label));
     const accentSoft = await resolveIn(dialog(), 'background-color', 'var(--accent-soft)');
     const accent = await resolveIn(dialog(), 'color', 'var(--accent)');
     for (const { id, label } of PALETTES) {
       const card = dialog().getByRole('button', { name: label, exact: true });
       await expect(card).toHaveAccessibleName(label);
+      await expect(card).toHaveAttribute('data-testid', SETTINGS_TAB_TESTIDS.themeCard(id));
       const cb = await box(card);
       expectPx(cb.width, 152, `${at} ${label} width`);
       for (const side of ['top', 'right', 'bottom', 'left']) expect(await style(card, `padding-${side}`)).toBe('10px');
@@ -625,12 +786,12 @@ test('AC13-AC15a: palette card geometry, selected state and swatch colours in ev
       const sb = await box(strip);
       expectPx(sb.height, 26, `${at} ${label} strip height`);
       expect(await style(strip, 'border-top-left-radius')).toBe('7px');
-      // User review addition: the strip fills the card and its four swatches share it evenly.
+      // The strip fills the card and its four swatches share it evenly.
       expectPx(sb.width, cb.width - 20, `${at} ${label} strip width`, 1);
       const swatches = await strip.locator(':scope > span').all();
       expect(swatches).toHaveLength(4);
-      for (const [i, s] of swatches.entries()) {
-        const w = (await box(s)).width;
+      for (const [i, sw] of swatches.entries()) {
+        const w = (await box(sw)).width;
         expect(w, `${at} ${label} swatch ${i} width`).toBeGreaterThan(0);
         expectPx(w, sb.width / 4, `${at} ${label} swatch ${i} share`, 1);
       }
@@ -658,7 +819,7 @@ test('AC13-AC15a: palette card geometry, selected state and swatch colours in ev
   });
 });
 
-test('AC15b: swatches follow Light/Dark live and the OS only in System mode', async () => {
+test('BOARD-8: swatches follow Light/Dark live and the OS only in System mode', async () => {
   await applyAppearance('default', 'dark');
   const all = async () => Promise.all(PALETTES.map((p) => swatchColours(dialog().getByRole('button', { name: p.label, exact: true }))));
   const set = (theme: Theme) => PALETTES.map((p) => SWATCHES[p.id][theme].map(rgbOf));
@@ -700,7 +861,7 @@ test('AC15b: swatches follow Light/Dark live and the OS only in System mode', as
   await applyAppearance('default', 'dark');
 });
 
-test('AC16: Mode is a radiogroup with roving tab stop and arrow-key selection', async () => {
+test('BOARD-9: Mode is a radiogroup with roving tab stop and arrow-key selection', async () => {
   await applyAppearance('default', 'dark');
   const group = dialog().getByRole('radiogroup', { name: 'Mode' });
   const radio = (name: 'System' | 'Light' | 'Dark') => group.getByRole('radio', { name: new RegExp(`^${name}`) });
@@ -738,7 +899,7 @@ test('AC16: Mode is a radiogroup with roving tab stop and arrow-key selection', 
   await applyAppearance('default', 'dark');
 });
 
-test('AC17: System segment names the effective theme; segment and tray sizes in every palette x theme', async () => {
+test('BOARD-10: System segment names the effective theme; segment and tray sizes in every palette x theme', async () => {
   await forEachAppearance(async (palette, theme) => {
     const at = `${palette}/${theme}`;
     const group = dialog().getByRole('radiogroup', { name: 'Mode' });
@@ -756,8 +917,8 @@ test('AC17: System segment names the effective theme; segment and tray sizes in 
   });
 });
 
-test('AC18: opacity group is 260 wide with a 40px tabular percentage that updates live', async () => {
-  await openGeneral();
+test('BOARD-11: opacity group is 260 wide with a 40px tabular percentage that updates live', async () => {
+  await openTab('Appearance');
   const slider = dialog().getByRole('slider', { name: 'Window opacity' });
   await expect(slider).toHaveAttribute('data-testid', 'window-opacity-slider');
   await expect(slider).toHaveAttribute('min', '30');
@@ -775,46 +936,54 @@ test('AC18: opacity group is 260 wide with a 40px tabular percentage that update
   await expect(pct).toHaveText(`${before}%`);
 });
 
-test('AC19-AC24: font rows, option list and previews', async () => {
-  await forEachAppearance(async (palette, theme) => {
-    const at = `${palette}/${theme}`;
-    for (const name of ['Interface', 'Terminal']) {
-      const label = region('Fonts').getByText(name, { exact: true });
-      const input = region('Fonts').getByRole('combobox', { name, exact: true });
-      const [l, i] = [await box(label), await box(input)];
-      expectPx(l.width, 110, `${at} ${name} label column`);
-      expectPx(i.x - l.x, 126, `${at} ${name} column gap`);
-      expect(await style(label, 'font-weight')).toBe('500');
-      expectPx(i.height, 40, `${at} ${name} input height`);
-      expect(await style(input, 'border-top-left-radius')).toBe('10px');
-      expect(await style(input, 'font-size')).toBe('14px');
-    }
-    // AC22: the open list sits lighter than the dialog.
-    const input = region('Fonts').getByRole('combobox', { name: 'Interface' });
-    await input.click();
-    const list = dialog().getByRole('listbox', { name: 'Interface options' });
-    await expect(list).toBeVisible();
-    await settle();
-    const listLum = await backgroundLuminance(win, list, theme);
-    const dialogLum = await backgroundLuminance(win, dialog(), theme);
-    expect(listLum.lum, `${at} list ${listLum.hex} vs dialog ${dialogLum.hex}`).toBeGreaterThan(dialogLum.lum);
-    await win.keyboard.press('Escape');
-    await expect(list).toHaveCount(0);
-  });
+test('BOARD-12: font rows, option list and previews (UI font on Appearance, Terminal font on Terminal)', async () => {
+  // [accessible name, tab, region heading]
+  const FONT_ROWS = [['Interface', 'Appearance', SETTINGS_TAB_COPY.sections.uiFont], ['Terminal', 'Terminal', SETTINGS_TAB_COPY.sections.terminalFont]] as const;
+  const rowsOn = (tab: Tab) => FONT_ROWS.filter((r) => r[1] === tab);
+  const fontTabs = ['Appearance', 'Terminal'] as const;
+  for (const tab of fontTabs) {
+    await forEachAppearance(async (palette, theme) => {
+      const at = `${palette}/${theme}/${tab}`;
+      for (const [name, , heading] of rowsOn(tab)) {
+        const label = region(heading).getByText(name, { exact: true });
+        const input = region(heading).getByRole('combobox', { name, exact: true });
+        const [l, i] = [await box(label), await box(input)];
+        expectPx(l.width, 110, `${at} ${name} label column`);
+        expectPx(i.x - l.x, 126, `${at} ${name} column gap`);
+        expect(await style(label, 'font-weight')).toBe('500');
+        expectPx(i.height, 40, `${at} ${name} input height`);
+        expect(await style(input, 'border-top-left-radius')).toBe('10px');
+        expect(await style(input, 'font-size')).toBe('14px');
+      }
+      // The open list sits lighter than the dialog.
+      const [name, , heading] = rowsOn(tab)[0]!;
+      const input = region(heading).getByRole('combobox', { name, exact: true });
+      await input.click();
+      const list = dialog().getByRole('listbox', { name: `${name} options` });
+      await expect(list).toBeVisible();
+      await settle();
+      const listLum = await backgroundLuminance(win, list, theme);
+      const dialogLum = await backgroundLuminance(win, dialog(), theme);
+      expect(listLum.lum, `${at} list ${listLum.hex} vs dialog ${dialogLum.hex}`).toBeGreaterThan(dialogLum.lum);
+      await win.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+    }, tab);
+  }
 
-  // AC19
-  await expect(region('Fonts').getByRole('heading', { name: 'Fonts', level: 2 })).toBeVisible();
-  await expect(region('Fonts').getByText(FONTS_HINT, { exact: true })).toBeVisible();
+  // Detailed list checks run on the Appearance tab's Interface font; the Terminal font list reuses the control.
+  await openTab('Appearance');
+  const uiHeading = SETTINGS_TAB_COPY.sections.uiFont;
+  await expect(region(uiHeading).getByRole('heading', { name: uiHeading, level: 2 })).toBeVisible();
+  await expect(region(uiHeading).getByText(FONTS_HINT, { exact: true })).toBeVisible();
 
-  // AC20: editable, focus ring visible on focus.
-  const input = region('Fonts').getByRole('combobox', { name: 'Interface' });
+  // Editable, focus ring visible on focus.
+  const input = region(uiHeading).getByRole('combobox', { name: 'Interface' });
   await expect(input).toBeEditable();
   expect(await input.getAttribute('readonly')).toBeNull();
   expect(await style(input, 'box-shadow'), 'no ring before focus').toBe('none');
   await input.focus();
   await expect.poll(() => style(input, 'box-shadow'), { message: 'focus ring' }).not.toBe('none');
 
-  // AC21, AC23
   const list = dialog().getByRole('listbox', { name: 'Interface options' });
   await expect(list).toBeVisible();
   await expect(list.getByRole('option', { name: 'Menlo' })).toBeVisible();
@@ -863,22 +1032,24 @@ test('AC19-AC24: font rows, option list and previews', async () => {
   await win.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
 
-  // AC24
+  // Previews: Interface preview on Appearance only, Terminal preview on Terminal only.
   await expect(dialog().getByLabel('Interface preview')).toHaveText('The quick brown fox jumps over the lazy dog.');
+  await expect(dialog().getByLabel('Terminal preview')).toHaveCount(0);
+  expect(await style(dialog().getByLabel('Interface preview'), 'font-family')).toBe(await style(input, 'font-family'));
+  await openTab('Terminal');
   const terminal = dialog().getByLabel('Terminal preview');
   expect(await terminal.textContent()).toMatch(/^Aa 0O 1l → ~\/project .$/u);
   await expect(terminal).not.toContainText('⎇ main');
   await expect(terminal.getByRole('img', { name: 'private-use glyph sample' })).toHaveCount(1);
-  for (const name of ['Interface', 'Terminal']) {
-    const family = await style(region('Fonts').getByRole('combobox', { name, exact: true }), 'font-family');
-    expect(await style(dialog().getByLabel(`${name} preview`), 'font-family')).toBe(family);
-  }
+  await expect(dialog().getByLabel('Interface preview')).toHaveCount(0);
+  const family = await style(region(SETTINGS_TAB_COPY.sections.terminalFont).getByRole('combobox', { name: 'Terminal', exact: true }), 'font-family');
+  expect(await style(terminal, 'font-family')).toBe(family);
 });
 
-test('AC27: workspace numbers are 84x34, right-aligned, labelled and clamp as before', async () => {
-  await openGeneral();
+test('BOARD-13: workspace numbers are 84x34, right-aligned, labelled and clamp as before', async () => {
+  await openTab('General');
   for (const n of NUMBERS) {
-    const input = region('Workspace').getByRole('spinbutton', { name: n.label, exact: true });
+    const input = region(SETTINGS_TAB_COPY.sections.workspace).getByRole('spinbutton', { name: n.label, exact: true });
     await expect(input).toHaveAccessibleName(n.label);
     const b = await box(input);
     expectPx(b.width, 84, `${n.label} width`);
@@ -902,7 +1073,7 @@ test('AC27: workspace numbers are 84x34, right-aligned, labelled and clamp as be
   }
 });
 
-test('AC28, AC29: notification switches in every palette x theme', async () => {
+test('BOARD-14: notification switches in every palette x theme', async () => {
   const track = (sw: Locator) => sw.locator('xpath=following-sibling::span[1]');
   const thumb = (sw: Locator) => sw.locator('xpath=following-sibling::span[2]');
 
@@ -920,7 +1091,7 @@ test('AC28, AC29: notification switches in every palette x theme', async () => {
       const th = await box(thumb(sw));
       expectPx(th.width, 16, `${at} thumb width`);
       expectPx(th.height, 16, `${at} thumb height`);
-      // Both defaults are on (AC30): accent track, thumb at the right.
+      // Both defaults are on (both on by default): accent track, thumb at the right.
       await expect(sw).toBeChecked();
       await expect.poll(() => style(track(sw), 'background-color'), { message: `${at} on track` }).toBe(accent);
       await expect.poll(async () => {
@@ -929,9 +1100,9 @@ test('AC28, AC29: notification switches in every palette x theme', async () => {
       }, { message: `${at} ${s.label} thumb right when on` }).toBe(3);
       expect(off, `${at} off track differs from on`).not.toBe(accent);
     }
-  });
+  }, 'Notifications');
 
-  await openGeneral();
+  await openTab('Notifications');
   const accent = await resolveIn(dialog(), 'background-color', 'var(--accent)');
   const off = await resolveIn(dialog(), 'background-color', 'var(--switch-off)');
   await expectVisibleColour(off, '--switch-off');
@@ -944,7 +1115,7 @@ test('AC28, AC29: notification switches in every palette x theme', async () => {
     const onX = (await box(thumb(sw))).x;
 
     // Clicking the row label toggles off; state shows by thumb position as well as colour.
-    await region('Notifications').getByText(s.label, { exact: true }).click();
+    await region(SETTINGS_TAB_COPY.sections.notifications).getByText(s.label, { exact: true }).click();
     await expect(sw).not.toBeChecked();
     await expect.poll(() => setting(s.key)).toBe(false);
     await expect.poll(() => style(track(sw), 'background-color')).toBe(off);
@@ -961,28 +1132,31 @@ test('AC28, AC29: notification switches in every palette x theme', async () => {
     await expect.poll(async () => (await box(thumb(sw))).x).toBeCloseTo(onX, 0);
   }
 
-  // Keyboard focus shows a ring on the track; the sibling switch, unfocused, has none.
+  // Keyboard focus shows a ring on the track; the sibling switch, unfocused, has none. Shift+Tab from
+  // the second switch is keyboard modality, so the first shows its ring.
   const first = win.getByTestId(SWITCHES[0].testId);
   expect(await style(track(first), 'box-shadow')).toBe('none');
-  await region('Workspace').getByRole('spinbutton', { name: 'Max watched paths' }).focus();
-  await win.keyboard.press('Tab');
+  await win.getByTestId(SWITCHES[1].testId).focus();
+  await win.keyboard.press('Shift+Tab');
   await expect(first).toBeFocused();
   await expect.poll(() => style(track(first), 'box-shadow'), { message: 'switch focus ring' }).not.toBe('none');
   expect(await style(track(win.getByTestId(SWITCHES[1].testId)), 'box-shadow')).toBe('none');
 });
 
-test('AC2 (activity-log-toggle): Workspace holds the Record agent activity switch, on by default, with its hint; label toggles it and the setting follows', async () => {
-  await openGeneral();
-  const sw = region('Workspace').getByTestId(ACTIVITY_SWITCH.testId);
-  await expect(region('Workspace').getByRole('switch', { name: ACTIVITY_SWITCH.label, exact: true })).toHaveCount(1);
+test('BOARD-15: Agents holds the Record agent activity switch, on by default, with its hint; label toggles it and the setting follows', async () => {
+  await openTab('Agents');
+  const activity = region(SETTINGS_TAB_COPY.sections.activity);
+  const sw = activity.getByTestId(ACTIVITY_SWITCH.testId);
+  await expect(activity.getByRole('switch', { name: ACTIVITY_SWITCH.label, exact: true })).toHaveCount(1);
+  // Each control lives in one tab only: the switch is on neither General nor Notifications.
+  await expect(dialog().getByTestId('agent-chat-toggle'), 'Agent chat switch shares the Agents tab').toHaveCount(1);
   await expect(sw).toHaveRole('switch');
   await expect(sw).toHaveAccessibleName(ACTIVITY_SWITCH.label);
-  await expect(region('Notifications').getByTestId(ACTIVITY_SWITCH.testId), 'not in the Notifications section').toHaveCount(0);
-  await expect(region('Workspace').getByText(ACTIVITY_SWITCH.hint, { exact: true })).toHaveCount(1);
+  await expect(activity.getByText(ACTIVITY_SWITCH.hint, { exact: true })).toHaveCount(1);
   await expect(sw).toBeChecked();
   expect(await setting(ACTIVITY_SWITCH.key)).toBe(true);
   try {
-    await region('Workspace').getByText(ACTIVITY_SWITCH.label, { exact: true }).click();
+    await activity.getByText(ACTIVITY_SWITCH.label, { exact: true }).click();
     await expect(sw).not.toBeChecked();
     await expect.poll(() => setting(ACTIVITY_SWITCH.key)).toBe(false);
   } finally {
@@ -990,29 +1164,13 @@ test('AC2 (activity-log-toggle): Workspace holds the Record agent activity switc
   }
   await expect(sw).toBeChecked();
   await expect.poll(() => setting(ACTIVITY_SWITCH.key)).toBe(true);
+  for (const other of ['General', 'Notifications'] as const) {
+    await openTab(other);
+    await expect(dialog().getByTestId(ACTIVITY_SWITCH.testId), `not on ${other}`).toHaveCount(0);
+  }
 });
 
-test('AC32: text contrast on the effective background in every palette x theme', async () => {
-  const primary = (): [string, Locator][] => [
-    ...['Theme', 'Mode', 'Window opacity', 'Interface', 'Terminal engine', ...NUMBERS.map((n) => n.label), ...SWITCHES.map((s) => s.label), ACTIVITY_SWITCH.label].map(
-      (t): [string, Locator] => [`label ${t}`, scroller().getByText(t, { exact: true })],
-    ),
-    ['Terminal font label', region('Fonts').getByText('Terminal', { exact: true })],
-    ['opacity value', dialog().getByRole('slider', { name: 'Window opacity' }).locator('xpath=../span')],
-    ...NUMBERS.map((n): [string, Locator] => [`value ${n.label}`, dialog().getByRole('spinbutton', { name: n.label, exact: true })]),
-  ];
-  const secondary = (): [string, Locator][] => [
-    ...SECTIONS.map((s): [string, Locator] => [`heading ${s}`, region(s).getByRole('heading', { level: 2 })]),
-    ...[...Object.values(ROW_HINTS), FONTS_HINT, ACTIVITY_SWITCH.hint].map((h): [string, Locator] => [`hint ${h}`, scroller().getByText(h, { exact: true })]),
-    ['selected card label', cards().and(win.locator('[aria-pressed="true"]')).locator(':scope > span').nth(1)],
-    // Scoped to the Mode radiogroup specifically: on mac, the Frosted glass group's Chrome
-    // frost and Terminal frost radiogroups (docs/specs/macos-frosted-glass-settings.md
-    // AC26) also live in this dialog and each have their own checked radio, so an
-    // unscoped `dialog().getByRole('radio', { checked: true })` now matches 3, not 1.
-    ['checked Mode segment', region('Appearance').getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { checked: true })],
-    ['checked Terminal engine', region('Terminal').getByRole('radio', { checked: true })],
-    ['terminal engine hint', region('Terminal').getByText('Applies when you open or reopen a terminal view. Open views stay as they are.', { exact: true })],
-  ];
+test('BOARD-16: text contrast on the effective background in every palette x theme, per tab', async () => {
   const check = async (at: string, theme: Theme, items: [string, Locator][], floor: number) => {
     for (const [what, el] of items) {
       await expect(el, `${at} ${what}`).toHaveCount(1);
@@ -1020,16 +1178,32 @@ test('AC32: text contrast on the effective background in every palette x theme',
       expect(ratio, `${at} ${what}: ${detail}`).toBeGreaterThanOrEqual(floor);
     }
   };
+  const labelOf = (t: string): [string, Locator] => [`label ${t}`, dialog().getByText(t, { exact: true })];
+  const headingsOf = (tab: Tab): [string, Locator][] => SECTIONS[tab].map((h): [string, Locator] => [`heading ${h}`, region(h).getByRole('heading', { level: 2 })]);
+  const hint = (h: string | RegExp): [string, Locator] => [`hint ${String(h)}`, dialog().getByText(h, { exact: true })];
 
+  // Appearance: labels, cards, Mode segments, hints, accent options.
   await forEachAppearance(async (palette, theme) => {
-    const at = `${palette}/${theme}`;
+    const at = `${palette}/${theme}/Appearance`;
+    const primary = (): [string, Locator][] => [
+      // Theme, Accent and Mode are section headings now (muted uppercase h2): they sit in `secondary` through headingsOf.
+      ...['Window opacity', 'Interface'].map(labelOf),
+      ['opacity value', dialog().getByRole('slider', { name: 'Window opacity' }).locator('xpath=../span')],
+    ];
+    const secondary: [string, Locator][] = [
+      ...headingsOf('Appearance'),
+      hint(ROW_HINTS.Mode), hint(ROW_HINTS['Window opacity']), hint(FONTS_HINT),
+      ['selected card label', cards().and(win.locator('[aria-pressed="true"]')).locator(':scope > span').nth(1)],
+      // Scoped to the Mode radiogroup: the Frosted glass and Accent groups have their own checked radios.
+      ['checked Mode segment', dialog().getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { checked: true })],
+    ];
     // Unselected cards and Mode segments carry primary text on their own fills.
     const unselected: [string, Locator][] = [
       ...(await cards().and(win.locator('[aria-pressed="false"]')).all()).map((c, i): [string, Locator] => [`unselected card ${i}`, c.locator(':scope > span').nth(1)]),
-      ...(await dialog().getByRole('radio', { checked: false }).all()).map((r, i): [string, Locator] => [`unchecked segment ${i}`, r]),
+      ...(await dialog().getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { checked: false }).all()).map((r, i): [string, Locator] => [`unchecked segment ${i}`, r]),
     ];
     await check(at, theme, [...primary(), ...unselected], 4.5);
-    await check(at, theme, secondary(), 3);
+    await check(at, theme, secondary, 3);
 
     // The active System segment with its "· <effective>" suffix, reached through System + the OS scheme.
     await win.emulateMedia({ colorScheme: theme });
@@ -1049,9 +1223,28 @@ test('AC32: text contrast on the effective background in every palette x theme',
     await check(`${at} system`, theme, primary(), 4.5);
   });
   await win.emulateMedia({ colorScheme: null });
+
+  // The other tabs, in every palette x theme.
+  const others: [Tab, () => [string, Locator][], () => [string, Locator][]][] = [
+    ['General', () => [...NUMBERS.map((n) => labelOf(n.label)), ['value Keep-alive cap', dialog().getByRole('spinbutton', { name: 'Keep-alive cap', exact: true })]],
+      () => [...headingsOf('General'), hint(ROW_HINTS['Keep-alive cap']), hint(ROW_HINTS['Root scan depth']), hint(ROW_HINTS['Max watched paths'])]],
+    ['Terminal', () => [labelOf('Terminal font size'), ['label Terminal', region(SETTINGS_TAB_COPY.sections.terminalFont).getByText('Terminal', { exact: true })]],
+      () => [...headingsOf('Terminal'), hint(ROW_HINTS['Terminal font size']), hint(FONTS_HINT),
+        ['checked Terminal engine', dialog().getByRole('radiogroup', { name: 'Terminal engine' }).getByRole('radio', { checked: true })],
+        ['terminal engine hint', dialog().getByText('Applies when you open or reopen a terminal view. Open views stay as they are.', { exact: true })]]],
+    ['Agents', () => [labelOf(ACTIVITY_SWITCH.label)], () => [...headingsOf('Agents'), hint(ACTIVITY_SWITCH.hint)]],
+    ['Notifications', () => SWITCHES.map((sw) => labelOf(sw.label)), () => headingsOf('Notifications')],
+  ];
+  for (const [tab, primary, secondary] of others) {
+    await forEachAppearance(async (palette, theme) => {
+      const at = `${palette}/${theme}/${tab}`;
+      await check(at, theme, primary(), 4.5);
+      await check(at, theme, secondary(), 3);
+    }, tab);
+  }
 });
 
-test('AC7: footer falls back to the wordmark when app:get-version rejects', async () => {
+test('BOARD-17: footer falls back to the wordmark when app:get-version rejects', async () => {
   await closeSettings();
   await app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as IpcMainWithHandlers)._invokeHandlers;
@@ -1071,7 +1264,11 @@ test('AC7: footer falls back to the wordmark when app:get-version rejects', asyn
   await win.reload();
   await win.waitForLoadState('domcontentloaded');
   await mockLocalFonts();
-  await openGeneral();
+  // A fresh start opens Settings on General (the first open after app start).
+  await win.getByTestId('settings-open').click();
+  await expect(dialog()).toBeVisible();
+  await settle();
+  await expect(dialog().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-current', 'page');
   // Positive sentinel: the rejecting handler has actually answered every mounted caller
   // (Settings' useAppVersion, plus the status bar's own fetch when it is mounted), then a
   // render tick, so the wordmark below is the post-rejection render, not the pre-fetch one.
@@ -1082,6 +1279,6 @@ test('AC7: footer falls back to the wordmark when app:get-version rejects', asyn
   await expect(nav.getByText(/^MetaLogix IDE/)).toHaveText('MetaLogix IDE');
   await expect(win.getByTestId('settings-modal').getByRole('alert')).toHaveCount(0);
   // Positive control: the rest of the dialog rendered normally in the same pass.
-  await expect(region('Appearance')).toBeVisible();
+  await expect(region(SETTINGS_TAB_COPY.sections.workspace)).toBeVisible();
   expect(errors).toEqual([]);
 });

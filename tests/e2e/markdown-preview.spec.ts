@@ -38,6 +38,7 @@ import {
 } from '../../src/renderer/markdown/contract';
 import { PALETTE_COPY, PALETTE_TESTIDS } from '../../src/renderer/command-palette-contract';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 const PROJECT = 'mdproj';
 const FIXTURES = resolve(process.cwd(), 'tests/e2e/fixtures/markdown');
@@ -908,7 +909,7 @@ test.describe('markdown preview: diagram theme', () => {
     expect(darkAgain.forest).toBe(dark.forest);
 
     // Settings — its own useTheme instance.
-    await win.getByTestId('settings-open').click();
+    await openSettingsTab(win, 'Appearance');
     const settings = win.getByTestId('settings-modal');
     await settings.getByRole('radio', { name: 'Light', exact: true }).click();
     await expect(win.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -933,7 +934,7 @@ test.describe('markdown preview: diagram theme', () => {
       previousFill = (await expectTheme('dark')).plain;
       expect(await nodeFill(forest)).toBe(dark.forest);
     }
-    await settings.getByRole('button', { name: 'Default', exact: true }).click();
+    await settings.getByRole('button', { name: 'metaIDE', exact: true }).click();
     await expect.poll(() => nodeFill(plain), { timeout: 15000 }).toBe(dark.plain);
     await win.getByTestId('settings-done').click();
   });

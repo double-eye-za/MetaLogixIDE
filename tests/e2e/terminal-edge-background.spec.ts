@@ -2,6 +2,7 @@ import { expect, test, _electron as electron, type Locator } from '@playwright/t
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 const fixture = [
   "const esc = '\\x1b[';",
@@ -79,7 +80,7 @@ for (const engine of ['xterm', 'ghostty']) {
       }
       await expectFilled('blue');
 
-      await win.getByTestId('settings-open').click();
+      await openSettingsTab(win, 'Terminal');
       for (const axis of ['horizontal', 'vertical']) {
         const padding = win.getByRole('spinbutton', { name: `Terminal ${axis} padding` });
         await padding.fill('0');

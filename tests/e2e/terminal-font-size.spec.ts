@@ -22,6 +22,7 @@ import {
   type TermProbe,
 } from './helpers/terminal-probe';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 /**
  * Terminal font size setting (docs/specs/terminal-font-size.md, AC1-AC14).
@@ -121,8 +122,9 @@ async function openProject(win: Page): Promise<void> {
   await expect(win.locator('[data-testid="shell-tab"] .xterm-screen')).toBeVisible({ timeout: E2E_TIMEOUT });
 }
 
+/** Opens Settings on the Terminal tab, where the size, weight and bold weight controls live. */
 async function openSettings(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
+  await openSettingsTab(win, 'Terminal');
   await expect(win.getByTestId('settings-modal')).toBeVisible();
 }
 
@@ -198,7 +200,8 @@ test.describe.serial('terminal font size setting', () => {
       const inputBox = await input.boundingBox();
       if (!comboBox || !inputBox) throw new Error('font row geometry unavailable');
       expect(inputBox.y).toBeGreaterThan(comboBox.y);
-      await expect(win.getByText(FONT_COPY.terminalSizeUnit, { exact: true })).toBeVisible();
+      // Scoped to the size control: the padding rows on the Terminal tab also end in a "px" unit.
+      await expect(input.locator('xpath=..').getByText(FONT_COPY.terminalSizeUnit, { exact: true })).toBeVisible();
 
       // AC1: exact hint text, on every platform (⌘ form unconditionally).
       await expect(win.getByText(FONT_COPY.terminalSizeHint, { exact: true })).toBeVisible();

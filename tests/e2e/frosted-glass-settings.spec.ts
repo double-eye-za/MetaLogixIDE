@@ -33,6 +33,8 @@ import { FROST_ATTR, FROSTED_GLASS_COPY, FROSTED_GLASS_TESTIDS } from '../../src
 import type { ChromeFrostLevel, TerminalFrostLevel } from '../../src/shared/frosted-glass';
 import { isFrostedChrome, resolveColour } from './helpers/chrome-colour';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
+import { SETTINGS_TAB_COPY } from '../../src/renderer/components/settings/settings-tabs-contract';
 
 const PROJECT = 'glassproj';
 type Api = { invoke: (c: string, r: unknown) => Promise<unknown> };
@@ -89,8 +91,9 @@ async function launchGlassApp(opts: { home?: string; userDataDir?: string } = {}
   });
 }
 
-async function openSettings(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
+/** Opens Settings on the given tab (Appearance holds Frosted glass; Terminal holds Terminal frost). */
+async function openSettings(win: Page, tab: 'Appearance' | 'Terminal' = 'Appearance'): Promise<void> {
+  await openSettingsTab(win, tab);
   await expect(win.getByTestId('settings-modal')).toBeVisible();
 }
 
@@ -113,12 +116,13 @@ async function storedValue(win: Page, key: string): Promise<unknown> {
 
 /** Opens Settings, sets Chrome frost and/or Terminal frost, and closes. Frosted chrome must already be ON. */
 async function setLevels(win: Page, levels: { chrome?: ChromeFrostLevel; terminal?: TerminalFrostLevel }): Promise<void> {
-  await openSettings(win);
   if (levels.chrome) {
+    await openSettings(win, 'Appearance');
     await levelRadio(win, FROSTED_GLASS_TESTIDS.chromeFrost, FROSTED_GLASS_COPY.levels[levels.chrome]).click();
     await expect.poll(() => storedValue(win, 'chrome_frost_level'), { timeout: 2000 }).toBe(levels.chrome);
   }
   if (levels.terminal) {
+    await openSettings(win, 'Terminal');
     await levelRadio(win, FROSTED_GLASS_TESTIDS.terminalFrost, FROSTED_GLASS_COPY.levels[levels.terminal]).click();
     await expect.poll(() => storedValue(win, 'terminal_frost_level'), { timeout: 2000 }).toBe(levels.terminal);
   }
@@ -167,7 +171,7 @@ test('Custom terminal frost changes the background live, saves, and resets witho
       const color = await win.locator('main[data-sheet-content="shell"]').evaluate(el => getComputedStyle(el).backgroundColor);
       return (await resolveColour(win, color)).a;
     };
-    await openSettings(win);
+    await openSettings(win, 'Terminal');
     await levelRadio(win, FROSTED_GLASS_TESTIDS.terminalFrost, 'Custom').click({ timeout: 3000 });
     const opacity = win.getByRole('slider', { name: 'Terminal background opacity' });
     await expect(opacity).toHaveValue('70');
@@ -182,7 +186,7 @@ test('Custom terminal frost changes the background live, saves, and resets witho
     await closeSettings(win);
     await expect.poll(alpha).toBeCloseTo(0.35, 2);
     expect(await host?.evaluate(el => el.isConnected && getComputedStyle(el).opacity === '1')).toBe(true);
-    await openSettings(win);
+    await openSettings(win, 'Terminal');
     await expect(opacity).toHaveValue('35');
     await win.getByRole('button', { name: 'Reset terminal background opacity' }).click();
     await expect.poll(() => storedValue(win, 'terminal_frost_opacity')).toBe(70);
@@ -335,23 +339,26 @@ test('AC9: with Frosted chrome OFF, the level controls are disabled, say why, an
 
     await setLevels(win, { chrome: 'medium', terminal: 'strong' });
     await setFrostChrome(win, false);
-    await openSettings(win);
-
-    for (const [group, label] of [
-      [FROSTED_GLASS_TESTIDS.chromeFrost, FROSTED_GLASS_COPY.levels.medium],
-      [FROSTED_GLASS_TESTIDS.terminalFrost, FROSTED_GLASS_COPY.levels.strong],
-    ] as const) {
-      const radio = levelRadio(win, group, label);
-      await expect(radio, `${group}: the chosen level stays visible/checked while disabled`).toHaveAttribute('aria-checked', 'true');
-      await expect(radio).toHaveAttribute('aria-disabled', 'true');
-      await expect(radio).toBeDisabled();
-    }
+    // AC4: Chrome frost (Appearance) and Terminal frost (Terminal) are both disabled while Frosted chrome is off.
+    await openSettings(win, 'Appearance');
+    const chromeRadio = levelRadio(win, FROSTED_GLASS_TESTIDS.chromeFrost, FROSTED_GLASS_COPY.levels.medium);
+    await expect(chromeRadio, 'chrome frost: the chosen level stays visible/checked while disabled').toHaveAttribute('aria-checked', 'true');
+    await expect(chromeRadio).toHaveAttribute('aria-disabled', 'true');
+    await expect(chromeRadio).toBeDisabled();
     await expect(win.getByText(FROSTED_GLASS_COPY.disabledReason).first()).toBeVisible();
-    // Positive control: re-enabling clears the disabled state (not a static "always disabled" row).
-    await closeSettings(win);
+    await openSettings(win, 'Terminal');
+    const termRadio = levelRadio(win, FROSTED_GLASS_TESTIDS.terminalFrost, FROSTED_GLASS_COPY.levels.strong);
+    await expect(termRadio, 'terminal frost: the chosen level stays visible/checked while disabled').toHaveAttribute('aria-checked', 'true');
+    await expect(termRadio).toHaveAttribute('aria-disabled', 'true');
+    await expect(termRadio).toBeDisabled();
+    await expect(win.getByText(SETTINGS_TAB_COPY.terminalFrostDisabledHint)).toBeVisible();
+    // Positive control: turning Frosted chrome on in Appearance enables Terminal frost on the next Terminal show, no restart.
     await setFrostChrome(win, true);
-    await openSettings(win);
+    await openSettings(win, 'Appearance');
     await expect(levelRadio(win, FROSTED_GLASS_TESTIDS.chromeFrost, FROSTED_GLASS_COPY.levels.medium)).not.toBeDisabled();
+    await openSettings(win, 'Terminal');
+    await expect(levelRadio(win, FROSTED_GLASS_TESTIDS.terminalFrost, FROSTED_GLASS_COPY.levels.strong)).not.toBeDisabled();
+    await expect(win.getByText(SETTINGS_TAB_COPY.terminalFrostDisabledHint)).toHaveCount(0);
     await closeSettings(win);
   } finally {
     await closeApp(l.app);
@@ -460,7 +467,7 @@ test('AC31: switching chrome to Strong with terminal Subtle repaints a running t
     // data-palette/data-theme directly: useTheme's own effect re-applies its state from
     // React on every render the dialog causes, so a hand-set attribute does not survive
     // the later setLevels() round trips below.
-    await openSettings(win);
+    await openSettings(win, 'Appearance');
     await win.getByTestId('settings-modal').getByRole('button', { name: 'Catppuccin', exact: true }).click();
     await win.getByTestId('settings-modal').getByRole('radio', { name: 'Light', exact: true }).click();
     await expect(win.locator('html')).toHaveAttribute('data-palette', 'catppuccin');

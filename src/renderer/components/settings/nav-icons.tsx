@@ -7,11 +7,25 @@
 import { APP_ENV_COPY, APP_ENV_TESTIDS, ENV_COPY } from '@renderer/project-env-copy';
 import { ICON_SIZE, ICON_STROKE } from '../icon-size';
 
-export type SettingsSection = 'general' | 'roots' | 'launch' | 'env' | 'metaproject' | 'p2p';
+export type SettingsSection =
+  | 'general'
+  | 'appearance'
+  | 'terminal'
+  | 'agents'
+  | 'notifications'
+  | 'roots'
+  | 'launch'
+  | 'env'
+  | 'metaproject'
+  | 'p2p';
 
 /** Settings sections in nav order with their labels; the Settings nav and the command palette both read this. */
 export const SETTINGS_NAV_ITEMS: readonly { readonly section: SettingsSection; readonly label: string }[] = [
   { section: 'general', label: 'General' },
+  { section: 'appearance', label: 'Appearance' },
+  { section: 'terminal', label: 'Terminal' },
+  { section: 'agents', label: 'Agents' },
+  { section: 'notifications', label: 'Notifications' },
   { section: 'roots', label: 'Root directories' },
   { section: 'launch', label: 'Launch commands' },
   { section: 'env', label: APP_ENV_COPY.navLabel },
@@ -21,6 +35,10 @@ export const SETTINGS_NAV_ITEMS: readonly { readonly section: SettingsSection; r
 
 const ICON_HUES: Record<SettingsSection, string> = {
   general: '',
+  appearance: 'text-[--hue-pink]',
+  terminal: 'text-[--hue-green]',
+  agents: 'text-[--hue-purple]',
+  notifications: 'text-[--hue-yellow]',
   roots: 'text-[--hue-yellow]',
   launch: 'text-[--hue-purple]',
   env: 'text-[--hue-orange]',
@@ -35,6 +53,27 @@ const ICON_SHAPES: Record<SettingsSection, React.JSX.Element> = {
       <circle cx="16" cy="6" r="2" />
       <circle cx="10" cy="12" r="2" />
       <circle cx="18" cy="18" r="2" />
+    </>
+  ),
+  appearance: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.4-9-7.4z" />
+      <circle cx="7.5" cy="11.5" r="1" />
+      <circle cx="10.5" cy="7.5" r="1" />
+      <circle cx="15.5" cy="8.5" r="1" />
+    </>
+  ),
+  terminal: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M7 10l3 2-3 2M12 15h5" />
+    </>
+  ),
+  agents: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />,
+  notifications: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
     </>
   ),
   roots: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,

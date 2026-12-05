@@ -19,12 +19,17 @@ import {
   type ModalParams,
   type ThemeColours,
 } from './helpers/modal-composite';
+import { THEME_FAMILY_IDS } from '@renderer/theme/theme-contract';
+import { stylesheetFiles, themeFileFamily } from './helpers/css-cascade';
 
 vi.mock('@renderer/api', () => ({ api: { invoke: vi.fn(), on: vi.fn(() => () => undefined) } }));
 
 const { RING_NEEDED } = await import('@renderer/components/palette/ProjectRow');
 
-const css = readFileSync(resolve(__dirname, '../../../src/renderer/styles.css'), 'utf8');
+/** `styles.css` plus every family file under `themes/`, where Nord and Tokyo Night keep their base blocks. */
+const css = ['styles.css', ...stylesheetFiles().filter((f) => themeFileFamily(f) !== null)]
+  .map((f) => readFileSync(resolve(__dirname, '../../../src/renderer', f), 'utf8'))
+  .join('\n');
 
 /** Bodies of every top-level rule whose selector is exactly `selector`, in source order. */
 function blocks(selector: string): string[] {
@@ -72,14 +77,14 @@ function params(dark: boolean): ModalParams {
 
 const ACCENT_SHARE = num(value(':root', '--accent-soft'), /var\(--accent\)\s*([\d.]+)%/) / 100;
 
-const COMBOS = [
-  { id: 'default-dark', sel: ':root, :root[data-theme="dark"]', dark: true },
-  { id: 'default-light', sel: ':root[data-theme="light"]', dark: false },
-  { id: 'catppuccin-dark', sel: ':root[data-palette="catppuccin"]', dark: true },
-  { id: 'catppuccin-light', sel: ':root[data-palette="catppuccin"][data-theme="light"]', dark: false },
-  { id: 'rose-pine-dark', sel: ':root[data-palette="rose-pine"]', dark: true },
-  { id: 'rose-pine-light', sel: ':root[data-palette="rose-pine"][data-theme="light"]', dark: false },
-] as const;
+/** Every registered family × appearance, by the selector of its explicit block. */
+const COMBOS = THEME_FAMILY_IDS.flatMap((f) => {
+  const pal = f === 'default' ? '' : `[data-palette="${f}"]`;
+  return [
+    { id: `${f}-dark`, sel: f === 'default' ? ':root, :root[data-theme="dark"]' : `:root${pal}`, dark: true },
+    { id: `${f}-light`, sel: `:root${pal}[data-theme="light"]`, dark: false },
+  ];
+});
 
 /** The worst (lowest) dot-vs-highlighted-row ratio for one palette × appearance. */
 function worstRatio(sel: string, dark: boolean): number {
@@ -94,9 +99,8 @@ function worstRatio(sel: string, dark: boolean): number {
 const RATIOS = Object.fromEntries(COMBOS.map((c) => [c.id, worstRatio(c.sel, c.dark)]));
 
 describe('palette status dot on the highlighted row (AC7)', () => {
-  it('measures all six palette × appearance combinations from styles.css', () => {
-    console.info('[AC7] worst dot-vs-row ratios', RATIOS);
-    expect(Object.keys(RATIOS)).toHaveLength(6);
+  it('measures every registered family × appearance from styles.css and the theme files', () => {
+    expect(Object.keys(RATIOS)).toHaveLength(THEME_FAMILY_IDS.length * 2);
     for (const r of Object.values(RATIOS)) expect(r).toBeGreaterThan(1);
   });
 

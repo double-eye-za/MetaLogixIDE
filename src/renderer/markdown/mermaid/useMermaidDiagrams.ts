@@ -48,7 +48,8 @@ const yieldToEvents = (): Promise<void> => new Promise((resolve) => setTimeout(r
 
 /**
  * Renders every mermaid placeholder inside `container` after `html` lands and
- * again on each `theme` change. Blocks render in document order with a
+ * again on each `theme` change and each `data-palette` or `data-accent` change
+ * on `<html>` (the Mermaid palette reads the accent). Blocks render in document order with a
  * macrotask yield between them; a re-run or unmount cancels the pass in
  * flight. With no placeholders the renderer (and so mermaid) is never touched.
  */
@@ -61,7 +62,7 @@ export function useMermaidDiagrams(
   const [paletteRevision, setPaletteRevision] = useState(0);
   useEffect(() => {
     const observer = new MutationObserver(() => setPaletteRevision((revision) => revision + 1));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette', 'data-accent'] });
     return () => observer.disconnect();
   }, []);
 

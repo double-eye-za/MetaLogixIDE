@@ -26,6 +26,7 @@ import {
   baseEnv, closeApp, guardedLaunch, hookCredentials, installNotificationSpy, makeClaudeShim,
   notifications, openProject, postRawHook, projectId, waitForShell, type Api,
 } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 const KEY = 'activity_log_enabled';
 const TOGGLE = 'activity-log-toggle';
@@ -113,12 +114,9 @@ async function countActivityEvents(win: Page): Promise<() => Promise<number>> {
   return () => win.evaluate(() => (window as unknown as { __activityEvents?: number }).__activityEvents ?? 0);
 }
 
-async function openSettingsGeneral(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
-  const dialog = win.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
-  await expect(dialog.getByRole('region', { name: 'Workspace' })).toBeVisible();
+async function openSettingsAgents(win: Page): Promise<void> {
+  const dialog = await openSettingsTab(win, 'Agents');
+  await expect(dialog.getByTestId(TOGGLE)).toBeVisible();
 }
 
 async function closeSettings(win: Page): Promise<void> {
@@ -147,8 +145,8 @@ test.describe('activity log on/off setting', () => {
       await expect(shellTabButton(win), 'positive control: tab bar rendered').toBeVisible();
       await expect(win.getByTestId(TAB_BUTTON)).toBeVisible();
 
-      await openSettingsGeneral(win);
-      const workspace = win.getByRole('dialog', { name: 'Settings' }).getByRole('region', { name: 'Workspace' });
+      await openSettingsAgents(win);
+      const workspace = win.getByRole('dialog', { name: 'Settings' }); // Agents tab
       const sw = workspace.getByTestId(TOGGLE);
       await expect(sw).toHaveRole('switch');
       await expect(sw).toBeChecked();
@@ -172,7 +170,7 @@ test.describe('activity log on/off setting', () => {
       expect(await getSetting(win)).toBe(false);
       await expect(shellTabButton(win), 'positive control: tab bar rendered after relaunch').toBeVisible();
       await expect(win.getByTestId(TAB_BUTTON)).toHaveCount(0);
-      await openSettingsGeneral(win);
+      await openSettingsAgents(win);
       const sw2 = win.getByRole('dialog', { name: 'Settings' }).getByTestId(TOGGLE);
       await expect(sw2, 'switch reflects the stored value').not.toBeChecked();
 

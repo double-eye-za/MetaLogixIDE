@@ -24,6 +24,7 @@ import {
   installNotificationSpy,
   notifications,
 } from './helpers/claude-harness';
+import { settingsTabButton } from './helpers/settings-nav';
 
 
 test('AC1/AC4/AC12/AC13: undecorated app-launched Claude follows its screen through five states, not contradictory hooks', async () => {
@@ -236,6 +237,7 @@ test('AC11/AC12: disabling both Claude notification toggles leaves Claude dots l
     const id = await projectId(h.win, 'demo');
     const creds = await hookCredentials(h.win, id, 0);
     await h.win.getByTestId('settings-open').click();
+    await settingsTabButton(h.win, 'Notifications').click();
     const modal = h.win.getByTestId('settings-modal');
     const needsInput = modal.getByTestId('notify-needs-input-toggle');
     const finished = modal.getByTestId('notify-finished-toggle');
@@ -263,6 +265,7 @@ test('AC11/AC12: disabling both Claude notification toggles leaves Claude dots l
     expect(await notifications(h.app)).toHaveLength(0);
     await openProject(h.win, 'demo');
     await h.win.getByTestId('settings-open').click();
+    await settingsTabButton(h.win, 'Notifications').click();
     await modal.getByTestId('notify-needs-input-toggle').click();
     await expect(needsInput).toBeChecked();
     await h.win.getByTestId('settings-done').click();

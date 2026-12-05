@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { Project } from '../../../src/shared/types';
 import { AGENT_CHAT_COPY, AGENT_CHAT_SETTING, AGENT_CHAT_TESTIDS } from '../../../src/renderer/agent-chat-contract';
 import type { Api } from './claude-harness';
+import { openSettingsTab } from './settings-nav';
 import {
   chatList, intentList, invoke, launchBus, mainLog, projectIdOf, type BusApp, type BusLaunchOptions,
 } from './agent-bus-harness';
@@ -161,13 +162,13 @@ export async function selectRow(win: Page, name: string): Promise<void> {
   await expect.poll(() => win.title(), { timeout: 10_000 }).toBe(`${name} — MetaLogix IDE`);
 }
 
-export async function openSettingsGeneral(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
-  const dialog = win.getByRole('dialog', { name: 'Settings' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
-  await expect(dialog.getByRole('region', { name: 'Workspace' })).toBeVisible();
+/** Opens Settings on the Agents tab (the Agent chat and activity switches moved there; the name is kept for callers). */
+export async function openSettingsAgents(win: Page): Promise<void> {
+  const dialog = await openSettingsTab(win, 'Agents');
+  await expect(dialog.getByTestId(AGENT_CHAT_TESTIDS.ideToggle)).toBeVisible();
 }
+
+export const openSettingsGeneral = openSettingsAgents;
 
 export async function closeSettings(win: Page): Promise<void> {
   await win.getByTestId('settings-done').click();

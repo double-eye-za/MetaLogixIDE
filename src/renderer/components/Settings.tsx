@@ -199,7 +199,7 @@ function SettingsNav({
   return (
     <nav
       aria-label="Settings sections"
-      className="flex w-full shrink-0 gap-2 overflow-x-auto px-3 pb-3 sm:w-[196px] sm:flex-col sm:gap-0.5 sm:overflow-visible sm:pb-4 sm:pt-1"
+      className="flex w-full shrink-0 gap-2 overflow-x-auto px-3 pb-3 sm:w-[196px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:overflow-x-hidden sm:pb-4 sm:pt-1"
     >
       {NAV_ITEMS.map((item) => (
         <SectionButton

@@ -3,6 +3,7 @@ import {
   PROJECT_SETTINGS_COPY as COPY,
   PROJECT_SETTINGS_TESTIDS as IDS,
 } from '../../src/renderer/project-settings-contract';
+import { openSettingsTab } from './helpers/settings-nav';
 import { ENV_TESTIDS } from '../../src/renderer/project-env-copy';
 import type { Project, ProjectConfig } from '../../src/shared/types';
 import {
@@ -1034,12 +1035,7 @@ test('E6 long project identity and profile remain usable in both active themes a
   await assertLaunch(h, a, 'long-profile', true);
   const paints: string[] = [];
   for (const theme of ['dark', 'light'] as const) {
-    await h.win.getByTestId('settings-open').click();
-    const appSettings = h.win.getByRole('dialog', { name: 'Settings', exact: true });
-    await appSettings
-      .getByRole('navigation', { name: 'Settings sections' })
-      .getByRole('button', { name: 'General', exact: true })
-      .click();
+    const appSettings = await openSettingsTab(h.win, 'Appearance');
     await appSettings
       .getByRole('radio', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true })
       .click();

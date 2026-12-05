@@ -296,35 +296,120 @@ The SQLite schema and IPC channel names do not change.
 
 ### IDE themes
 
-Settings → General provides **Default**, **Catppuccin**, and **Rosé Pine** palettes.
-Appearance remains independent: **Light**, **Dark**, or **System**.
-Default preserves the original IDE colors and starts in dark mode.
-Catppuccin uses Mocha in dark mode and Latte in light mode.
-Rosé Pine uses Rosé Pine in dark mode and Dawn in light mode.
-System appearance follows the operating system for each palette.
+**Settings tabs.** The Settings nav lists General, Appearance, Terminal, Agents,
+Notifications, Root directories, Launch commands, Environment, Metaproject and P2P.
 
-`src/renderer/hooks/useTheme.ts` shares preferences between controls through
-`useSyncExternalStore`. It stores appearance in `metaide.theme.v2` and palette
-in `metaide.theme.palette`. Existing appearance choices remain valid.
-Local events synchronize controls within a window; storage events synchronize
-other renderer windows. `App` initializes the preferences for main and popout windows.
-The hook applies `data-theme` and `data-palette` before paint and synchronizes
-Electron native chrome with the appearance mode.
+| Tab | Holds |
+|---|---|
+| General | Show status bar, Show ports in the status bar, Keep-alive cap, Root scan depth, Max watched paths. |
+| Appearance | Theme cards, the accent picker, Mode (System / Light / Dark), Window opacity, the Frosted glass group (macOS and Linux) and the UI font. |
+| Terminal | Engine, terminal font family, size and weights, padding, Terminal frost and its custom opacity (macOS and Linux). |
+| Agents | The Agent chat and Record agent activity switches. |
+| Notifications | The two notification switches. |
 
-`src/renderer/styles.css` defines the palette tokens. Chrome, inputs, status icons,
-syntax highlighting, and terminal colors use those tokens.
-Accent-filled controls use `--accent-text` rather than a fixed white foreground.
-Existing terminals refresh their foreground, cursor, selection, and ANSI colors
-when either document theme attribute changes.
-Mermaid diagrams render again on palette changes, including changes between
-palettes with the same light/dark appearance. Explicit diagram themes remain independent.
-The command palette also provides commands for all three palettes.
+**Families.** There are five theme families. Each has a dark and a light variant.
 
-Each palette card in Settings previews its own palette, whichever palette is
-active. The previews are literal colours in
-`src/renderer/components/settings/palette-swatches.ts`, one dark and one light
-set per palette; a card shows the set for the effective appearance. These are
-the only literal colours in Settings.
+| Family (id) | Dark | Light |
+|---|---|---|
+| metaIDE (`default`) | Original IDE colours | Original light colours |
+| Catppuccin (`catppuccin`) | Mocha | Latte |
+| Rosé Pine (`rose-pine`) | Rosé Pine | Dawn |
+| Nord (`nord`) | Polar Night | Snow Storm |
+| Tokyo Night (`tokyonight`) | Night | Day |
+
+**Family × mode × accent.** The user picks a family, a mode (**Light**, **Dark**
+or **System**) and, per family, an accent. System follows the operating system.
+The effective mode is always dark or light. Each family offers 6 to 8 named
+accents, such as Frost or Aurora Orange. Ids, labels, order and defaults are in
+`src/renderer/theme/theme-contract.ts`; accent, ink and lift colours for every
+family, accent and mode are in `src/renderer/theme/accent-table.ts`. CSS cannot
+import the contract, so `tests/unit/renderer/theme-registry.test.ts` checks that
+the CSS and the registry agree.
+
+**Storage.** Preferences live in renderer `localStorage`, per machine and shared
+by every window (`src/renderer/theme/theme-storage.ts`):
+
+| Key | Value |
+|---|---|
+| `metaide.theme.v2` | Mode: `system`, `light` or `dark`. Default `dark`. |
+| `metaide.theme.palette` | Family id. Default `default` (metaIDE). |
+| `metaide.theme.accent.<family>` | That family's explicit accent pick. |
+
+Unknown or unreadable values fall back to the default. An accent is only stored
+when the user picks one. Viewing the picker, switching family or changing mode
+never writes it. Without a key the family is "never picked" and paints its
+default accent, which is shown as selected. That is different from an explicit
+pick, which is kept in both modes. The default depends on mode only for Rosé Pine:
+Iris in dark, Pine in light. Every other family uses one default for both
+modes: metaIDE, Catppuccin and Tokyo Night Blue, Nord Frost. A Rosé Pine user who
+never picked an accent therefore sees what they saw before the picker existed.
+Picking Iris stores it, and Iris then stays in light mode too.
+
+**Applying a theme.** `src/renderer/hooks/useTheme.ts` shares preferences between
+controls through `useSyncExternalStore`. Local events synchronize controls within
+a window; storage events synchronize other renderer windows. `App` initializes
+the preferences for main and popout windows. The hook applies `data-theme` and
+`data-palette` before paint, and keeps Electron native chrome in step with the
+mode. `src/renderer/styles.css` defines the metaIDE, Catppuccin and Rosé Pine tokens, and
+`src/renderer/themes/nord.css` and `themes/tokyonight.css` define Nord and Tokyo Night. Each family's CSS
+already paints that family's default accent. Chrome, inputs, status icons, syntax
+highlighting and terminal colours use these tokens. Accent-filled controls use
+`--accent-text` rather than a fixed white foreground.
+
+**Accent overrides.** `src/renderer/theme/accent-style.ts` returns inline
+overrides only when the resolved accent is not the family's default for the
+current mode. For the default it returns nothing, so existing looks are
+untouched. Otherwise `useTheme` sets these custom properties on `<html>`:
+`--accent`, `--accent-text`, `--accent-lift`, `--accent-soft-text`,
+`--badge-accent-text`, `--chrome-chip-text`, `--chrome-accent-label`,
+`--chrome-focus-ring`, `--chrome-accent-mark` and `--terminal-accent-mark`.
+Everything except the first three points at `var(--accent-lift)`. The hook also
+sets `data-accent` to the resolved accent id (default or not). Switching back to
+the default removes the inline properties.
+
+Mermaid diagrams render again when `data-palette` or `data-accent` changes
+(`src/renderer/markdown/mermaid/useMermaidDiagrams.ts`), including changes
+between families with the same appearance. Explicit diagram themes remain
+independent. Terminals ignore accents: their foreground, cursor, selection and
+ANSI colours follow family and mode only. Existing terminals refresh when
+`data-theme` or `data-palette` changes. Semantic colours (danger, git status,
+agent states, `--hue-*`) and syntax highlighting do not follow the accent.
+The command palette has a command per family and one "Settings: <tab>" row per
+tab.
+
+**Accents adjusted for contrast (D12).** Where an official accent colour does
+not meet the contrast floors in a mode, the table uses a darker shade (light) or
+a lighter one (dark) of the same hue. The accent keeps its official name. Many
+light-mode accents, especially Nord's, are adjusted this way.
+
+**Palette sources.** Colour values come from the official Nord, Tokyo Night
+(tokyonight.nvim "night" and "day"), Catppuccin and Rosé Pine projects. Some
+values were adjusted for contrast. The Nord light terminal colour set is
+derived from Nord's palette, not an official Nord port. Licences and
+attributions are in
+[resources/themes/THIRD-PARTY-NOTICES.txt](../resources/themes/THIRD-PARTY-NOTICES.txt).
+
+Each family card in Settings previews its own colours, whichever family is
+active. The swatch sets (`FAMILY_SWATCHES`) are in
+`src/renderer/theme/accent-table.ts`, one dark and one light set per family;
+a card shows the set for the effective mode.
+
+**Known debt / follow-ups.**
+
+- Some colours are hard-coded and do not follow themes (D15): Tailwind palette
+  classes in `StatusBar.tsx`, literals and fallback hex values in the terminal
+  tabs (`ShellTab.tsx`), and smaller sets in `git-status-style.ts`,
+  `AgentChatTab.tsx`, `FilesTab`, `SplitDiffRows` and `ChatTab`.
+- `--pane-ring` and the command-palette chip use formulas shared by all
+  accents, and they miss the contrast floor for every accent.
+- The never-picked legacy defaults of metaIDE, Catppuccin and Rosé Pine are
+  pinned as no-regression in `accent-contrast.test.ts`, not fixed.
+- Catppuccin light Red measures 4.35 for text on accent-tinted rows.
+- Rosé Pine light Mermaid diagrams fail the palette check because their seed
+  colours repeat (for example `--icon-md` and `--icon-code`). This predates the
+  change; the test is pinned with `it.fails`.
+- Tokyo Night Day syntax-highlighting colours are below 4.5:1. No hljs contrast
+  test exists for any family.
 
 ### Settings dialog
 
@@ -335,18 +420,22 @@ version footer and the Done bar. Each section is its own module in
 
 | File | Responsibility |
 |---|---|
-| `GeneralPanel.tsx` | Appearance, Fonts, Terminal, Workspace and Notifications sections. Loads and saves the General settings, including the "Record agent activity" switch (`activity_log_enabled`) and the "Agent chat" switch (`agent_chat_enabled`) in Workspace. |
+| `GeneralPanel.tsx` | The General tab: status bar switches and the workspace limits. Loads and saves the General settings. |
+| `AppearancePanel.tsx`, `AccentPicker.tsx` | Appearance tab: theme cards, accent picker, mode, window opacity, frosted glass and UI font. |
+| `TerminalPanel.tsx`, `TerminalFrostRow.tsx` | Terminal tab: engine, terminal font, padding and terminal frost. |
+| `AgentsPanel.tsx` | Agents tab: the "Agent chat" switch (`agent_chat_enabled`) and the "Record agent activity" switch (`activity_log_enabled`). |
+| `NotificationsPanel.tsx` | Notifications tab. |
 | `TerminalEngineControl.tsx` | Terminal engine radios. Displays the saved value while a save is pending. On failure, retains the previous value and reports the error. |
 | `TerminalPaddingControl.tsx` | Horizontal and vertical padding fields. Enter or blur commits a whole number from 0 to 32 px. Reset restores the default for that axis. |
 | `RootsPanel.tsx`, `LaunchPanel.tsx`, `MetaprojectPanel.tsx` | The other sections. |
 | `primitives.tsx` | `SettingsSection`, `SettingRow`, `SettingStack`, `WorkspaceNumber`, `Switch`, and the older `Header` and `Field`. |
-| `PaletteCards.tsx`, `palette-swatches.ts` | Palette cards (`aria-pressed` buttons) and their preview colours. |
+| `PaletteCards.tsx` | Family cards (`aria-pressed` buttons). Preview colours come from `FAMILY_SWATCHES` in `theme/accent-table.ts`. |
 | `ModeControl.tsx`, `mode-keys.ts` | The Mode radiogroup; arrow keys move and apply the selection. |
 | `nav-icons.tsx` | Section nav buttons and their icons; the active item has `aria-current="page"`. |
 | `dialog-focus.ts`, `src/renderer/hooks/useDialogFocus.ts` | Focus moves to the panel on open, Tab stays inside the dialog, and focus returns to the opener on close. Escape is not intercepted. |
 | `version-label.ts`, `src/renderer/hooks/useAppVersion.ts` | Footer text from `app:get-version`; it shows the wordmark alone if the call fails. |
 
-Components below `GeneralPanel` take values and callbacks as props, so unit
+Components below the panels take values and callbacks as props, so unit
 tests render them without a DOM. Real focus, layout and colour are covered by
 `tests/e2e/settings-board.spec.ts`.
 
@@ -362,7 +451,7 @@ preference. Missing or invalid values read as `xterm` without changing the
 stored row. The existing settings IPC validates writes and sends a change
 event only after a different value is saved. A terminal view reads this value
 once at opening. A read failure or timeout selects xterm.js. Setting changes
-do not replace a renderer in an open view. Settings → General → Terminal
+do not replace a renderer in an open view. Settings → Terminal
 offers xterm.js (the default) and Ghostty (WASM).
 
 A Ghostty view feeds the same shell output to an inert xterm.js standby.
@@ -435,6 +524,7 @@ appearances inherit it:
 | Token | Use |
 |---|---|
 | `--surface-hover`, `--surface-active`, `--surface-field` | Hover, selected and input fills, mixed from `--text`. |
+| `--accent-lift` | Accent shade for accent-tinted text on chips, labels, focus rings and marks. Same hue as `--accent`, moved toward the mode's pole so it holds contrast. Set inline for non-default accents. |
 | `--accent-soft`, `--accent-soft-text` | Selected tabs, nav items, the active project and soft primary buttons. |
 | `--surface-raised` | Floating lists over a dialog, such as the font list. Inside a modal (`.modal-sheet`) it is the opaque modal panel colour mixed with white by `--modal-raised-lift` (8% dark, 30% light), so it is always lighter than the glass. |
 | `--switch-off` | The track of a switch that is off. |
@@ -579,7 +669,7 @@ chrome"). `styles.css` is not changed by this layer. On macOS:
 | Split-shell cards | Each card uses the terminal sheet surface. Presets and Custom set the opacity of both cards without changing the workspace chrome in the gap. |
 | Raw `--panel`, `--panel-strong`, `--chat-surface` | Same colour, alpha 1, so menus, popovers and inputs are never more translucent than before. |
 
-**Custom terminal opacity.** Settings → General → Appearance → Frosted glass
+**Custom terminal opacity.** Settings → Terminal → Terminal frost
 keeps the terminal presets and adds Custom. The 10–100% slider previews the
 background in the current window and saves at the end of the edit. Open
 windows receive the saved value. Reset returns to 70%. The setting does not
@@ -667,11 +757,12 @@ chrome off renders the pre-frost stack by construction. `main.tsx` calls it befo
 because the CSP forbids an inline script. Attribute names live in
 `src/renderer/frosted-chrome-contract.ts`.
 
-**Frosted glass settings.** Settings > General > Appearance shows a Frosted
+**Frosted glass settings.** Settings > Appearance shows a Frosted
 glass group after Window opacity, on macOS and Linux
 (`src/renderer/components/settings/FrostedGlassGroup.tsx`, with
-`FrostLevelRow.tsx` and `MaterialRow.tsx`). It holds four
-settings, declared in `src/shared/frosted-glass.ts`:
+`FrostLevelRow.tsx` and `MaterialRow.tsx`). It holds three of the four frost
+settings declared in `src/shared/frosted-glass.ts`; `terminal_frost_level` lives on
+Settings > Terminal (`TerminalFrostRow.tsx`), disabled while Frosted chrome is off:
 
 | Key | Values | Default |
 |---|---|---|
@@ -1357,7 +1448,7 @@ set status dots. The notification path does not read terminal output.
 | Adapter | `src/main/notifications/os-notifications.ts` | Wraps Electron `Notification`. Keeps each instance referenced until it is clicked or closed. |
 | Composition | `src/main/notifications/install.ts` | Connects authenticated hooks, notification history, PTY answers and exits, the notifier and click navigation. |
 | Presentation | `src/renderer/viewed-shells.ts`, `src/renderer/hooks/useReportViewedShells.ts` | Derive the shells on screen and report them on `notifications:viewed-shells`. |
-| Presentation | `src/renderer/components/settings/GeneralPanel.tsx` | The two switches in Settings → General → Notifications. |
+| Presentation | `src/renderer/components/settings/NotificationsPanel.tsx` | The two switches in Settings → Notifications. |
 
 Rules:
 
@@ -1879,7 +1970,7 @@ chat off" section of `docs/agent-bus.md`.
 | Logic | `src/main/agent-chat/reconciler.ts` | Adds the enabled projects to the chat, intent and feedback outbox watchers and removes the others. Calls `GroupChatService.stopForProject` when a project turns off. Runs at start and on every main-side `settings:changed` (`agent_chat_enabled`) and `projects:changed`, so projects added after start are watched too. Never throws. |
 | Logic | `src/main/domain/project-agent-chat.ts` | Validates and saves the `projects:set-agent-chat` request. |
 | Gates | `agent-bus/bus-decorator.ts`, `agent-bus/mcp-handler.ts`, `chat/inject.ts`, `ipc/register.ts` (`chat:append`), `group-chat/service.ts`, `p2p/hub.ts` | Each asks the policy at the event: spawn, tool call, chat entry (before the reply cap, so held messages stay held), composer post, group `create`/`say`, and the `chat.append` / `chat.sync_since` relay. |
-| UI | `src/renderer/hooks/useAgentChatEnabled.ts`, `components/ProjectAgentChatRow.tsx`, `hooks/useProjectAgentChat.ts`, `components/settings/GeneralPanel.tsx`, `App.tsx`, `components/ActivityBar.tsx` | The switch, the project choice, and hiding the dock, its button and its shortcuts. Copy and test ids are in `src/renderer/agent-chat-contract.ts`. |
+| UI | `src/renderer/hooks/useAgentChatEnabled.ts`, `components/ProjectAgentChatRow.tsx`, `hooks/useProjectAgentChat.ts`, `components/settings/AgentsPanel.tsx`, `App.tsx`, `components/ActivityBar.tsx` | The switch, the project choice, and hiding the dock, its button and its shortcuts. Copy and test ids are in `src/renderer/agent-chat-contract.ts`. |
 
 The MCP server keeps running when agent chat is off; refusal is per
 project. A live agent cannot drop its loaded tool list, so its calls are

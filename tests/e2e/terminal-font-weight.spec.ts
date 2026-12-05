@@ -27,6 +27,7 @@ import {
   restoreHandler,
 } from './helpers/terminal-probe';
 import { closeApp, guardedLaunch } from './helpers/claude-harness';
+import { openSettingsTab } from './helpers/settings-nav';
 
 /**
  * Terminal font weight + bold weight settings (docs/specs/terminal-font-weight.md, AC1-AC14,
@@ -132,8 +133,9 @@ async function openProject(win: Page): Promise<void> {
   await expect(win.locator('[data-testid="shell-tab"] .xterm-screen')).toBeVisible({ timeout: E2E_TIMEOUT });
 }
 
+/** Opens Settings on the Terminal tab, where the size, weight and bold weight controls live. */
 async function openSettings(win: Page): Promise<void> {
-  await win.getByTestId('settings-open').click();
+  await openSettingsTab(win, 'Terminal');
   await expect(win.getByTestId('settings-modal')).toBeVisible();
 }
 

@@ -204,9 +204,11 @@ const PRE_PALETTE_COMMANDS: ReadonlyArray<{ title: string; category: PaletteGrou
   { title: 'Follow system theme', category: 'Theme' },
   { title: 'Use light theme', category: 'Theme' },
   { title: 'Use dark theme', category: 'Theme' },
-  { title: 'Use Default palette', category: 'Theme' },
+  { title: 'Use metaIDE palette', category: 'Theme' },
   { title: 'Use Catppuccin palette', category: 'Theme' },
   { title: 'Use Rosé Pine palette', category: 'Theme' },
+  { title: 'Use Nord palette', category: 'Theme' },
+  { title: 'Use Tokyo Night palette', category: 'Theme' },
   { title: 'Open Settings', category: 'App', hint: '⌘,' },
 ];
 const REMOVED_COMMAND = 'Open project switcher';
@@ -544,8 +546,13 @@ test.describe('commands', () => {
       }
       await runCommand(win, 'Use Catppuccin palette');
       await expect(win.locator('html')).toHaveAttribute('data-palette', 'catppuccin');
-      await runCommand(win, 'Use Default palette');
+      await runCommand(win, 'Use Nord palette');
+      await expect(win.locator('html')).toHaveAttribute('data-palette', 'nord');
+      await runCommand(win, 'Use Tokyo Night palette');
+      await expect(win.locator('html')).toHaveAttribute('data-palette', 'tokyonight');
+      await runCommand(win, 'Use metaIDE palette');
       await expect(win.locator('html')).not.toHaveAttribute('data-palette', 'catppuccin');
+      await expect(win.locator('html')).not.toHaveAttribute('data-palette', 'nord');
       await runCommand(win, DIFF_COPY.paletteTitle);
       await expect(win.locator('[data-testid="shell-tab"]'), 'the Diff tab replaced the Shell body').toHaveCount(0);
       await runCommand(win, 'Switch to Shell tab');
