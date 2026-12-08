@@ -21,10 +21,19 @@ export interface ShellTab {
   count: number;
   /** The tab's label, e.g. "Claude" or "Terminal". */
   label: string;
+  /** Claude's name for the session in this tab (e.g. "Fix PR conflicts"), when known. */
+  sessionName?: string | null;
 }
 
-/** "RoadCover" for a project's only tab, "RoadCover (tab 2)" when several are open. */
+const MAX_SESSION_NAME_CHARS = 60;
+
+/**
+ * "RoadCover (Fix PR conflicts)" when the tab's session name is known, otherwise "RoadCover" for a
+ * project's only tab and "RoadCover (tab 2)" when several are open.
+ */
 export function noticePlace(projectName: string, tab: ShellTab | null): string {
+  const name = tab?.sessionName ? oneLine(tab.sessionName, MAX_SESSION_NAME_CHARS) : '';
+  if (name) return `${projectName} (${name})`;
   return tab && tab.count > 1 ? `${projectName} (tab ${tab.position})` : projectName;
 }
 
@@ -44,9 +53,9 @@ export function needsInputHeadline(notificationType: string | null): string {
   return 'Claude needs your input';
 }
 
-/** Title headline for a finished turn, with its duration when known. */
-export function finishedHeadline(durationMs: number | null): string {
-  return durationMs === null ? 'Claude finished' : `Claude finished · ${formatDuration(durationMs)}`;
+/** Title tail for a finished turn: its duration when known, else null (the title is just the place). */
+export function finishedHeadline(durationMs: number | null): string | null {
+  return durationMs === null ? null : formatDuration(durationMs);
 }
 
 /** The last path segments of a file path, so long absolute paths stay readable. */

@@ -40,6 +40,7 @@ export interface ClaudeNotifierDeps {
 
 /** What a notice is about, for its title. */
 interface NoticeDraft extends ClaudeNotice {
+  /** What follows the place in the title, separator included ("— Claude needs permission", "· 2m 38s"); empty for none. */
   headline: string;
 }
 
@@ -122,13 +123,14 @@ export class ClaudeNotifier {
       const now = (this.deps.now ?? Date.now)();
       const tool = turn?.tool && now - turn.tool.at <= TOOL_FRESH_MS ? turn.tool : null;
       const ask = event.notificationType === 'permission_prompt' && tool ? toolRequest(tool.name, tool.target) : null;
-      return { kind, headline: needsInputHeadline(event.notificationType), body: ask ?? needsInputBody(event.message) };
+      return { kind, headline: `— ${needsInputHeadline(event.notificationType)}`, body: ask ?? needsInputBody(event.message) };
     }
     if (kind === 'finished' && isFinishedTurn(event, from, to)) {
       const startedAt = turn?.startedAt ?? null;
       const duration = startedAt === null ? null : (this.deps.now ?? Date.now)() - startedAt;
       if (turn) { turn.startedAt = null; turn.tool = null; }
-      return { kind, headline: finishedHeadline(duration), body: FINISHED_BODY };
+      const took = finishedHeadline(duration);
+      return { kind, headline: took === null ? '' : `· ${took}`, body: FINISHED_BODY };
     }
     return null;
   }
@@ -147,7 +149,7 @@ export class ClaudeNotifier {
     const name = this.deps.projectName(shell.projectId) ?? `#${shell.projectId}`;
     const target = { ...shell };
     const handle = this.deps.notifications.show({
-      title: `${noticePlace(name, this.deps.shellTab?.(shell) ?? null)} — ${headline}`,
+      title: `${noticePlace(name, this.deps.shellTab?.(shell) ?? null)}${headline ? ` ${headline}` : ''}`,
       body,
       onClick: () => this.deps.navigate(target),
     });

@@ -59,7 +59,7 @@ describe('ClaudeNotifier — content (AC1, AC2, AC9, AC10)', () => {
     const { notifier, shown } = setup();
     notifier.handle(applied(WEB2, { hookEventName: 'Stop', message: 'the reply' }, 'busy', 'idle'));
     expect(shown).toHaveLength(1);
-    expect(shown[0]).toMatchObject({ title: 'web — Claude finished', body: 'Claude finished and is waiting for you' });
+    expect(shown[0]).toMatchObject({ title: 'web', body: 'Claude finished and is waiting for you' });
   });
 
   it('truncates a long message to 200 characters', () => {
@@ -90,7 +90,7 @@ describe('ClaudeNotifier — content (AC1, AC2, AC9, AC10)', () => {
   it('an unknown project falls back to its id in the title', () => {
     const { notifier, shown } = setup();
     notifier.handle(stop({ projectId: 7, shellIndex: 3 }));
-    expect(shown[0]!.title).toBe('#7 — Claude finished');
+    expect(shown[0]!.title).toBe('#7');
   });
 });
 
@@ -227,7 +227,7 @@ describe('ClaudeNotifier — suppression', () => {
     const { notifier, shown, deps } = setup({ viewing: (s) => s.projectId === API0.projectId && s.shellIndex === API0.shellIndex });
     notifier.handle(stop(API0));
     notifier.handle(stop(WEB2));
-    expect(shown.map((s) => s.title)).toEqual(['web — Claude finished']);
+    expect(shown.map((s) => s.title)).toEqual(['web']);
     expect(deps.isViewing).toHaveBeenCalledWith(API0);
   });
 });
@@ -361,20 +361,20 @@ describe('ClaudeNotifier — useful detail', () => {
     notifier.handle(applied(API0, { hookEventName: 'Stop', transcriptPath: transcript }, 'busy', 'idle'));
     await flush();
     expect(lastReply).toHaveBeenCalledWith(transcript);
-    expect(shown[0]).toMatchObject({ title: 'api — Claude finished · 4m 12s', body: 'Done' });
+    expect(shown[0]).toMatchObject({ title: 'api · 4m 12s', body: 'Done' });
   });
 
   it('still notifies with the fixed body when the reply cannot be read', async () => {
     const { notifier, shown } = rich({ lastReply: async () => { throw new Error('gone'); } });
     notifier.handle(applied(API0, { hookEventName: 'Stop', transcriptPath: transcript }, 'busy', 'idle'));
     await flush();
-    expect(shown[0]).toMatchObject({ title: 'api — Claude finished', body: 'Claude finished and is waiting for you' });
+    expect(shown[0]).toMatchObject({ title: 'api', body: 'Claude finished and is waiting for you' });
   });
 
   it('names the tab when the project has several open', () => {
     const { notifier, shown } = rich({ tabs: 3 });
     notifier.handle(stop(WEB2));
-    expect(shown[0]!.title).toBe('web (tab 3) — Claude finished');
+    expect(shown[0]!.title).toBe('web (tab 3)');
   });
 
   it('forwards the richer body to the fleet', async () => {

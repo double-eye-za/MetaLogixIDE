@@ -19,8 +19,8 @@ describe('notification wording', () => {
     expect(needsInputHeadline('permission_prompt')).toBe('Claude needs permission');
     expect(needsInputHeadline('elicitation_dialog')).toBe('Claude has a question');
     expect(needsInputHeadline('agent_needs_input')).toBe('Claude needs your input');
-    expect(finishedHeadline(null)).toBe('Claude finished');
-    expect(finishedHeadline(252_000)).toBe('Claude finished · 4m 12s');
+    expect(finishedHeadline(null)).toBeNull();
+    expect(finishedHeadline(252_000)).toBe('4m 12s');
   });
 
   it.each([
@@ -60,13 +60,37 @@ describe('notification wording', () => {
   });
 });
 
+describe('session names in notification places', () => {
+  it('shows the session name even when the project has one tab', () => {
+    expect(noticePlace('RoadCover', { position: 1, count: 1, label: 'Claude', sessionName: 'Fix PR conflicts' })).toBe('RoadCover (Fix PR conflicts)');
+  });
+  it('shows the session name instead of the tab number with several tabs', () => {
+    expect(noticePlace('RoadCover', { position: 2, count: 3, label: 'Claude', sessionName: 'Fix PR conflicts' })).toBe('RoadCover (Fix PR conflicts)');
+  });
+  it('falls back to the tab number when the name is missing or blank', () => {
+    expect(noticePlace('RoadCover', { position: 2, count: 3, label: 'Claude', sessionName: null })).toBe('RoadCover (tab 2)');
+    expect(noticePlace('RoadCover', { position: 2, count: 3, label: 'Claude', sessionName: '  ' })).toBe('RoadCover (tab 2)');
+    expect(noticePlace('RoadCover', { position: 1, count: 1, label: 'Claude', sessionName: null })).toBe('RoadCover');
+  });
+  it('truncates long names', () => {
+    const out = noticePlace('RoadCover', { position: 1, count: 1, label: 'Claude', sessionName: 'x'.repeat(100) });
+    expect(out).toBe(`RoadCover (${'x'.repeat(59)}…)`);
+  });
+  it('shellTabOf passes the session name through', () => {
+    const live = [{ projectId: 1, shellIndex: 0 }, { projectId: 1, shellIndex: 3 }];
+    const tab = shellTabOf({ projectId: 1, shellIndex: 3 }, live, () => ['claude'], (p, i) => (p === 1 && i === 3 ? 'Fix PR conflicts' : null));
+    expect(tab?.sessionName).toBe('Fix PR conflicts');
+    expect(shellTabOf({ projectId: 1, shellIndex: 0 }, live, () => ['claude'], () => null)?.sessionName).toBeNull();
+  });
+});
+
 describe('shellTabOf', () => {
   const live = [{ projectId: 1, shellIndex: 3 }, { projectId: 2, shellIndex: 0 }, { projectId: 1, shellIndex: 0 }];
   const argv = (_p: number, i: number) => (i === 3 ? ['C:\\Users\\x\\bin\\claude.cmd', '--continue'] : ['bash']);
 
   it('gives the 1-based position among the project\u2019s open tabs and a clean label', () => {
-    expect(shellTabOf({ projectId: 1, shellIndex: 3 }, live, argv)).toEqual({ position: 2, count: 2, label: 'Claude' });
-    expect(shellTabOf({ projectId: 1, shellIndex: 0 }, live, argv)).toEqual({ position: 1, count: 2, label: 'Terminal' });
+    expect(shellTabOf({ projectId: 1, shellIndex: 3 }, live, argv)).toEqual({ position: 2, count: 2, label: 'Claude', sessionName: null });
+    expect(shellTabOf({ projectId: 1, shellIndex: 0 }, live, argv)).toEqual({ position: 1, count: 2, label: 'Terminal', sessionName: null });
   });
 
   it('is null for a shell that is not open', () => {

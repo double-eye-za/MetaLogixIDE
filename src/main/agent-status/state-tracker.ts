@@ -73,6 +73,12 @@ export class AgentStatusTracker {
       );
   }
 
+  /** The Claude session name shown for one live shell, or null when none is known. */
+  sessionNameOf(projectId: number, shellIndex: number): string | null {
+    const entry = this.entries.get(`${projectId}:${shellIndex}`);
+    return entry && entry.agent && this.current(entry) ? entry.sessionName : null;
+  }
+
   /** Reads one current PTY generation without interpreting a failed sampler as idle. */
   readForGuard(projectId: number, shellIndex: number, generation: string): {
     agent: AgentKind | null;

@@ -18,6 +18,7 @@ export function shellTabOf(
   shell: { projectId: number; shellIndex: number },
   liveShells: ReadonlyArray<{ projectId: number; shellIndex: number }>,
   launchArgv: (projectId: number, shellIndex: number) => readonly string[] | null | undefined,
+  sessionName?: (projectId: number, shellIndex: number) => string | null | undefined,
 ): ShellTab | null {
   const indexes = liveShells
     .filter((s) => s.projectId === shell.projectId)
@@ -29,5 +30,6 @@ export function shellTabOf(
     position: at + 1,
     count: indexes.length,
     label: shellLaunchName(bareArgv(launchArgv(shell.projectId, shell.shellIndex)), shell.shellIndex),
+    sessionName: sessionName?.(shell.projectId, shell.shellIndex) ?? null,
   };
 }
