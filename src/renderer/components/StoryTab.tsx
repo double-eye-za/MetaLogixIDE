@@ -16,7 +16,7 @@
  * with a sidebar.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { api } from '@renderer/api';
 import type { StoryFeature } from '@shared/story-feature';
 import { splitHeadlineAndBody } from '@shared/story-feature-prompt';
@@ -24,6 +24,7 @@ import { githubPrUrl } from '@shared/story-ref-extract';
 import { useAssignment } from '@renderer/metaproject/useAssignment';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 import { renderStoryFeatureBody } from '@renderer/story/renderFeatureBody';
+import { resolvePreviewLink } from '@renderer/markdown/previewLinks';
 
 interface Props {
   projectId: number;
@@ -297,6 +298,7 @@ function Post({ feature, editing, onStartEdit, onEndEdit, projectId, repoUrl, ka
       {body.trim() && (
         <div
           className="text-[13px] text-[--text] leading-relaxed story-feature-prose"
+          onClick={onBodyClick}
           dangerouslySetInnerHTML={{ __html: html }}
         />
       )}
@@ -306,6 +308,23 @@ function Post({ feature, editing, onStartEdit, onEndEdit, projectId, repoUrl, ka
 
 /** Replace or insert a `# <headline>` line at the top of a body
  *  blob. Keeps the rest of the body untouched. */
+/** Route anchor clicks inside a post body to the OS browser.
+ *  markdown-it emits plain `<a href>` tags for links and linkified URLs; in an
+ *  Electron renderer those do nothing (or navigate the window away), so we
+ *  intercept the bubbled click, preventDefault, and hand the URL to the
+ *  main-process shell opener. */
+function onBodyClick(e: ReactMouseEvent<HTMLDivElement>): void {
+  if (!(e.target instanceof Element)) return;
+  const anchor = e.target.closest('a');
+  if (!anchor) return;
+  e.preventDefault();
+  const href = anchor.getAttribute('href') ?? anchor.getAttribute('xlink:href');
+  const action = resolvePreviewLink(href, false);
+  if (action.kind === 'external') {
+    void api.invoke('app:open-external', { url: action.url }).catch((err) => console.error(err));
+  }
+}
+
 function withUpdatedHeadline(body: string, headline: string): string {
   const trimmed = body.trim();
   const lines = trimmed.split(/\r?\n/);

@@ -196,6 +196,23 @@ describe('StoryTab (newsfeed)', () => {
     await waitFor(() => expect((screen.getByTestId('story-refresh') as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it('clicking a link inside the post body opens it in the OS browser instead of navigating the renderer', async () => {
+    features = [makeFeature({
+      id: 'linkpst',
+      body: '# A post with a link\n\n[See the creature and tower close-up](https://example.com/art)',
+    })];
+    const { api } = await import('@renderer/api');
+    const invoke = api.invoke as unknown as ReturnType<typeof vi.fn>;
+    invoke.mockClear();
+    render(<StoryTab projectId={1} />);
+    const anchor = await screen.findByText('See the creature and tower close-up') as HTMLAnchorElement;
+    expect(anchor.tagName).toBe('A');
+    fireEvent.click(anchor);
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('app:open-external', { url: 'https://example.com/art' });
+    });
+  });
+
   it('edit → save rewrites the stored post body so the headline round-trips', async () => {
     features = [makeFeature({ id: 'edit---', body: '# Original headline\n\nShort body.' })];
     render(<StoryTab projectId={1} />);
