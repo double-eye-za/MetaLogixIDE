@@ -15,6 +15,8 @@ export interface ShowOptions {
   title: string;
   body: string;
   onClick: () => void;
+  /** Keep the pop-up on screen until dismissed (Windows and Linux; macOS ignores it). */
+  sticky?: boolean;
 }
 
 /** The notification capability the notifier depends on. */
@@ -32,7 +34,7 @@ export interface NotificationLike {
 
 /** The slice of Electron's `Notification` class this adapter uses. */
 export interface NotificationConstructor {
-  new (opts: { title: string; body: string; silent: boolean }): NotificationLike;
+  new (opts: { title: string; body: string; silent: boolean; timeoutType?: 'default' | 'never' }): NotificationLike;
   isSupported(): boolean;
 }
 
@@ -49,7 +51,7 @@ export class OsNotifications implements NotificationsPort {
 
   /** Shows a notification; a click runs `onClick` (errors are logged, not thrown). */
   show(opts: ShowOptions): NotificationHandle {
-    const notification = new this.ctor({ title: opts.title, body: opts.body, silent: false });
+    const notification = new this.ctor({ title: opts.title, body: opts.body, silent: false, ...(opts.sticky ? { timeoutType: 'never' as const } : {}) });
     const release = (): void => { this.retained.delete(notification); };
     notification.on('click', () => {
       release();

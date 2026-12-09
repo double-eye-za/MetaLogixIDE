@@ -145,6 +145,14 @@ export type SettingsMap = {
   'notify_claude_needs_input':     boolean;
   /** Show an OS notification when a Claude shell finishes its turn and waits for the next prompt. */
   'notify_claude_finished':        boolean;
+  /** Open the "While you were away" panel when the user returns after being idle. Default on. */
+  'missed_notices_enabled':        boolean;
+  /** Minutes of no input that count as being away. Default 5. */
+  'missed_notices_idle_minutes':   number;
+  /** Flash the taskbar and show a count of unseen notices on the app icon. Default on. */
+  'taskbar_signals_enabled':       boolean;
+  /** Keep "needs input" pop-ups on screen until dismissed (Windows and Linux). Default on. */
+  'sticky_needs_input_toasts':     boolean;
   /** Show listening-port chips in the status bar. Default on. */
   'show_status_bar':               boolean;
   'show_status_bar_ports':         boolean;

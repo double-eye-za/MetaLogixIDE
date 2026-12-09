@@ -4,6 +4,7 @@ import type { ShellKey } from '@main/claude-hooks/session-registry';
 import type { AppliedHook } from './claude-hook-history';
 import type { AgentState } from '@shared/agent-state';
 import type { NotificationHandle, NotificationsPort } from './os-notifications';
+import type { MissedNoticeDraft } from './missed-notices';
 import {
   finishedHeadline, firstReplyLine, needsInputHeadline, noticePlace, toolRequest, type ShellTab,
 } from './notification-content';
@@ -34,6 +35,10 @@ export interface ClaudeNotifierDeps {
   shellTab?: (shell: ShellKey) => ShellTab | null;
   /** First text of Claude's last reply in the transcript; omitted or null uses the fixed finished body. */
   lastReply?: (transcriptPath: string) => Promise<string | null>;
+  /** The missed-notices inbox: notices raised here while the shell was not on screen are kept until seen. */
+  missed?: { record(draft: MissedNoticeDraft): void; dismiss(shell: ShellKey): unknown };
+  /** Whether needs-input pop-ups stay on screen until dismissed; omitted means no. */
+  stickyNeedsInput?: () => boolean;
   /** Clock for turn durations; defaults to `Date.now`. */
   now?: () => number;
 }
@@ -100,8 +105,23 @@ export class ClaudeNotifier {
     // the shell on screen in a focused window, and that must not swallow the notice.
     if (this.deps.forward(shell, content)) return;
     if (!this.deps.settings.get(toggleFor(content.kind))) return;
-    if (!this.deps.notifications.isSupported() || this.deps.isViewing(shell)) return;
-    this.show(shell, draft.headline, content.body);
+    // A notice for a shell on screen needs no toast and nothing to catch up on.
+    if (this.deps.isViewing(shell)) return;
+    this.record(shell, draft);
+    if (!this.deps.notifications.isSupported()) return;
+    this.show(shell, draft.headline, content.body, content.kind === 'needs-input' && (this.deps.stickyNeedsInput?.() ?? false));
+  }
+
+  /** Keeps the notice in the missed-notices inbox, labelled with the shell's project and tab. */
+  private record(shell: ShellKey, draft: NoticeDraft): void {
+    if (!this.deps.missed) return;
+    const projectName = this.deps.projectName(shell.projectId) ?? `#${shell.projectId}`;
+    const tab = this.deps.shellTab?.(shell) ?? null;
+    this.deps.missed.record({
+      projectId: shell.projectId, shellIndex: shell.shellIndex, projectName,
+      place: noticePlace(projectName, tab), tabLabel: tab?.label ?? null,
+      kind: draft.kind, headline: draft.headline, body: draft.body,
+    });
   }
 
   /** Remembers when the shell's turn started and the last tool Claude reached for. */
@@ -139,9 +159,10 @@ export class ClaudeNotifier {
     this.outstanding.get(key)?.close();
     this.outstanding.delete(key);
     this.turns.delete(key);
+    this.deps.missed?.dismiss({ projectId: shell.projectId, shellIndex: shell.shellIndex });
   }
 
-  private show(shell: ShellKey, headline: string, body: string): void {
+  private show(shell: ShellKey, headline: string, body: string, sticky: boolean): void {
     const key = shellKeyString(shell);
     this.outstanding.get(key)?.close();
     const name = this.deps.projectName(shell.projectId) ?? `#${shell.projectId}`;
@@ -150,6 +171,7 @@ export class ClaudeNotifier {
       title: `${noticePlace(name, this.deps.shellTab?.(shell) ?? null)} — ${headline}`,
       body,
       onClick: () => this.deps.navigate(target),
+      sticky,
     });
     this.outstanding.set(key, handle);
   }

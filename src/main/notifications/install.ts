@@ -6,6 +6,7 @@ import { ClaudeNotifier, type ClaudeNotice, type ClaudeNotifyToggle } from './cl
 import { OsNotifications, type NotificationConstructor } from './os-notifications';
 import type { ViewedShells, WindowView } from './viewed-shells';
 import type { ShellTab } from './notification-content';
+import type { MissedNoticeDraft } from './missed-notices';
 
 /** The slice of a `BrowserWindow` navigation needs. */
 export interface NavWindow {
@@ -51,6 +52,10 @@ export interface InstallDeps {
   shellTab?: (shell: ShellKey) => ShellTab | null;
   /** First text of Claude's last reply from a transcript path, for finished notices. */
   lastReply?: (transcriptPath: string) => Promise<string | null>;
+  /** The missed-notices inbox. */
+  missed?: { record(draft: MissedNoticeDraft): void; dismiss(shell: ShellKey): unknown };
+  /** Whether needs-input pop-ups stay until dismissed. */
+  stickyNeedsInput?: () => boolean;
 }
 
 const live = (w: NavWindow | null): NavWindow | null => (w && !w.isDestroyed() ? w : null);
@@ -101,6 +106,8 @@ export function installClaudeNotifications(deps: InstallDeps): ClaudeNotifier {
     forward: deps.forwardToFleet ?? (() => false),
     shellTab: deps.shellTab,
     lastReply: deps.lastReply,
+    missed: deps.missed,
+    stickyNeedsInput: deps.stickyNeedsInput,
   });
   deps.hooks.onHook((hook) => deps.history.handle(hook));
   deps.history.onHookApplied((applied) => notifier.handle(applied));

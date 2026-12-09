@@ -1,4 +1,5 @@
 import type { PromptCacheStatus } from './prompt-cache';
+import type { MissedNoticesSnapshot } from './missed-notices';
 import type { Project, Root, AliveShellSummary, SettingsMap } from './types';
 import type { ClaudePermissionMode } from './claude-permission-mode';
 import type { ChromeFrostLevel, TerminalFrostMode, VibrancyMaterial } from './frosted-glass';
@@ -180,6 +181,16 @@ export interface IpcContract extends MetaprojectIpc {
    * user is viewing. Popouts are known to main already and are not reported.
    */
   'notifications:viewed-shells': { request: { shells: Array<{ projectId: number; shellIndex: number }> }; response: { ok: true } };
+
+  // missed notices ("While you were away")
+  'missed-notices:list':      { request: undefined; response: MissedNoticesSnapshot };
+  /** Drops one shell's entry (the user dismissed it). */
+  'missed-notices:dismiss':   { request: { projectId: number; shellIndex: number }; response: { ok: true } };
+  'missed-notices:clear-all': { request: undefined; response: { ok: true } };
+  /** Brings the shell forward, as clicking its OS notification does, and drops its entry. */
+  'missed-notices:open':      { request: { projectId: number; shellIndex: number }; response: { ok: true } };
+  /** The renderer's drawn count badge for the Windows taskbar icon (a PNG data URL); ignored when stale. */
+  'missed-notices:overlay-icon': { request: { count: number; dataUrl: string }; response: { ok: true } };
 
   // files (read-only)
   'files:tree':      { request: { projectId: number; relPath?: string };                    response: { entries: Array<{ name: string; isDir: boolean; relPath: string }> } };
@@ -677,6 +688,10 @@ export interface IpcEvents extends MetaprojectEvents {
    * tab, and bring the window forward.
    */
   'shell:focus-request':    { projectId: number; shellIndex: number };
+  /** The missed-notices inbox changed; carries every entry, newest first. */
+  'missed-notices:changed': MissedNoticesSnapshot;
+  /** The user is back after being away and the inbox has entries: open the panel. */
+  'missed-notices:open-panel': Record<string, never>;
   /**
    * OS asked metaIDE to open a file (double-click in Finder, drop on the
    * Dock icon, "Open With…", or a second `metaide <path>` invocation).

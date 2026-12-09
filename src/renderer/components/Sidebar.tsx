@@ -14,6 +14,7 @@ import { AnimatePresence } from 'motion/react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { ModalFrame } from './ModalFrame';
 import { StatusDot } from './StatusDot';
+import { UnseenPip } from './MissedNoticesPanel';
 import { RootFolderGlyph, rootFolderName } from './RootFolderGlyph';
 import { ENV_COPY } from '@renderer/project-env-copy';
 import { MACHINE_TESTIDS, SIDEBAR_COPY, SIDEBAR_TESTIDS, SECTION_PERSIST_KEYS } from '@renderer/sidebar-copy';
@@ -459,6 +460,7 @@ function ProjectRow({
           />
         )}
         <span className="truncate">{project.name}</span>
+        <UnseenPip projectId={project.id} />
       </button>
       {primaryAlive && (
         <Tooltip label="Unload session (close shell)" wrapClassName="shrink-0">

@@ -30,7 +30,9 @@ import { metaprojectPlatform } from './metaproject/platform';
 import type { IpcEventName, IpcEvents } from '@shared/ipc-contract';
 import { localProjectId } from '@shared/metaproject-contract';
 import { buildAppMenu } from './menu';
-import { installClaudeNotifications } from './notifications/install';
+import { createNavigation, installClaudeNotifications, liveWindowView, type AppWindows } from './notifications/install';
+import { AwayDetector } from './notifications/away-detector';
+import { TaskbarSignals } from './notifications/taskbar-signals';
 import { installFleetNotices } from './notifications/fleet-notices';
 import { installAgentStatus } from './agent-status/install';
 import { createHookFanout, type HookSource } from './claude-hooks/hook-fanout';
@@ -574,7 +576,16 @@ function trackActivity(services: Services): void {
   const sample = (focused: boolean): void => {
     services.activity?.sample(focused, powerMonitor.getSystemIdleTime() * 1000, Date.now());
   };
-  const timer = setInterval(() => sample(BrowserWindow.getFocusedWindow() !== null), ACTIVITY_SAMPLE_MS);
+  const away = new AwayDetector();
+  const timer = setInterval(() => {
+    sample(BrowserWindow.getFocusedWindow() !== null);
+    // Back from a long break with unseen notices: ask the renderer to show them.
+    const idleMs = powerMonitor.getSystemIdleTime() * 1000;
+    const thresholdMs = Math.max(1, services.settings.get('missed_notices_idle_minutes')) * 60_000;
+    if (away.sample(idleMs, thresholdMs) && services.settings.get('missed_notices_enabled') && (services.missedNotices?.count() ?? 0) > 0) {
+      broadcast('missed-notices:open-panel', {});
+    }
+  }, ACTIVITY_SAMPLE_MS);
   timer.unref();
   app.on('browser-window-focus', () => { sample(true); services.p2p?.api.presenceChanged(); });
   // The window that just lost focus was in use until now.
@@ -595,7 +606,43 @@ async function lastClaudeReply(services: Services, transcriptPath: string): Prom
   return lastReplyText(await readFileTail(transcriptPath, 256 * 1024));
 }
 
+/**
+ * Wires the missed-notices inbox: changes go to the renderer and the taskbar signals, and entries for a
+ * shell the user now looks at are cleared when the view changes or the window gains focus.
+ */
+function wireMissedNotices(services: Services, windows: AppWindows): void {
+  const missed = services.missedNotices;
+  if (!missed) return;
+  const view = liveWindowView(windows);
+  const signals = new TaskbarSignals({
+    platform: process.platform,
+    mainWindow: () => mainWindow,
+    enabled: () => services.settings.get('taskbar_signals_enabled'),
+    setDockBadge: (text) => app.dock?.setBadge(text),
+    setBadgeCount: (count) => { app.setBadgeCount(count); },
+  });
+  services.taskbarSignals = signals;
+  missed.onChange(({ notices, added }) => {
+    broadcast('missed-notices:changed', { notices });
+    signals.update(notices.length, added);
+  });
+  const sweep = (): void => { missed.dismissWhere((shell) => services.viewedShells.isViewing(shell, view)); };
+  services.viewedShells.onReported(sweep);
+  app.on('browser-window-focus', () => { signals.focused(); sweep(); });
+}
+
 function installNotifications(services: Services, hooks: HookSource): void {
+  const windows: AppWindows = {
+    main: () => mainWindow,
+    popout: (s) => popoutWindows.get(`${s.projectId}:${s.shellIndex}`) ?? null,
+    focused: () => BrowserWindow.getFocusedWindow(),
+  };
+  services.openShell = createNavigation({
+    windows,
+    isAlive: (s) => services.ptyManager.isAlive(s.projectId, s.shellIndex),
+    broadcast,
+  });
+  wireMissedNotices(services, windows);
   installClaudeNotifications({
     hooks,
     history: services.hookHistory,
@@ -605,12 +652,10 @@ function installNotifications(services: Services, hooks: HookSource): void {
     settings: services.settings,
     projects: services.projects,
     notificationClass: Notification,
-    windows: {
-      main: () => mainWindow,
-      popout: (s) => popoutWindows.get(`${s.projectId}:${s.shellIndex}`) ?? null,
-      focused: () => BrowserWindow.getFocusedWindow(),
-    },
+    windows,
     broadcast,
+    missed: services.missedNotices,
+    stickyNeedsInput: () => services.settings.get('sticky_needs_input_toasts'),
     // The fleet's most recently used IDE instance gets the notice; false keeps it on this machine.
     forwardToFleet: (shell, notice) => services.noticeRouter?.route({
       kind: notice.kind,

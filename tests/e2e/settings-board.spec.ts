@@ -90,7 +90,7 @@ const SECTIONS: Record<Tab, readonly string[]> = {
   Appearance: [S.theme, S.accent, S.mode, S.window, S.uiFont],
   Terminal: [S.terminalEngine, S.terminalFont, S.terminalLayout, ...(FROSTED_PLATFORM ? [S.terminalFrost] : [])],
   Agents: [S.agentChat, S.activity],
-  Notifications: [S.notifications],
+  Notifications: [S.notifications, 'While you were away'],
 };
 const SWITCHES = [
   { testId: 'notify-needs-input-toggle', label: 'When Claude needs input', key: 'notify_claude_needs_input' },
