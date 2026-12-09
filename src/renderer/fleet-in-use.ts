@@ -6,7 +6,7 @@
 import type { AgentState } from '@shared/agent-state';
 import { machineAgentState } from './agent-state';
 import type { MachineDot } from './machine-switcher-contract';
-import { filterByName, type PeerShells } from './machine-dots';
+import { compareByName, filterByName, type PeerShells } from './machine-dots';
 
 /** One paired machine's live project in the shared In use section. */
 export interface RemoteInUseRow { deviceId: string; deviceName: string; projectId: number; name: string; state: AgentState }
@@ -21,7 +21,7 @@ function machineRows(m: MachineDot, shells: PeerShells, names: ReadonlyMap<numbe
     if (name === undefined) continue;
     rows.push({ deviceId: m.deviceId, deviceName: m.name, projectId, name, state: shells.projectStates.get(projectId) ?? 'idle' });
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name) || a.projectId - b.projectId);
+  return rows.sort((a, b) => compareByName(a, b) || a.projectId - b.projectId);
 }
 
 /**

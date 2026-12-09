@@ -29,7 +29,7 @@ import { RemoteInUseRows } from './RemoteInUseRows';
 import { useMachineSwitcher, type MachineSwitcher } from '@renderer/p2p/useMachineSwitcher';
 import { useFleetInUse } from '@renderer/p2p/useFleetInUse';
 import type { OpenPaneRequest } from '@renderer/machine-switcher-contract';
-import { filterByName, switcherLayout } from '@renderer/machine-dots';
+import { compareByName, filterByName, sortAlphabetical, switcherLayout } from '@renderer/machine-dots';
 import { inUseHeadingState, inUseIdsByMachine, remoteInUseRows, type RemoteInUseRow } from '@renderer/fleet-in-use';
 
 interface Props {
@@ -180,27 +180,18 @@ function MachineBand({ switcher }: { switcher: MachineSwitcher }) {
 }
 
 /**
- * This machine's In use / Recents / per-root lists, filtered by name. In use keeps a stable order:
- * each project keeps the sequence number it was first seen alive with, so clicking a row (which
- * reshuffles `projects` by last-opened time) does not move it; a shell that exits drops its number
- * and lands at the bottom when it comes back.
+ * This machine's In use / Recents / per-root lists, filtered by name. Every list is alphabetical
+ * (case-insensitive); Recents first picks the 6 most recently opened, then sorts them. Projects keep
+ * pinned rows first within each root.
  */
 function useLocalSections(projects: Project[], filter: string) {
   const { recents } = useRecents(10);
   const { aliveIds, primaryIds } = useAliveShellIds();
-  const inUseSeq = useRef<Map<number, number>>(new Map());
-  const inUseNextSeq = useRef(1);
-  useEffect(() => {
-    const map = inUseSeq.current;
-    for (const id of aliveIds) if (!map.has(id)) map.set(id, inUseNextSeq.current++);
-    for (const id of [...map.keys()]) if (!aliveIds.has(id)) map.delete(id);
-  }, [aliveIds]);
 
-  const inUse = useMemo(() => {
-    const seq = inUseSeq.current;
-    const sorted = projects.filter((p) => aliveIds.has(p.id)).sort((a, b) => (seq.get(a.id) ?? 0) - (seq.get(b.id) ?? 0));
-    return filterByName(sorted, filter);
-  }, [projects, aliveIds, filter]);
+  const inUse = useMemo(
+    () => filterByName(projects.filter((p) => aliveIds.has(p.id)).sort(compareByName), filter),
+    [projects, aliveIds, filter],
+  );
 
   const grouped = useMemo(() => {
     const byRoot = new Map<number, Project[]>();
@@ -208,13 +199,14 @@ function useLocalSections(projects: Project[], filter: string) {
       if (!byRoot.has(p.rootId)) byRoot.set(p.rootId, []);
       byRoot.get(p.rootId)!.push(p);
     }
+    for (const [id, list] of byRoot) byRoot.set(id, sortAlphabetical(list));
     return byRoot;
   }, [projects, filter]);
 
   const recentsShown = useMemo(() => {
     const skip = new Set(inUse.map((p) => p.id));
     const list = recents.filter((p) => !skip.has(p.id));
-    return filter ? filterByName(list, filter) : list.slice(0, 6);
+    return sortAlphabetical(filter ? filterByName(list, filter) : list.slice(0, 6));
   }, [recents, inUse, filter]);
 
   return { inUse, grouped, recentsShown, aliveIds, primaryIds };
@@ -223,7 +215,7 @@ function useLocalSections(projects: Project[], filter: string) {
 type LocalSections = ReturnType<typeof useLocalSections>;
 
 /**
- * The In use section: this machine's live rows (stable order, `ProjectRow`), then the paired
+ * The In use section: this machine's live rows (alphabetical, `ProjectRow`), then the paired
  * machines' rows, under a heading whose status dot is the worst state across the machines with rows
  * (AC40); with no paired machine `remote` is empty and the heading is this machine's overall state,
  * as before. Renders nothing when there are no rows.

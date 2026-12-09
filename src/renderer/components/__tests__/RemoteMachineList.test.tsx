@@ -199,7 +199,7 @@ describe('RemoteMachineList loading and errors (AC17)', () => {
       a.method === 'roots.list' ? Promise.reject(new Error('method_not_found')) : base(ch, a)
     ));
     show();
-    await waitFor(() => expect(rowNames(screen.getByTestId(MACHINE_TESTIDS.remoteFolders))).toEqual(['live', 'older', 'newer', 'plain', 'stray']));
+    await waitFor(() => expect(rowNames(screen.getByTestId(MACHINE_TESTIDS.remoteFolders))).toEqual(['live', 'newer', 'older', 'plain', 'stray']));
     expect(screen.queryByText('method_not_found')).toBeNull();
   });
 
