@@ -75,6 +75,31 @@ interface Slot {
   watcher: FSWatcher | null;
   dirWatcher: FSWatcher | null; // watches `.metaide/` so we notice the file appearing
   draining: boolean;   // reentry guard for overlapping change events
+  /**
+   * Bytes read past the last `\n`. Held back until the terminator arrives
+   * on a later drain: an agent's write(2) for the body can land before its
+   * write(2) for the newline, and without this carry-over the half-line
+   * was being JSON.parse-dropped and the whole message vanished silently.
+   */
+  leftover: string;
+}
+
+/**
+ * Split a freshly-read chunk into whole lines, keeping any trailing
+ * fragment as leftover for the next call. Pure and side-effect-free so it
+ * can be unit-tested without an fs.watch loop.
+ */
+export function chunkToLines(chunk: string, leftover: string): { lines: string[]; leftover: string } {
+  const buf = leftover + chunk;
+  const lastNl = buf.lastIndexOf('\n');
+  if (lastNl < 0) return { lines: [], leftover: buf };
+  const complete = buf.slice(0, lastNl);
+  const nextLeftover = buf.slice(lastNl + 1);
+  const lines = complete
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  return { lines, leftover: nextLeftover };
 }
 
 export function startOutboxWatcher(deps: OutboxDeps): OutboxWatcher {
@@ -99,6 +124,7 @@ export function startOutboxWatcher(deps: OutboxDeps): OutboxWatcher {
       watcher: null,
       dirWatcher: null,
       draining: false,
+      leftover: '',
     };
     const attachFileWatcher = (): void => {
       try {
@@ -135,16 +161,20 @@ export function startOutboxWatcher(deps: OutboxDeps): OutboxWatcher {
     try {
       if (!existsSync(slot.path)) return;
       const size = statSync(slot.path).size;
-      if (size < slot.offset) slot.offset = 0; // file truncated or replaced
+      if (size < slot.offset) {
+        // File truncated or replaced — drop any half-line we were holding;
+        // the bytes it referred to are gone.
+        slot.offset = 0;
+        slot.leftover = '';
+      }
       if (size === slot.offset) return;
       const stream = createReadStream(slot.path, { start: slot.offset, end: size - 1, encoding: 'utf8' });
-      let buf = '';
-      for await (const chunk of stream) buf += chunk;
+      let chunk = '';
+      for await (const part of stream) chunk += part;
       slot.offset = size;
-      const lines = buf.split('\n');
-      for (const raw of lines) {
-        const line = raw.trim();
-        if (!line) continue;
+      const { lines, leftover } = chunkToLines(chunk, slot.leftover);
+      slot.leftover = leftover;
+      for (const line of lines) {
         await ingestLine(slot.projectId, line);
       }
     } catch (err) {
@@ -219,4 +249,4 @@ function validateOutboxLine(raw: unknown): OutboxLine | null {
   return { from: { agent, shell }, to, body, reply_in };
 }
 
-export const __test__ = { validateOutboxLine };
+export const __test__ = { validateOutboxLine, chunkToLines };

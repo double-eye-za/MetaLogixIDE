@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { __test__, maybeRotateOutbox, OUTBOX_MAX_BYTES } from '@main/chat/outbox-watcher';
 
-const { validateOutboxLine } = __test__;
+const { validateOutboxLine, chunkToLines } = __test__;
 
 describe('outbox validateOutboxLine', () => {
   it('accepts a minimal well-formed line', () => {
@@ -96,5 +96,53 @@ describe('maybeRotateOutbox', () => {
     // Explicit arg omitted — uses OUTBOX_MAX_BYTES, so 512 B must not rotate.
     expect(maybeRotateOutbox(path)).toBe(false);
     expect(statSync(path).size).toBe(512);
+  });
+});
+
+/**
+ * Line-splitter with partial-line carry-over. This is the heart of the
+ * silent-drop bug: if an fs.watch event fires between an agent's body write
+ * and its terminating newline, the first drain used to see a half-line,
+ * JSON.parse would fail, and the whole message was dropped. The fix is to
+ * keep the trailing fragment (bytes after the final `\n`) as leftover and
+ * prepend it to the next drain's chunk.
+ */
+describe('chunkToLines (partial-line carry-over)', () => {
+  it('returns complete lines and no leftover when the chunk ends with a newline', () => {
+    const r = chunkToLines('{"a":1}\n{"b":2}\n', '');
+    expect(r.lines).toEqual(['{"a":1}', '{"b":2}']);
+    expect(r.leftover).toBe('');
+  });
+
+  it('holds back a chunk that has no newline at all (nothing complete yet)', () => {
+    const r = chunkToLines('{"a":1}', '');
+    expect(r.lines).toEqual([]);
+    expect(r.leftover).toBe('{"a":1}');
+  });
+
+  it('REGRESSION: a line split across two drains arrives intact, not dropped', () => {
+    // First drain sees the body only, no terminator yet.
+    const first = chunkToLines('{"from":{"agent":"codex","shell":0},"body":"hi"}', '');
+    expect(first.lines).toEqual([]); // not delivered yet — still waiting for \n
+    // Second drain sees the newline + the next line. The leftover from the
+    // first drain MUST be prepended so the whole JSON line reconstitutes.
+    const second = chunkToLines('\n{"from":{"agent":"codex","shell":1},"body":"two"}\n', first.leftover);
+    expect(second.lines).toEqual([
+      '{"from":{"agent":"codex","shell":0},"body":"hi"}',
+      '{"from":{"agent":"codex","shell":1},"body":"two"}',
+    ]);
+    expect(second.leftover).toBe('');
+  });
+
+  it('keeps only the bytes after the last newline as leftover when a chunk ends mid-line', () => {
+    const r = chunkToLines('{"a":1}\n{"b":2}\n{"partial', '');
+    expect(r.lines).toEqual(['{"a":1}', '{"b":2}']);
+    expect(r.leftover).toBe('{"partial');
+  });
+
+  it('ignores blank lines between entries', () => {
+    const r = chunkToLines('{"a":1}\n\n{"b":2}\n', '');
+    expect(r.lines).toEqual(['{"a":1}', '{"b":2}']);
+    expect(r.leftover).toBe('');
   });
 });
