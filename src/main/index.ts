@@ -586,7 +586,8 @@ function trackActivity(services: Services): void {
 function notificationShellTab(services: Services, projectId: number, shellIndex: number): ReturnType<typeof shellTabOf> {
   const rows = services.shells.list();
   return shellTabOf({ projectId, shellIndex }, services.ptyManager.liveShells(), (p, i) =>
-    rows.find((r) => r.projectId === p && r.shellIndex === i)?.launchArgv);
+    rows.find((r) => r.projectId === p && r.shellIndex === i)?.launchArgv,
+    (p, i) => services.agentStatus?.sessionNameOf(p, i) ?? null);
 }
 
 /** First text of Claude's last reply, read from the tail of a validated transcript path. */

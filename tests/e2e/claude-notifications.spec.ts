@@ -131,7 +131,7 @@ test.describe('Claude Code system notifications', () => {
       await sendLine(h.win, projA, 0, '/hook-stop');
       await expect.poll(() => notifications(h.app), { timeout: 2000 }).toHaveLength(3);
       list = await notifications(h.app);
-      expect(list[2]!.title).toMatch(/^proja — Claude finished · \d+s$/);
+      expect(list[2]!.title).toMatch(/^proja · \d+s$/);
       expect(list[2]!.body).toBe('Claude finished and is waiting for you');
       expect(list[1]!.closed, 'AC14 the needs-input notification closed when finished replaced it').toBe(true);
 
@@ -553,7 +553,7 @@ test.describe('Claude Code system notifications', () => {
       await sendAndWaitForPromptHook(h.win, projA, relaunchedIdx, 'hello');
       await sendLine(h.win, projA, relaunchedIdx, '/hook-stop');
       await expect.poll(() => notifications(h.app), { timeout: 2000 }).toHaveLength(1);
-      expect((await notifications(h.app))[0]!.title).toMatch(/^proja( \(tab \d+\))? — Claude finished/);
+      expect((await notifications(h.app))[0]!.title).toMatch(/^proja( \(tab \d+\))?( · \d+s)?$/);
 
       // CLI-profile launch of Claude (a fresh shell slot via shells:launch-cli
       // with the shim argv) also gets decorated and notifies.
@@ -567,7 +567,7 @@ test.describe('Claude Code system notifications', () => {
       await sendAndWaitForPromptHook(h.win, projA, cliIdx, 'hello');
       await sendLine(h.win, projA, cliIdx, '/hook-stop');
       await expect.poll(() => notifications(h.app), { timeout: 2000 }).toHaveLength(2);
-      expect((await notifications(h.app))[1]!.title).toMatch(/^proja( \(tab \d+\))? — Claude finished/);
+      expect((await notifications(h.app))[1]!.title).toMatch(/^proja( \(tab \d+\))?( · \d+s)?$/);
     } finally {
       await closeApp(h.app);
       h.cleanup();
