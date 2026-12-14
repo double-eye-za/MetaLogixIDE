@@ -146,7 +146,7 @@ describe('remoteSections', () => {
   const roots = [root(1, '/work'), root(2, '/play')];
   const t = (h: number) => new Date(NOW - h * HOUR).toISOString();
 
-  it('builds Recents (newest first, minus live projects), folders per root, then orphans, with no In use of its own', () => {
+  it('builds Recents (newest 6, minus live projects, shown A–Z), folders per root (A–Z), then orphans, with no In use of its own', () => {
     const projects = [
       project(1, 'live', { lastOpenedAt: t(0) }),
       project(2, 'old', { lastOpenedAt: t(10) }),
@@ -157,7 +157,7 @@ describe('remoteSections', () => {
     const s = remoteSections(projects, roots, new Set([1]), '');
     expect(Object.keys(s).sort()).toEqual(['projects', 'recents']);
     expect(ids(s.recents)).toEqual([3, 2]);
-    expect(s.projects!.folders.map((f) => [f.root.id, ids(f.projects)])).toEqual([[1, [1, 2, 4]], [2, [3]]]);
+    expect(s.projects!.folders.map((f) => [f.root.id, ids(f.projects)])).toEqual([[1, [1, 4, 2]], [2, [3]]]);
     expect(ids(s.projects!.orphans)).toEqual([5]);
   });
 

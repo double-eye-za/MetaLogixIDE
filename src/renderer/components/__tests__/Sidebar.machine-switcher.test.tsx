@@ -498,6 +498,28 @@ describe('Sidebar In use with no paired machine (AC41)', () => {
   });
 });
 
+describe('Sidebar local lists are alphabetical', () => {
+  const mk = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ ...LOCAL_PROJECT, id, name, path: `/work/${name}`, ...extra });
+  test('In use, Recents (6 most recent first) and per-root Projects sort by name, pinned first in Projects', async () => {
+    const recentOrder = ['Zed', 'mango', 'Kiwi', 'apple', 'Pear', 'banana', 'cherry'].map((n, i) => mk(20 + i, n, { lastOpenedAt: `2026-01-0${9 - i}` }));
+    const inUse = [mk(1, 'beta'), mk(2, 'Alpha')];
+    const all = [...inUse, ...recentOrder, mk(40, 'omega', { pinned: true }), mk(41, 'Aardvark')];
+    localAlive = [{ projectId: 1, shellIndex: 0 }, { projectId: 2, shellIndex: 0 }];
+    const prior = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (ch: string, a: unknown) => {
+      if (ch === 'projects:list') return { projects: all };
+      if (ch === 'projects:recents') return { projects: [...inUse, ...recentOrder] };
+      return prior(ch, a);
+    });
+    render(<Sidebar {...base} />);
+    const names = (el: HTMLElement) => within(el).getAllByTestId('project-row').map((r) => r.textContent);
+    expect(names(await screen.findByTestId('section-in-use'))).toEqual(['Alpha', 'beta']);
+    expect(names(screen.getByTestId('section-recents'))).toEqual(['apple', 'banana', 'Kiwi', 'mango', 'Pear', 'Zed']);
+    const projectNames = names(screen.getByTestId(SIDEBAR_TESTIDS.sectionAll));
+    expect(projectNames).toEqual(['omega', 'Aardvark', 'Alpha', 'apple', 'banana', 'beta', 'cherry', 'Kiwi', 'mango', 'Pear', 'Zed']);
+  });
+});
+
 describe('Sidebar with an offline machine', () => {
   test('shows the offline panel with the filter field still rendered (AC22, AC31)', async () => {
     fleetReplies = [{ fleet: [ATLAS] }];

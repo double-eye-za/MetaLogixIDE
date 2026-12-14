@@ -96,6 +96,15 @@ export function filterByName<T extends { name: unknown }>(items: readonly T[], f
   return items.filter((p) => typeof p.name === 'string' && p.name.toLowerCase().includes(needle));
 }
 
+/** Case-insensitive, digit-aware name comparator the sidebar sorts every project list with. */
+export const compareByName = (a: { name: string }, b: { name: string }): number =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+
+/** A copy of `items` in alphabetical order; pinned items (when the rows carry `pinned`) come first, each group alphabetical. */
+export function sortAlphabetical<T extends { name: string; pinned?: boolean }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || compareByName(a, b));
+}
+
 function sanitise(p: Project): Project {
   const name = typeof p.name === 'string' ? p.name : '';
   const lastOpenedAt = typeof p.lastOpenedAt === 'string' ? p.lastOpenedAt : null;
@@ -106,11 +115,11 @@ function recentsOf(projects: Project[], inUseIds: ReadonlySet<number>, filter: s
   const opened = projects
     .filter((p) => !inUseIds.has(p.id) && p.lastOpenedAt)
     .sort((a, b) => (b.lastOpenedAt ?? '').localeCompare(a.lastOpenedAt ?? ''));
-  return filter ? filterByName(opened, filter) : opened.slice(0, RECENTS_CAP);
+  return sortAlphabetical(filter ? filterByName(opened, filter) : opened.slice(0, RECENTS_CAP));
 }
 
 /**
- * A remote machine's sections (AC16, AC19, AC36): Recents (newest first, minus `inUseIds`, the
+ * A remote machine's sections (AC16, AC19, AC36): Recents (the newest 6, shown alphabetically, minus `inUseIds`, the
  * projects the shared In use section shows; capped at 6 only without a filter), folders per root with empty ones
  * dropped, and projects with no matching root as orphans. Untrusted rows with a non-string name render as an empty name.
  */
@@ -121,11 +130,11 @@ export function remoteSections(
   const shown = filterByName(all, filter);
   const rootIds = new Set(roots.map((r) => r.id));
   const folders = roots
-    .map((root) => ({ root, projects: shown.filter((p) => p.rootId === root.id) }))
+    .map((root) => ({ root, projects: sortAlphabetical(shown.filter((p) => p.rootId === root.id)) }))
     .filter((f) => f.projects.length > 0);
   return {
     recents: recentsOf(all, inUseIds, filter),
-    projects: all.length > 0 ? { folders, orphans: shown.filter((p) => !rootIds.has(p.rootId)) } : null,
+    projects: all.length > 0 ? { folders, orphans: sortAlphabetical(shown.filter((p) => !rootIds.has(p.rootId))) } : null,
   };
 }
 
