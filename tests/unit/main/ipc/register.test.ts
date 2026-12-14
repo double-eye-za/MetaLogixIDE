@@ -79,6 +79,7 @@ describe('registerIpc', () => {
       'settings:get', 'settings:set', 'settings:set-font', 'settings:set-app-env', 'settings:set-claude-permission-mode',
       'files:tree', 'app:ping', 'notifications:viewed-shells', 'agent-state:list',
       'keep-awake:get', 'keep-awake:start', 'keep-awake:stop', 'keep-awake:darken',
+      'missed-notices:list', 'missed-notices:dismiss', 'missed-notices:clear-all', 'missed-notices:open', 'missed-notices:overlay-icon',
     ];
     for (const c of expected) expect(ipc.handlers.has(c)).toBe(true);
   });

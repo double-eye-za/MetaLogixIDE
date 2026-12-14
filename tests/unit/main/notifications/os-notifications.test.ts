@@ -8,7 +8,7 @@ class FakeNotification extends EventEmitter {
   static isSupported(): boolean { return FakeNotification.supported; }
   shown = false;
   closed = false;
-  constructor(public readonly opts: { title: string; body: string; silent: boolean }) {
+  constructor(public readonly opts: { title: string; body: string; silent: boolean; timeoutType?: string }) {
     super();
     FakeNotification.instances.push(this);
   }
@@ -36,6 +36,14 @@ describe('OsNotifications', () => {
     const n = FakeNotification.instances[0]!;
     expect(n.opts).toEqual({ title: 'T', body: 'B', silent: false });
     expect(n.shown).toBe(true);
+  });
+
+  it('asks the OS to keep a sticky pop-up on screen, and leaves the timeout alone otherwise', () => {
+    const os = setup();
+    os.show({ title: 'T', body: 'B', onClick: () => {}, sticky: true });
+    os.show({ title: 'T', body: 'B', onClick: () => {} });
+    expect(FakeNotification.instances[0]!.opts).toMatchObject({ timeoutType: 'never' });
+    expect(FakeNotification.instances[1]!.opts).not.toHaveProperty('timeoutType');
   });
 
   it('retains the instance after show() returns (electron#21610)', () => {

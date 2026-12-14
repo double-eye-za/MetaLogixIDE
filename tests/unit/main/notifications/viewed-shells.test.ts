@@ -109,3 +109,16 @@ describe('parseViewedShells', () => {
     expect(() => parseViewedShells(req)).toThrow(/viewed shells/);
   });
 });
+
+describe('ViewedShells.onReported', () => {
+  it('calls listeners after each report until unsubscribed', () => {
+    const v = new ViewedShells();
+    let calls = 0;
+    const off = v.onReported(() => { calls++; });
+    v.setReported([K]);
+    v.setReported([]);
+    off();
+    v.setReported([K]);
+    expect(calls).toBe(2);
+  });
+});

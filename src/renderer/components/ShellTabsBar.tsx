@@ -7,6 +7,7 @@ import { Tooltip } from './Tooltip';
 import { SHELL_TAB_TEST_ID, type AgentKind, type AgentState } from '@shared/agent-state';
 import { ShellTabDot } from './ShellTabDot';
 import { ShellSessionLabel } from './ShellSessionLabel';
+import { UnseenPip } from './MissedNoticesPanel';
 import { shellChipLabel } from '../shell-label';
 import { PlusIcon, StarFilledIcon, StarIcon, XIcon } from './shell-icons';
 import type { Project } from '@shared/types';
@@ -475,6 +476,7 @@ class ChipStrip extends Component<ChipStripProps> {
                 {renderDot
                   ? <span className={labelClass}>{label}</span>
                   : <ShellSessionLabel projectId={projectId} shellIndex={s.shellIndex} fallback={label} className={labelClass} />}
+                {!renderDot && <UnseenPip projectId={projectId} shellIndex={s.shellIndex} />}
                 <Tooltip label={`Close ${label}`} wrapClassName="ml-0.5 opacity-0 group-hover:opacity-70 hover:opacity-100">
                   <button
                     onClick={e => this.close(e, s.shellIndex)}

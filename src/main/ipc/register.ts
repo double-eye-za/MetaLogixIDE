@@ -52,6 +52,7 @@ import { readDiffSides } from '@main/git/diff-sides';
 import { explainDiff } from '@main/diff-explain';
 import { dropHandlers } from '@main/drops/handlers';
 import { keepAwakeHandlers } from '@main/keep-awake/handlers';
+import { missedNoticesHandlers } from '@main/notifications/missed-handlers';
 import { worktreeHandlers } from '@main/git/worktrees/handlers';
 import { UsageService, usageDepsFor } from '@main/usage/service';
 import { LaunchCoalescer, launchKey } from '@main/ipc/shells-launch-coalesce';
@@ -1717,6 +1718,7 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
 
   ...dropHandlers,
   ...keepAwakeHandlers,
+  ...missedNoticesHandlers,
   ...worktreeHandlers,
   'usage:get': async (s, req) => {
     s.usage ??= new UsageService(usageDepsFor(s.homeDir, process.env, usageDebugDir()));

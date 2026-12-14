@@ -20,10 +20,18 @@ const sameShell = (a: ShellKey, b: ShellKey): boolean => a.projectId === b.proje
 /** The main window's last reported view plus the "is the user viewing this shell" rule. */
 export class ViewedShells {
   private reported: ShellKey[] = [];
+  private readonly listeners = new Set<() => void>();
+
+  /** Calls `listener` after every `setReported`; returns an unsubscribe function. */
+  onReported(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
 
   /** Replaces the main window's reported view. */
   setReported(shells: readonly ShellKey[]): void {
     this.reported = shells.map(({ projectId, shellIndex }) => ({ projectId, shellIndex }));
+    for (const l of [...this.listeners]) l();
   }
 
   /** True when the shell's popout is focused, or main is focused, reports the shell and the shell is not popped out. */

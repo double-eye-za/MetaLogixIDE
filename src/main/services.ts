@@ -21,6 +21,8 @@ import { createBusDecorator } from './agent-bus/bus-decorator';
 import { createAgentChatPolicy, type AgentChatPolicy } from './agent-chat/policy';
 import { rewriteShellLaunch } from './agent-bus/shell-integration/shell-launch';
 import { ViewedShells } from './notifications/viewed-shells';
+import { MissedNotices } from './notifications/missed-notices';
+import type { TaskbarSignals } from './notifications/taskbar-signals';
 import { RemoteViewing } from './notifications/fleet-notices';
 import { ActivityTracker, NoticeRouter } from './notifications/notice-router';
 import { ClaudeHookHistory } from './notifications/claude-hook-history';
@@ -67,6 +69,12 @@ export interface Services {
   viewedShells: ViewedShells;
   /** The remote shell the main window shows, for holding back fleet notices. */
   remoteViewing?: RemoteViewing;
+  /** Claude notices the user had no chance to see; shown in the "While you were away" panel. */
+  missedNotices?: MissedNotices;
+  /** Taskbar flash and count badge for unseen notices; set once the main window module wires it. */
+  taskbarSignals?: TaskbarSignals;
+  /** Brings a shell forward the way clicking its OS notification does; set by the notification install. */
+  openShell?: (shell: { projectId: number; shellIndex: number }) => void;
   /** When this machine's IDE was last used. */
   activity?: ActivityTracker;
   /** Sends agent notices to the fleet's active IDE instance. */
@@ -216,7 +224,7 @@ export function buildServices(opts: { dbPath?: string; migrationsDir?: string; h
     db, roots, projects, shells, settings, prompts, ptyManager, watcher,
     hookSessions, hookReceiver, hookRuntime, hookHistory, agentStatus: null,
     promptCache: new PromptCacheTracker({ homeDir: home, isLive: (shell) => hookSessions.currentId(shell) !== null }), groupChat: null,
-    viewedShells: new ViewedShells(), remoteViewing: new RemoteViewing(), activity,
+    viewedShells: new ViewedShells(), missedNotices: new MissedNotices(() => Date.now()), remoteViewing: new RemoteViewing(), activity,
     noticeRouter: new NoticeRouter({ localIdleMs: () => activity.idleMs(Date.now()), now: () => Date.now() }),
     dropStaging, clipboardImage: createClipboardImage(), listMise: listMiseTasks, keepAwake: null,
     homeDir: home, migrationsDir,
