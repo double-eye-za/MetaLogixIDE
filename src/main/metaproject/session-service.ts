@@ -47,6 +47,12 @@ export class SessionService {
   private disposed = false;
   private retiring = false;
   private loginAfter = 0;
+  /** Set while a quiet sign-in replaces an expired session; marks the next live session as renewed. */
+  private renewing = false;
+  /** When the current live session came from a quiet renewal, to stop renew loops. */
+  private renewedAt = 0;
+  private autoRetry: ReturnType<typeof setTimeout> | null = null;
+  private autoRetried = false;
 
   constructor(private readonly options: SessionOptions) {
     const { configuredOrigin, allowLoopback } = options;
@@ -61,7 +67,20 @@ export class SessionService {
   start(): void {
     if (this.started || this.disposed) return;
     this.started = true;
-    if (this.state.phase === 'signed-out' && this.state.reason === undefined) void this.restore();
+    if (this.state.phase === 'signed-out' && this.state.reason === undefined) void this.restore().then(result => this.scheduleAutoRetry(result));
+  }
+
+  /** One delayed restore retry when the first try failed only because the network or keychain was not ready yet. */
+  private scheduleAutoRetry(result: SnapshotResult): void {
+    if (result.ok || this.autoRetried || this.disposed) return;
+    if (result.reason !== 'network' && result.reason !== 'unavailable') return;
+    this.autoRetried = true;
+    const epoch = this.state.epoch;
+    this.autoRetry = setTimeout(() => {
+      this.autoRetry = null;
+      if (this.state.epoch === epoch && this.state.phase === 'signed-out' && this.state.retryRestore) void this.retry(epoch);
+    }, 20_000);
+    this.autoRetry.unref?.();
   }
 
   /** Accept a single explicit login under the current origin and epoch. */
@@ -143,11 +162,26 @@ export class SessionService {
 
   /** Reject an authoritative expiry or identity mismatch only from the current lease. */
   expire(epoch: number): void {
-    if (this.live?.epoch === epoch) void this.forgetSession('expired');
+    const live = this.live;
+    if (live?.epoch !== epoch || this.retiring) return;
+    const grant = this.grantFor(live.origin);
+    const recentlyRenewed = this.renewedAt > 0 && Date.now() - this.renewedAt < 60_000;
+    if (!grant) { void this.forgetSession('expired'); return; }
+    if (recentlyRenewed) { this.retire('expired', true); return; }
+    // The server session timed out but the user asked to be remembered: keep the grant and sign in again quietly.
+    this.live = null;
+    live.controller.abort();
+    void live.transport.retire(false).catch(() => undefined);
+    this.renewing = true;
+    void this.restore().finally(() => { this.renewing = false; });
   }
 
   /** Retire ephemeral resources without revoking a valid remembered grant on exit. */
-  dispose(): void { this.disposed = true; this.retire(); }
+  dispose(): void {
+    this.disposed = true;
+    if (this.autoRetry) clearTimeout(this.autoRetry);
+    this.retire();
+  }
 
   private set(snapshot: MetaprojectSessionSnapshot): void {
     this.state = snapshot;
@@ -186,6 +220,8 @@ export class SessionService {
     });
     this.live = { ...attempt, client };
     this.attempt = null;
+    this.renewedAt = this.renewing ? Date.now() : 0;
+    this.renewing = false;
     this.set({ ...this.scope(), phase: 'signed-in', actor, remembered, connected: false, ...(warning ? { warning } : {}) });
     client.start();
     return ok(this.state);

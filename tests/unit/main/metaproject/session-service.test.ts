@@ -180,3 +180,85 @@ it('keeps the old configured origin when secure transition does not commit', asy
     expect(account.forget.mock.calls).toEqual([['https://second.test'], ['https://second.test']]);
   } finally { service.dispose(); }
 });
+
+async function signInRemembered() {
+  const port = sessionPort();
+  await expect(port.service.login({ ...port.input, remember: true })).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', epoch: 1 } });
+  const callback = port.transport.client.mock.lastCall?.[0];
+  if (!callback) throw new Error('client not created');
+  return { ...port, callback };
+}
+
+it('keeps the remembered account and signs in again quietly when the server session expires', async () => {
+  const { service, account, transport, callback, actor } = await signInRemembered();
+  try {
+    account.forget.mockClear();
+    callback.rejected();
+    expect(service.snapshot()).toMatchObject({ phase: 'restoring' });
+    await vi.waitFor(() => expect(service.snapshot()).toMatchObject({ phase: 'signed-in', actor, remembered: true }));
+    expect(account.forget).not.toHaveBeenCalled();
+    expect(transport.authenticate).toHaveBeenCalledTimes(2);
+    expect(service.snapshot().epoch).toBeGreaterThan(1);
+  } finally { service.dispose(); }
+});
+
+it('keeps the remembered account when quiet sign-in fails for a temporary reason', async () => {
+  const { service, account, transport, callback } = await signInRemembered();
+  try {
+    account.forget.mockClear();
+    transport.authenticate.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    callback.rejected();
+    await vi.waitFor(() => expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'network', retryRestore: true }));
+    expect(account.forget).not.toHaveBeenCalled();
+  } finally { service.dispose(); }
+});
+
+it('forgets the remembered account when the server rejects the stored password', async () => {
+  const { service, account, transport, callback } = await signInRemembered();
+  try {
+    transport.authenticate.mockResolvedValueOnce({ ok: false, reason: 'rejected' });
+    callback.rejected();
+    await vi.waitFor(() => expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'rejected' }));
+    expect(account.forget).toHaveBeenCalled();
+  } finally { service.dispose(); }
+});
+
+it('signs out with reason expired when nothing is remembered', async () => {
+  const { service, account, callback } = await signInRemembered();
+  try {
+    account.current.mockReturnValue(null);
+    account.forget.mockClear();
+    callback.rejected();
+    await vi.waitFor(() => expect(account.forget).toHaveBeenCalled());
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'expired' });
+  } finally { service.dispose(); }
+});
+
+it('does not loop when a freshly renewed session expires again straight away', async () => {
+  const { service, account, transport, callback } = await signInRemembered();
+  try {
+    account.forget.mockClear();
+    callback.rejected();
+    await vi.waitFor(() => expect(service.snapshot().phase).toBe('signed-in'));
+    const second = transport.client.mock.lastCall?.[0];
+    if (!second || second === callback) throw new Error('renewed client not created');
+    second.rejected();
+    await vi.waitFor(() => expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'expired', retryRestore: true }));
+    expect(transport.authenticate).toHaveBeenCalledTimes(2);
+    expect(account.forget).not.toHaveBeenCalled();
+  } finally { service.dispose(); }
+});
+
+it('retries a startup restore once after a short delay when the network was not ready', async () => {
+  vi.useFakeTimers();
+  const { service, transport } = sessionPort();
+  try {
+    transport.authenticate.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'network', retryRestore: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-in', remembered: true });
+    expect(transport.authenticate).toHaveBeenCalledTimes(2);
+  } finally { service.dispose(); vi.useRealTimers(); }
+});
