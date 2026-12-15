@@ -41,7 +41,10 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
   // Load the file bytes, then the pdf.
   useEffect(() => {
     let cancelled = false;
-    let loaded: PdfDoc | null = null;
+    // `destroy()` lives on the loading task, not on the resolved document
+    // proxy. Keep the task so cleanup can tear down the worker + proxy
+    // together — calling `proxy.destroy()` would throw (pdfjs-dist v6).
+    let loadingTask: PdfLoadingTask | null = null;
     (async () => {
       setError(null);
       setDoc(null);
@@ -52,9 +55,9 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
         if (cancelled) return;
         // pdfjs needs its own copy — it may transfer or hold on past our Blob lifetime.
         const copy = new Uint8Array(bytes);
-        const task = pdfjsLib.getDocument({ data: copy, disableAutoFetch: true, disableStream: true });
-        loaded = (await task.promise) as unknown as PdfDoc;
-        if (cancelled) { loaded.destroy(); return; }
+        loadingTask = pdfjsLib.getDocument({ data: copy, disableAutoFetch: true, disableStream: true }) as unknown as PdfLoadingTask;
+        const loaded = (await loadingTask.promise) as unknown as PdfDoc;
+        if (cancelled) return;
         const n = loaded.numPages;
         const metas: PageMeta[] = [];
         for (let i = 1; i <= n; i++) {
@@ -62,7 +65,7 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
           const v = page.getViewport({ scale: 1 });
           metas.push({ width: v.width, height: v.height });
         }
-        if (cancelled) { loaded.destroy(); return; }
+        if (cancelled) return;
         setDoc(loaded);
         setPages(metas);
       } catch (e) {
@@ -71,7 +74,7 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
     })();
     return () => {
       cancelled = true;
-      if (loaded) loaded.destroy();
+      if (loadingTask) void loadingTask.destroy();
     };
   }, [projectId, relPath]);
 
@@ -319,10 +322,13 @@ function PdfViewerToolbar({
 }
 
 // Minimal types for pdfjs — the full d.ts is heavy and the surface we use is small.
+interface PdfLoadingTask {
+  promise: Promise<unknown>;
+  destroy(): Promise<void>;
+}
 interface PdfDoc {
   numPages: number;
   getPage(n: number): Promise<PdfPage>;
-  destroy(): void;
 }
 interface PdfPage {
   getViewport(opts: { scale: number }): { width: number; height: number };

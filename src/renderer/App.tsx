@@ -1377,7 +1377,6 @@ function MainApp() {
                         setActiveShellIndexFor(projectId, shellIndex);
                       });
                     }}
-                    onOpenRemote={openPane}
                   />
                 : remotePane
                 ? <WorkspaceHeaderSlotContext.Provider value={remoteHeaderSlot}>

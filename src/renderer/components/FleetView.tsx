@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useFleet } from '@renderer/p2p/useFleet';
 import { useRemoteAliveShells } from '@renderer/p2p/useRemoteAliveShells';
 import type { FleetEntry } from '@shared/p2p-contract';
-import type { OpenPaneRequest } from '@renderer/machine-switcher-contract';
 
 interface AliveShell { projectId: number; projectName: string; projectPath: string; shellIndex: number; launchArgv: string[]; }
 
@@ -18,13 +17,10 @@ interface AliveShell { projectId: number; projectName: string; projectPath: stri
 export function FleetView({
   localShells,
   onOpenLocal,
-  onOpenRemote,
 }: {
   localShells: AliveShell[];
   /** Fired when user picks a local shell row. */
   onOpenLocal: (projectId: number, shellIndex: number) => void;
-  /** Fired when user picks a remote project to open its pane. */
-  onOpenRemote: (req: OpenPaneRequest) => void;
 }) {
   const { machines, loading, error } = useFleet();
   const sorted = useMemo(() => {
@@ -58,7 +54,6 @@ export function FleetView({
             machine={m}
             localShells={m.self ? localShells : null}
             onOpenLocal={onOpenLocal}
-            onOpenRemote={onOpenRemote}
           />
         ))}
       </div>
@@ -67,12 +62,11 @@ export function FleetView({
 }
 
 function FleetRow({
-  machine, localShells, onOpenLocal, onOpenRemote,
+  machine, localShells, onOpenLocal,
 }: {
   machine: FleetEntry;
   localShells: AliveShell[] | null;
   onOpenLocal: (projectId: number, shellIndex: number) => void;
-  onOpenRemote: (req: OpenPaneRequest) => void;
 }) {
   // Remote shells come from a per-device hook; passing a stable key avoids
   // tearing the subscription down when machines[] reshuffles.
@@ -120,12 +114,6 @@ function FleetRow({
       {machine.online && !machine.self && (
         <div className="px-4 py-2 text-[11px] text-[--text-muted]">
           Open from Sidebar → Machines → {machine.name} to see this device&apos;s projects.
-          <button
-            onClick={() => onOpenRemote({ source: { kind: 'remote', deviceId: machine.deviceId }, deviceName: machine.name, projectId: -1, projectName: '' })}
-            className="ml-2 underline hover:text-[--text]"
-          >
-            Open sidebar view
-          </button>
         </div>
       )}
     </div>
