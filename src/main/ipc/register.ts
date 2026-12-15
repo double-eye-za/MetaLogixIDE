@@ -118,7 +118,11 @@ async function discoverProjectTasks(s: Services, project: Project): Promise<Task
     const sig = `${project.id}|${n.kind}`;
     if (miseWarnSeen.has(sig)) continue;
     miseWarnSeen.add(sig);
-    log.warn('[tasks] mise listing failed', { projectId: project.id, kind: n.kind });
+    // 'not-found' means the user has no mise binary installed — a configuration
+    // state, not a failure. Keep it in the log at info level so it's searchable
+    // without lighting up error dashboards. Timeouts and real failures stay at warn.
+    if (n.kind === 'not-found') log.info('[tasks] mise not installed', { projectId: project.id });
+    else log.warn('[tasks] mise listing failed', { projectId: project.id, kind: n.kind });
   }
   return discovery;
 }

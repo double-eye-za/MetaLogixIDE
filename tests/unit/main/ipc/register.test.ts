@@ -2208,16 +2208,32 @@ describe('tasks:discover and tasks:run with mise tasks', () => {
     expect(r.notices).toEqual([{ source: 'mise', kind: 'not-found' }]);
   });
 
-  it('[tasks] mise listing failed warn fires once per (project, kind) across repeated discovers — silences the 368/week log spam', async () => {
+  it('"mise not installed" info fires once per project across repeated discovers — a missing binary is a config state, not a failure', async () => {
     __resetMiseWarnDedupForTests();
+    logSpy.info.mockReset();
     logSpy.warn.mockReset();
     const rig = miseRig({ kind: 'not-found' });
     await rig.call('tasks:discover', { projectId: rig.a.id });
     await rig.call('tasks:discover', { projectId: rig.a.id });
     await rig.call('tasks:discover', { projectId: rig.a.id });
+    const miseInfos = logSpy.info.mock.calls.filter((c) => c[0] === '[tasks] mise not installed');
+    expect(miseInfos).toHaveLength(1);
+    expect(miseInfos[0]).toEqual(['[tasks] mise not installed', { projectId: rig.a.id }]);
+    // Real failures still go through warn; a missing binary must not.
+    const miseWarns = logSpy.warn.mock.calls.filter((c) => c[0] === '[tasks] mise listing failed');
+    expect(miseWarns).toHaveLength(0);
+  });
+
+  it('[tasks] mise listing failed warn fires once per (project, kind) for real failures — silences the 368/week log spam', async () => {
+    __resetMiseWarnDedupForTests();
+    logSpy.warn.mockReset();
+    const rig = miseRig({ kind: 'timed-out' });
+    await rig.call('tasks:discover', { projectId: rig.a.id });
+    await rig.call('tasks:discover', { projectId: rig.a.id });
+    await rig.call('tasks:discover', { projectId: rig.a.id });
     const miseWarns = logSpy.warn.mock.calls.filter((c) => c[0] === '[tasks] mise listing failed');
     expect(miseWarns).toHaveLength(1);
-    expect(miseWarns[0]).toEqual(['[tasks] mise listing failed', { projectId: rig.a.id, kind: 'not-found' }]);
+    expect(miseWarns[0]).toEqual(['[tasks] mise listing failed', { projectId: rig.a.id, kind: 'timed-out' }]);
   });
 
   it.each(['tasks:discover', 'tasks:run'])('%s lists mise in the project root with the inherited env plus the project and app vars (AC6)', async (channel) => {

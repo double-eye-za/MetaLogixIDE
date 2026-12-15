@@ -108,6 +108,11 @@ export function startFeedbackWatcher(deps: FeedbackWatcherDeps): FeedbackWatcher
 
   const add = (project: { id: number; path: string }): void => {
     if (slots.has(project.id)) return;
+    // The project root may have been deleted out from under us (e.g. an
+    // ephemeral tmp folder a document was once opened from). Skip silently —
+    // no point mkdir'ing a `.metaide` under a missing path, and no point
+    // logging the resulting ENOENT on every reconciliation.
+    if (!existsSync(project.path)) return;
     const metaideDir = join(project.path, '.metaide');
     const feedbackPath = join(project.path, FEEDBACK_OUTBOX_RELPATH);
     if (maybeRotateFeedback(feedbackPath)) {
@@ -130,6 +135,8 @@ export function startFeedbackWatcher(deps: FeedbackWatcherDeps): FeedbackWatcher
         drain(slot);
       });
     } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOENT') return; // Root went away between existsSync and watch; silently skip.
       log.warn('[feedback] dir watch failed', { projectId: project.id, err });
     }
     if (existsSync(feedbackPath)) attachFileWatcher(slot);

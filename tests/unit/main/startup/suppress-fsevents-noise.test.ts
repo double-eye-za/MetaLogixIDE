@@ -1,75 +1,84 @@
 /**
- * The fsevents-noise filter drops the one TypeError fsevents 2.3.3 throws
- * under Electron and leaves every other unhandled rejection alone. The
- * test registers the filter, then emits rejections through `process.emit`
- * and checks which ones Electron would still see (= which ones a plain
- * `process.on('unhandledRejection', ...)` after ours would observe).
+ * The fsevents-noise filter plugs into electron-log's `errorHandler.onError`
+ * hook so the SinceNow TypeError never reaches `logFn`. We assert that:
+ *   - installing registers an onError callback,
+ *   - that callback returns `false` for the SinceNow pattern (which the
+ *     ErrorHandler treats as "do not log"),
+ *   - it logs the one-time explanation once no matter how many SinceNow
+ *     rejections flow through,
+ *   - it returns `undefined` for every other error so the default logger runs,
+ *   - uninstall clears the callback.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const logMock = vi.hoisted(() => ({
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-  debug: vi.fn(),
-}));
+type OnError = (info: { error: unknown }) => unknown;
+
+const logMock = vi.hoisted(() => {
+  let onError: OnError | undefined;
+  return {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+    errorHandler: {
+      setOptions: vi.fn((opts: { onError?: OnError }) => { onError = opts.onError; }),
+      get onError(): OnError | undefined { return onError; },
+      reset(): void { onError = undefined; },
+    },
+  };
+});
 vi.mock('electron-log/main', () => ({ default: logMock }));
 
 import { installFseventsNoiseFilter } from '@main/startup/suppress-fsevents-noise';
 
 let uninstall: () => void;
-let laterListener: (reason: unknown) => void;
-let seen: unknown[];
 
 beforeEach(() => {
   logMock.info.mockReset();
+  logMock.errorHandler.setOptions.mockClear();
+  logMock.errorHandler.reset();
   uninstall = installFseventsNoiseFilter();
-  seen = [];
-  laterListener = (reason) => seen.push(reason);
-  // A listener added AFTER ours still fires for anything we don't drop.
-  process.on('unhandledRejection', laterListener);
 });
 
-afterEach(() => {
-  process.off('unhandledRejection', laterListener);
-  uninstall();
-});
+afterEach(() => { uninstall(); });
 
 describe('installFseventsNoiseFilter', () => {
-  it('drops the exact fsevents SinceNow TypeError — later listeners still observe it, but at the process level it is logged once', () => {
+  it('registers an onError callback with electron-log', () => {
+    expect(logMock.errorHandler.setOptions).toHaveBeenCalledTimes(1);
+    expect(typeof logMock.errorHandler.onError).toBe('function');
+  });
+
+  it('returns false for the SinceNow TypeError — the ErrorHandler then skips logFn', () => {
     const err = new TypeError("Cannot read properties of undefined (reading 'SinceNow')");
-    process.emit('unhandledRejection', err, Promise.reject(err).catch(() => {}));
+    const result = logMock.errorHandler.onError!({ error: err });
+    expect(result).toBe(false);
     expect(logMock.info).toHaveBeenCalledTimes(1);
     expect(logMock.info.mock.calls[0]?.[0]).toMatch(/fsevents/);
   });
 
-  it('logs the explanation once even across many SinceNow rejections', () => {
+  it('logs the explanation only once across many SinceNow rejections', () => {
     const err = new TypeError("Cannot read properties of undefined (reading 'SinceNow')");
-    for (let i = 0; i < 12; i++) {
-      process.emit('unhandledRejection', err, Promise.reject(err).catch(() => {}));
-    }
+    for (let i = 0; i < 12; i++) logMock.errorHandler.onError!({ error: err });
     expect(logMock.info).toHaveBeenCalledTimes(1);
   });
 
-  it('does not touch other unhandled rejections — a later listener still sees them', () => {
+  it('returns undefined for other errors so the default logger runs', () => {
     const other = new Error('some other failure');
-    process.emit('unhandledRejection', other, Promise.reject(other).catch(() => {}));
-    expect(seen).toContain(other);
+    const result = logMock.errorHandler.onError!({ error: other });
+    expect(result).toBeUndefined();
     expect(logMock.info).not.toHaveBeenCalled();
   });
 
   it('handles non-Error reasons without throwing (string, null)', () => {
     expect(() => {
-      process.emit('unhandledRejection', 'plain string', Promise.reject('plain string').catch(() => {}));
-      process.emit('unhandledRejection', null, Promise.reject(null).catch(() => {}));
+      logMock.errorHandler.onError!({ error: 'plain string' as unknown as Error });
+      logMock.errorHandler.onError!({ error: null as unknown as Error });
     }).not.toThrow();
     expect(logMock.info).not.toHaveBeenCalled();
   });
 
-  it('uninstall removes the listener — later SinceNow rejections are no longer logged', () => {
+  it('uninstall clears the onError callback', () => {
     uninstall();
-    const err = new TypeError("Cannot read properties of undefined (reading 'SinceNow')");
-    process.emit('unhandledRejection', err, Promise.reject(err).catch(() => {}));
-    expect(logMock.info).not.toHaveBeenCalled();
+    expect(logMock.errorHandler.setOptions).toHaveBeenLastCalledWith({ onError: undefined });
   });
 });

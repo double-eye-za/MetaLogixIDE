@@ -9,7 +9,16 @@
  * Chokidar falls back to libuv's `fs.watch` (which is itself FSEvents on
  * macOS), so file watching keeps working — the noise is purely diagnostic.
  * We drop exactly this one error pattern and leave every other unhandled
- * rejection to Electron's default handler.
+ * rejection to electron-log's default handler.
+ *
+ * Why a filter instead of a `process.on('unhandledRejection')` listener:
+ * electron-log's `errorHandler.startCatching()` registers its own
+ * unhandledRejection listener that writes to `main.log` unconditionally.
+ * A second listener cannot stop the first from firing; the only hook that
+ * actually suppresses the write is `errorHandler.setOptions({ onError })`
+ * — returning `false` skips `logFn`, which is the only path that logs.
+ * The declared return type is `void`, but the ErrorHandler explicitly
+ * checks `if (result === false) return` before logging, so the cast is safe.
  */
 import log from 'electron-log/main';
 
@@ -17,14 +26,16 @@ const PATTERN = /Cannot read properties of undefined \(reading 'SinceNow'\)/;
 
 export function installFseventsNoiseFilter(): () => void {
   let loggedOnce = false;
-  const listener = (reason: unknown): void => {
-    const message = reason instanceof Error ? reason.message : String(reason);
-    if (!PATTERN.test(message)) return;
-    if (!loggedOnce) {
-      log.info('[fsevents] native module incompatible under Electron — chokidar falls back to fs.watch; suppressing further errors');
-      loggedOnce = true;
-    }
-  };
-  process.on('unhandledRejection', listener);
-  return () => process.off('unhandledRejection', listener);
+  log.errorHandler.setOptions({
+    onError: ((info: { error: Error }) => {
+      const message = info.error instanceof Error ? info.error.message : String(info.error);
+      if (!PATTERN.test(message)) return undefined;
+      if (!loggedOnce) {
+        log.info('[fsevents] native module incompatible under Electron — chokidar falls back to fs.watch; suppressing further errors');
+        loggedOnce = true;
+      }
+      return false as unknown as void;
+    }) as never,
+  });
+  return () => log.errorHandler.setOptions({ onError: undefined as never });
 }
