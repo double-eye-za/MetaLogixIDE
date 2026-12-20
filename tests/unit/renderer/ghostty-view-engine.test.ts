@@ -186,7 +186,10 @@ describe('Ghostty view startup and shutdown', () => {
     expect(vendor.create).toHaveBeenCalledWith(expect.objectContaining({
       ...appearance, allowTransparency: true, scrollback: 12_000,
       gespenst: { ...runtime, worker: false, renderer: 'webgl2' },
-      linkHandler: expect.objectContaining({ allowNonHttpProtocols: false }),
+      // file:// links to local media must dispatch; xterm drops any
+      // non-http(s) OSC-8 click silently unless this is true. Scheme is
+      // re-checked downstream in openSafeHyperlink.
+      linkHandler: expect.objectContaining({ allowNonHttpProtocols: true }),
     }));
 
     first.native.element.append(first.textarea);

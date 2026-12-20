@@ -115,8 +115,14 @@ export async function openGhosttyView(
     ...appearance,
     scrollback: 12_000,
     allowTransparency: true,
+    // allowNonHttpProtocols:true lets xterm pass file:// (and anything
+    // else) through to activate() — otherwise xterm silently drops the
+    // click for every non-http(s) scheme, so file:// links to local
+    // media and docs look clickable but do nothing. The scheme is
+    // re-checked in openSafeHyperlink (via openHyperlink) before any OS
+    // action happens.
     linkHandler: {
-      allowNonHttpProtocols: false,
+      allowNonHttpProtocols: true,
       activate: (_ev, text) => { openHyperlink?.(text); },
     },
     logger: { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: fault },

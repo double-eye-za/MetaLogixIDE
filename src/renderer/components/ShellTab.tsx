@@ -286,7 +286,14 @@ export function ShellTab({
       // as styled text out of the box, but clicks only dispatch when a
       // linkHandler is set. Routes through the same scheme-guarded helper
       // + app:open-external path as plain-text URLs.
+      //
+      // allowNonHttpProtocols:true lets xterm pass file:// (and anything
+      // else) through to activate() — otherwise xterm silently drops the
+      // click for every non-http(s) scheme, so file:// links to local
+      // media and docs look clickable but do nothing. The scheme is
+      // re-checked in openSafeHyperlink before any OS action happens.
       linkHandler: {
+        allowNonHttpProtocols: true,
         activate: (_ev, text) => openTerminalHyperlink(text),
       },
       macOptionClickForcesSelection: true,
