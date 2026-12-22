@@ -1813,10 +1813,12 @@ describe('agent session resume across launches', () => {
     const r = envRig();
     r.projects.updateConfig(r.a.id, { defaultCliName: 'OpenAI Codex' });
     await r.call('shells:launch', { projectId: r.a.id });
-    expect(r.spawned(0).argv).toEqual(['codex']);
+    // --no-alt-screen is baked into the Codex seed so xterm scrollback works
+    // (Codex's TUI would otherwise take over alt-screen + mouse capture).
+    expect(r.spawned(0).argv).toEqual(['codex', '--no-alt-screen']);
     expect(r.projects.get(r.a.id)?.config.resumableAgents).toEqual(['codex']);
     await r.call('shells:launch', { projectId: r.a.id });
-    expect(r.spawned(1).argv).toEqual(['codex', 'resume', '--last']);
+    expect(r.spawned(1).argv).toEqual(['codex', 'resume', '--last', '--no-alt-screen']);
     r.db.close();
   });
 

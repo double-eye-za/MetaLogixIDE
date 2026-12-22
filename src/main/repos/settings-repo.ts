@@ -50,7 +50,10 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   // found", which is a clearer signal than us silently hiding the entry.
   'default_cli_profiles': [
     { name: 'Claude',       argv: ['claude'],   icon: '🤖' },
-    { name: 'OpenAI Codex', argv: ['codex'],    icon: '🧠' },
+    // --no-alt-screen keeps Codex in the normal buffer so xterm scrollback
+    // actually contains its history — without it, Codex enters alt-screen +
+    // mouse capture (DECSET 1049/1000/1002/1003) and the wheel does nothing.
+    { name: 'OpenAI Codex', argv: ['codex', '--no-alt-screen'], icon: '🧠' },
     { name: 'opencode',     argv: ['opencode'], icon: '⌬' },
   ],
   'shell_nicknames':               {},
@@ -147,15 +150,27 @@ export class SettingsRepo {
       const current = JSON.parse(row.value) as SettingsMap['default_cli_profiles'];
       const profiles = current.filter(p => !isRetiredProfile(p));
       const retired = profiles.length !== current.length;
-      const have = new Set(current.map(p => p.name));
+      // One-shot: upgrade the legacy `['codex']` seed to include
+      // --no-alt-screen so scrollback works. Only matches the exact
+      // legacy form so a user who customised their Codex argv is left
+      // alone.
+      let codexUpgraded = false;
+      const upgraded = profiles.map(p => {
+        if (p.name === 'OpenAI Codex' && p.argv.length === 1 && p.argv[0] === 'codex') {
+          codexUpgraded = true;
+          return { ...p, argv: ['codex', '--no-alt-screen'] };
+        }
+        return p;
+      });
+      const have = new Set(upgraded.map(p => p.name));
       const missing = DEFAULT_SETTINGS['default_cli_profiles'].filter(p => !have.has(p.name));
-      if (retired || missing.length > 0) {
+      if (retired || codexUpgraded || missing.length > 0) {
         const mode = this.get('claude_permission_mode');
         const seeded = mode === null
           ? missing
           : missing.map(p => (p.name === 'Claude' ? { ...p, argv: withPermissionMode(p.argv, mode) } : p));
         this.db.prepare(`UPDATE settings SET value = ? WHERE key = 'default_cli_profiles'`)
-          .run(JSON.stringify([...profiles, ...seeded]));
+          .run(JSON.stringify([...upgraded, ...seeded]));
       }
     }
   }

@@ -34,6 +34,14 @@ describe('resumeArgv', () => {
     expect(resumeArgv(['opencode'])).toEqual(['opencode', '--continue']);
   });
 
+  // Specifically pins the default seed flow: the user launches `codex
+  // --no-alt-screen` (so xterm scrollback works), then on subsequent launches
+  // the resume form keeps the flag — otherwise the first launch of a project
+  // scrolls, the second doesn't.
+  it('carries --no-alt-screen through to the codex resume form', () => {
+    expect(resumeArgv(['codex', '--no-alt-screen'])).toEqual(['codex', 'resume', '--last', '--no-alt-screen']);
+  });
+
   it('leaves a command that already resumes alone', () => {
     expect(resumeArgv(['claude', '--resume', 'abc'])).toEqual(['claude', '--resume', 'abc']);
     expect(resumeArgv(['codex', 'resume', '--last'])).toEqual(['codex', 'resume', '--last']);
@@ -67,7 +75,9 @@ describe('resolveLaunch with a default agent', () => {
   });
 
   it('resumes Codex and opencode defaults the same way', () => {
-    for (const [name, argv] of [['OpenAI Codex', ['codex', 'resume', '--last']], ['opencode', ['opencode', '--continue']]] as const) {
+    // Codex's default seed carries --no-alt-screen (so xterm scrollback works
+    // during the session); the resume form preserves it.
+    for (const [name, argv] of [['OpenAI Codex', ['codex', 'resume', '--last', '--no-alt-screen']], ['opencode', ['opencode', '--continue']]] as const) {
       const harness = argv[0] as AgentHarness;
       const p = project({ firstLaunchedAt: LAUNCHED, config: { defaultCliName: name, resumableAgents: [harness] } });
       expect(resolveLaunch(p, settings, '/home/u', {}).argv).toEqual(argv);

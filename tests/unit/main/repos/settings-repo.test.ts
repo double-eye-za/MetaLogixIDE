@@ -194,6 +194,10 @@ describe('SettingsRepo', () => {
     expect(seed().get('default_cli_profiles').map(p => p.name)).toEqual(['Claude', 'OpenAI Codex', 'opencode']);
   });
 
+  it('seeds the Codex profile with --no-alt-screen so scrollback works', () => {
+    expect(seed().get('default_cli_profiles').find(p => p.name === 'OpenAI Codex')!.argv).toEqual(['codex', '--no-alt-screen']);
+  });
+
   it('removes retired built-in profiles but keeps edited and custom ones, and adds the missing defaults', () => {
     const repo = seed();
     const custom = { name: 'Custom', argv: ['/custom/tool'], env: { MODE: 'custom' } };
@@ -208,6 +212,33 @@ describe('SettingsRepo', () => {
     repo.seedDefaults();
     expect(repo.get('default_cli_profiles').map(p => p.name)).toEqual(['Claude', 'Custom', 'Pi', 'OpenAI Codex', 'opencode']);
     expect(repo.get('default_cli_profiles').find(p => p.name === 'Pi')).toEqual(editedPi);
+  });
+
+  it('one-shot migration upgrades legacy Codex profile ["codex"] → ["codex","--no-alt-screen"]', () => {
+    const repo = seed();
+    // Simulate an install that landed before the --no-alt-screen seed: the
+    // Codex profile exists with the exact legacy argv.
+    repo.set('default_cli_profiles', [
+      { name: 'Claude', argv: ['claude'], icon: '🤖' },
+      { name: 'OpenAI Codex', argv: ['codex'], icon: '🧠' },
+      { name: 'opencode', argv: ['opencode'], icon: '⌬' },
+    ]);
+    repo.seedDefaults();
+    expect(repo.get('default_cli_profiles').find(p => p.name === 'OpenAI Codex')!.argv)
+      .toEqual(['codex', '--no-alt-screen']);
+  });
+
+  it('leaves a user-customised Codex argv alone (only the exact legacy ["codex"] is upgraded)', () => {
+    const repo = seed();
+    repo.set('default_cli_profiles', [
+      { name: 'Claude', argv: ['claude'], icon: '🤖' },
+      // User set their own flag — this is not the legacy default form.
+      { name: 'OpenAI Codex', argv: ['codex', '--approval', 'auto'], icon: '🧠' },
+      { name: 'opencode', argv: ['opencode'], icon: '⌬' },
+    ]);
+    repo.seedDefaults();
+    expect(repo.get('default_cli_profiles').find(p => p.name === 'OpenAI Codex')!.argv)
+      .toEqual(['codex', '--approval', 'auto']);
   });
 
   describe('font preferences', () => {
