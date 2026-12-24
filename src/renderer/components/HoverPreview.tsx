@@ -74,7 +74,12 @@ export function HoverPreviewCard({ state, data, loading, popout, onOpen, hold }:
   const clickable = action.kind !== 'disabled';
   const open = () => {
     const req = data ? peekOpenRequest(action, data.relPath, state.line) : null;
-    if (req) onOpen(req.relPath, req.line, req.projectId);
+    if (!req) return;
+    if (req.external) {
+      void api.invoke('app:open-external', { url: `file://${req.relPath}` });
+      return;
+    }
+    onOpen(req.relPath, req.line, req.projectId);
   };
   return (
     <div
@@ -118,6 +123,7 @@ export function HoverPreviewCard({ state, data, loading, popout, onOpen, hold }:
 function PeekFooterHint({ action }: { action: PeekOpenAction }) {
   if (action.kind === 'open-here') return <span>{PEEK_COPY.openHere}</span>;
   if (action.kind === 'switch-project') return <span>{PEEK_COPY.switchProject}</span>;
+  if (action.kind === 'open-external') return <span>{PEEK_COPY.openExternal}</span>;
   if (!action.note) return <span />;
   return <span data-testid={PEEK_TESTIDS.note} className="text-[--text]">{action.note}</span>;
 }

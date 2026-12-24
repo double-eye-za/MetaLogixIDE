@@ -31,12 +31,12 @@ describe('HoverPreviewCard click affordance', () => {
     expect(html).toContain(PEEK_COPY.switchProject);
   });
 
-  it('keeps the preview but disables the click with a note for a file outside every project', () => {
+  it('offers to open a file outside every project externally, with its body previewed', () => {
     const html = render({ ...hit, relPath: '/elsewhere/a.ts', projectId: null, head: 'loose body' });
-    expect(html).toContain('data-open-action="disabled"');
+    expect(html).toContain('data-open-action="open-external"');
     expect(html).toContain('loose body');
-    expect(html).toMatch(new RegExp(`data-testid="${PEEK_TESTIDS.note}"[^>]*>${PEEK_COPY.outsideProjects}<`));
-    expect(html).not.toContain(PEEK_COPY.openHere);
+    expect(html).toContain(PEEK_COPY.openExternal);
+    expect(html).not.toMatch(note);
   });
 
   it('disables another project match in a popout with the main-window note', () => {

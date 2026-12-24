@@ -16,14 +16,15 @@ export const PEEK_COPY = {
   openHere: 'Click to open',
   notFound: 'Not found in any of your projects.',
   switchProject: 'Click to switch project and open',
-  outsideProjects: 'Outside your projects — preview only',
+  openExternal: 'Click to open — outside your projects',
   popoutOtherProject: 'In another project — open it from the main window',
 } as const;
 
-/** What a click on the preview does: open in this project, switch to another project and open there, or nothing (with an optional note saying why). */
+/** What a click on the preview does: open in this project, switch to another project, open the absolute path through the OS, or nothing (with an optional note saying why). */
 export type PeekOpenAction =
   | { kind: 'open-here' }
   | { kind: 'switch-project'; projectId: number }
+  | { kind: 'open-external' }
   | { kind: 'disabled'; note: string | null };
 
 /** Inputs to {@link peekOpenAction}: the peek result's `found` and `projectId`, the terminal's project, and whether it is a popout. */
@@ -34,17 +35,18 @@ export interface PeekOpenInput {
   popout: boolean;
 }
 
-/** The open request a click sends to `onOpenFile`; `projectId` is set only when the file belongs to another project. */
+/** The open request a click sends to `onOpenFile`; `projectId` is set only when the file belongs to another project, and `external` only when the file lives outside every project and should be handed to the OS (then `relPath` is its absolute path). */
 export interface PeekOpenRequest {
   relPath: string;
   line: number | null;
   projectId?: number;
+  external?: true;
 }
 
-/** Chooses the click action for a peek result; a miss gives a silent disabled action because the preview already says "not found". */
+/** Chooses the click action for a peek result; a miss gives a silent disabled action because the preview already says "not found". A hit outside every project opens through the OS so clicks on e.g. scratchpad outputs do something useful. */
 export function peekOpenAction({ found, projectId, currentProjectId, popout }: PeekOpenInput): PeekOpenAction {
   if (!found) return { kind: 'disabled', note: null };
-  if (projectId === null) return { kind: 'disabled', note: PEEK_COPY.outsideProjects };
+  if (projectId === null) return { kind: 'open-external' };
   if (projectId === currentProjectId) return { kind: 'open-here' };
   if (popout) return { kind: 'disabled', note: PEEK_COPY.popoutOtherProject };
   return { kind: 'switch-project', projectId };
@@ -54,6 +56,7 @@ export function peekOpenAction({ found, projectId, currentProjectId, popout }: P
 export function peekOpenRequest(action: PeekOpenAction, relPath: string, line: number | null): PeekOpenRequest | null {
   if (action.kind === 'open-here') return { relPath, line };
   if (action.kind === 'switch-project') return { relPath, line, projectId: action.projectId };
+  if (action.kind === 'open-external') return { relPath, line, external: true };
   return null;
 }
 

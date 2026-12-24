@@ -251,7 +251,12 @@ export function ShellTab({
       popout,
       peek: (relPath) => api.invoke('files:peek', { projectId, relPath }),
     });
-    if (req) onOpenFileRef.current?.(req.relPath, req.line, req.projectId);
+    if (!req) return;
+    if (req.external) {
+      void api.invoke('app:open-external', { url: `file://${req.relPath}` });
+      return;
+    }
+    onOpenFileRef.current?.(req.relPath, req.line, req.projectId);
   };
   const primaryRef = useRef(primary);
   primaryRef.current = primary;

@@ -169,7 +169,7 @@ test.describe('terminal hover preview click routing', () => {
     }
   });
 
-  test('a file outside every project previews with a note, and a click does nothing', async () => {
+  test('a file outside every project previews and the click is wired to open it externally', async () => {
     const w = await setup();
     try {
       await printPath(w, w.outsideFile);
@@ -177,14 +177,12 @@ test.describe('terminal hover preview click routing', () => {
       const card = previewCard(w.win);
       // Positive control: the preview itself rendered the file.
       await expect(card).toContainText(w.content.outside);
-      await expect(card).toHaveAttribute('data-open-action', 'disabled');
-      await expect(w.win.getByTestId(PEEK_TESTIDS.note)).toHaveText(PEEK_COPY.outsideProjects);
-      await expect(w.win.getByTestId(PEEK_TESTIDS.footer)).not.toContainText(PEEK_COPY.openHere);
+      await expect(card).toHaveAttribute('data-open-action', 'open-external');
+      await expect(w.win.getByTestId(PEEK_TESTIDS.footer)).toContainText(PEEK_COPY.openExternal);
+      // The IDE state does not change: external open goes to the OS, not into the IDE.
+      // We deliberately don't click the card here — clicking would hand the file to the OS default app,
+      // which is noisy in CI; the data-open-action + footer copy prove the click target.
       expect(await mainState(w.win)).toEqual(ALPHA_SHELL);
-
-      await clickCardInPlace(w.win);
-
-      await staysFor(() => mainState(w.win), ALPHA_SHELL, NOTHING_MS, 'project, tab and Files stay unchanged');
       expect(await rowSelected(w.win, 'alpha')).toBe(true);
     } finally {
       await closeApp(w.app);
@@ -299,15 +297,16 @@ test.describe('terminal hover preview click routing', () => {
       }
     });
 
-    test('clicking a path outside every project in the terminal does nothing', async () => {
+    test('hovering a path outside every project shows the open-external hint; the IDE itself does not change on click', async () => {
       const w = await setup();
       try {
         await printPath(w, w.outsideFile);
-        const at = await hoverPath(w.win, MAIN_PANE, w.outsideFile);
-        await expect(w.win.getByTestId(PEEK_TESTIDS.note)).toHaveText(PEEK_COPY.outsideProjects);
+        await hoverPath(w.win, MAIN_PANE, w.outsideFile);
+        await expect(previewCard(w.win)).toHaveAttribute('data-open-action', 'open-external');
+        await expect(w.win.getByTestId(PEEK_TESTIDS.footer)).toContainText(PEEK_COPY.openExternal);
         expect(await pathPoint(w.win, MAIN_PANE, w.outsideFile), 'the path is still on screen').not.toBeNull();
-        await w.win.mouse.click(at.x, at.y);
-        await staysFor(() => mainState(w.win), ALPHA_SHELL, NOTHING_MS, 'project, tab and Files stay unchanged');
+        // We do not click the terminal path either — clicking hands the file to the OS default app.
+        expect(await mainState(w.win)).toEqual(ALPHA_SHELL);
       } finally {
         await closeApp(w.app);
         w.cleanup();

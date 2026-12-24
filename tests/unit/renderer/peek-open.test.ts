@@ -16,8 +16,8 @@ describe('peekOpenAction', () => {
     expect(peekOpenAction({ ...base, projectId: 7, popout: true })).toEqual({ kind: 'disabled', note: PEEK_COPY.popoutOtherProject });
   });
 
-  it.each([false, true])('disables a match outside every project with the preview-only note (popout %s)', (popout) => {
-    expect(peekOpenAction({ ...base, projectId: null, popout })).toEqual({ kind: 'disabled', note: PEEK_COPY.outsideProjects });
+  it.each([false, true])('opens a match outside every project externally (popout %s)', (popout) => {
+    expect(peekOpenAction({ ...base, projectId: null, popout })).toEqual({ kind: 'open-external' });
   });
 
   it('disables a miss silently, whatever projectId says', () => {
@@ -40,7 +40,11 @@ describe('peekOpenRequest', () => {
   });
 
   it('sends nothing for a disabled action', () => {
-    expect(peekOpenRequest({ kind: 'disabled', note: PEEK_COPY.outsideProjects }, '/abs/x', 3)).toBeNull();
+    expect(peekOpenRequest({ kind: 'disabled', note: PEEK_COPY.popoutOtherProject }, '/abs/x', 3)).toBeNull();
+  });
+
+  it('flags an open-external request with the abs path and no project id', () => {
+    expect(peekOpenRequest({ kind: 'open-external' }, '/abs/x', 3)).toEqual({ relPath: '/abs/x', line: 3, external: true });
   });
 });
 
@@ -55,8 +59,8 @@ describe('peekClickRequest (click on the printed path)', () => {
     expect(peekClickRequest({ relPath: 'f', projectId: 2, found: true }, null, 1, false)).toEqual({ relPath: 'f', line: null, projectId: 2 });
   });
 
-  it('does nothing for a hit outside every project', () => {
-    expect(peekClickRequest({ relPath: '/x/y', projectId: null, found: true }, 1, 1, false)).toBeNull();
+  it('opens a hit outside every project externally, carrying the abs path', () => {
+    expect(peekClickRequest({ relPath: '/x/y', projectId: null, found: true }, 1, 1, false)).toEqual({ relPath: '/x/y', line: 1, external: true });
   });
 
   it('does nothing for another project hit in a popout but still opens a same-project one there', () => {
@@ -82,9 +86,9 @@ describe('resolvePathClick', () => {
     await expect(resolvePathClick('g', null, { currentProjectId: 1, popout: false, peek })).resolves.toEqual({ relPath: 'g', line: null });
   });
 
-  it('opens nothing for a hit outside every project', async () => {
+  it('opens a hit outside every project externally', async () => {
     const peek = vi.fn(async () => ({ relPath: '/x', projectId: null, found: true }));
-    await expect(resolvePathClick('/x', null, { currentProjectId: 1, popout: false, peek })).resolves.toBeNull();
+    await expect(resolvePathClick('/x', null, { currentProjectId: 1, popout: false, peek })).resolves.toEqual({ relPath: '/x', line: null, external: true });
   });
 
   it('applies the popout rule to the peek result', async () => {
