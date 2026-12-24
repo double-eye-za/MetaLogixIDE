@@ -7,7 +7,12 @@
  */
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron';
 
-export type BuildMenuTemplateFn = (isMac: boolean) => MenuItemConstructorOptions[];
+export interface MenuTemplateHandlers {
+  onExportProjectBundle?: (win: BaseWindow | undefined) => void;
+  onImportProjectBundle?: (win: BaseWindow | undefined) => void;
+}
+
+export type BuildMenuTemplateFn = (isMac: boolean, handlers?: MenuTemplateHandlers) => MenuItemConstructorOptions[];
 
 interface Reloadable {
   readonly webContents: { reload(): void };
@@ -66,11 +71,23 @@ const MINIMIZE: Record<'mac' | 'other', MenuItemConstructorOptions> = {
   other: { label: 'Minimize', click: (_item, win) => win?.minimize() },
 };
 
-function fileMenu(isMac: boolean): MenuItemConstructorOptions {
+function fileMenu(isMac: boolean, handlers?: MenuTemplateHandlers): MenuItemConstructorOptions {
+  const onExport = handlers?.onExportProjectBundle;
+  const onImport = handlers?.onImportProjectBundle;
+  const exportItem: MenuItemConstructorOptions = onExport
+    ? { label: 'Export Project…', click: (_item, win) => onExport(win) }
+    : { label: 'Export Project…', enabled: false };
+  const importItem: MenuItemConstructorOptions = onImport
+    ? { label: 'Import Project…', click: (_item, win) => onImport(win) }
+    : { label: 'Import Project…', enabled: false };
   return {
     label: 'File',
     submenu: [
       { label: 'New Window', accelerator: 'CmdOrCtrl+N', enabled: false },
+      { type: 'separator' },
+      exportItem,
+      importItem,
+      { type: 'separator' },
       isMac ? { role: 'close', label: 'Close Window' } : { role: 'quit', label: 'Close Window' },
     ],
   };
@@ -86,9 +103,9 @@ function windowMenu(isMac: boolean): MenuItemConstructorOptions {
   };
 }
 
-export const buildMenuTemplate: BuildMenuTemplateFn = (isMac) => [
+export const buildMenuTemplate: BuildMenuTemplateFn = (isMac, handlers) => [
   ...(isMac ? [APP_MENU] : []),
-  fileMenu(isMac),
+  fileMenu(isMac, handlers),
   EDIT_MENU,
   {
     label: 'View',

@@ -159,3 +159,32 @@ describe('buildMenuTemplate on mac (AC19)', () => {
     expect(submenu(template, 'Window').some((i) => i.role === 'front')).toBe(true);
   });
 });
+
+describe('project transfer menu entries', () => {
+  it('File menu has Export Project… and Import Project… items (disabled without handlers)', () => {
+    const t = buildMenuTemplate(true);
+    const file = submenu(t, 'File');
+    const exp = item(file, 'Export Project…');
+    const imp = item(file, 'Import Project…');
+    expect(exp).toBeDefined();
+    expect(imp).toBeDefined();
+    expect(exp?.enabled).toBe(false);
+    expect(imp?.enabled).toBe(false);
+  });
+
+  it('with handlers provided, Export/Import items are enabled and fire the handler on click', () => {
+    const onExport = vi.fn();
+    const onImport = vi.fn();
+    const t = buildMenuTemplate(true, { onExportProjectBundle: onExport, onImportProjectBundle: onImport });
+    const file = submenu(t, 'File');
+    const exp = item(file, 'Export Project…')!;
+    const imp = item(file, 'Import Project…')!;
+    const win = {} as unknown as BaseWindow;
+    expect(exp.enabled).not.toBe(false);
+    expect(imp.enabled).not.toBe(false);
+    exp.click?.(undefined as never, win, undefined as never);
+    imp.click?.(undefined as never, win, undefined as never);
+    expect(onExport).toHaveBeenCalledWith(win);
+    expect(onImport).toHaveBeenCalledWith(win);
+  });
+});

@@ -54,6 +54,10 @@ import { dropHandlers } from '@main/drops/handlers';
 import { keepAwakeHandlers } from '@main/keep-awake/handlers';
 import { missedNoticesHandlers } from '@main/notifications/missed-handlers';
 import { worktreeHandlers } from '@main/git/worktrees/handlers';
+import { bundleProject } from '@main/project-bundle/bundler';
+import { applyImport, defaultImportDeps, planImport } from '@main/project-bundle/importer';
+import { encodeBundle, decodeBundle } from '@shared/project-bundle';
+import { writeFile as fsWriteFile, readFile as fsReadFile } from 'node:fs/promises';
 import { UsageService, usageDepsFor } from '@main/usage/service';
 import { LaunchCoalescer, launchKey } from '@main/ipc/shells-launch-coalesce';
 import { isManagedMetaprojectSetting } from '@main/repos/settings-repo';
@@ -462,6 +466,25 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     const picked = result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
     return { path: picked ?? null };
   },
+  'dialogs:save-file': async (_s, { defaultPath, filters }, event) => {
+    if (process.env.METAIDE_TEST_MODE === '1') return { path: null };
+    const parent = event ? BrowserWindow.fromWebContents(event.sender) : null;
+    const options = { defaultPath, filters };
+    const result = parent
+      ? await dialog.showSaveDialog(parent, options)
+      : await dialog.showSaveDialog(options);
+    return { path: result.canceled || !result.filePath ? null : result.filePath };
+  },
+  'dialogs:open-file': async (_s, { filters }, event) => {
+    if (process.env.METAIDE_TEST_MODE === '1') return { path: null };
+    const parent = event ? BrowserWindow.fromWebContents(event.sender) : null;
+    const options = { properties: ['openFile' as const], filters };
+    const result = parent
+      ? await dialog.showOpenDialog(parent, options)
+      : await dialog.showOpenDialog(options);
+    const first = result.filePaths[0];
+    return { path: result.canceled || !first ? null : first };
+  },
 
   'app:ping': async () => 'pong',
 
@@ -546,6 +569,36 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     const project = s.projects.upsert(rootId, path, folder);
     s.projects.markLastOpened(project.id, new Date());
     return { project };
+  },
+  'projects:export-bundle': async (s, { id, filePath, mode }) => {
+    const project = s.projects.get(id);
+    if (!project) throw new Error(`no project ${id}`);
+    const bundle = await bundleProject({ project, mode });
+    const buf = await encodeBundle(bundle);
+    await fsWriteFile(filePath, buf);
+    return { filePath, bytes: buf.byteLength };
+  },
+  'projects:import-bundle': async (s, { rootId, filePath }) => {
+    const root = s.roots.list().find(r => r.id === rootId);
+    if (!root) throw new Error(`no root ${rootId}`);
+    const buf = await fsReadFile(filePath);
+    const bundle = await decodeBundle(buf);
+    const plan = planImport({ bundle, rootPath: root.path });
+    const outcome = await applyImport({ bundle, targetPath: plan.targetPath, action: plan.action, deps: defaultImportDeps });
+    const project = s.projects.upsert(rootId, plan.targetPath, bundle.name);
+    const cleanConfig = { ...bundle.config };
+    delete (cleanConfig as { linkedMetaprojectProjectId?: unknown }).linkedMetaprojectProjectId;
+    s.projects.updateConfig(project.id, cleanConfig);
+    s.projects.markLastOpened(project.id, new Date());
+    return {
+      project: s.projects.get(project.id)!,
+      action: plan.action,
+      writtenFiles: outcome.writtenFiles,
+      skippedFiles: outcome.skippedFiles,
+      cloned: outcome.cloned,
+      patchApplied: outcome.patchApplied,
+      patchSkipped: outcome.patchSkipped,
+    };
   },
   'projects:ensure-for-file': async (s, { path }) => {
     // Silently guarantee a project whose root contains `path` — used by the
@@ -1742,6 +1795,7 @@ export const CHANNEL_EMITS: Partial<Record<IpcChannelName, IpcEventName[]>> = {
   'projects:create':['projects:changed'],
   'projects:ensure-for-file': ['projects:changed'],
   'projects:clone-git':['projects:changed'],
+  'projects:import-bundle': ['projects:changed'],
   'projects:rename': ['projects:changed', 'alive-shells:changed'],
   'shells:launch':  ['alive-shells:changed', 'projects:changed'],
   'shells:launch-plain': ['alive-shells:changed'],
