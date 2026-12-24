@@ -14,6 +14,8 @@ import { safeFileName } from '../drops/file-name';
 import { createUploadQuota, createUploadService, type UploadOutcome, type UploadQuota } from './uploads';
 import { hasCustomLaunchCommand, registerWorkspace, workspaceForbidden } from './workspace';
 import { nodeWorkspaceRootFs, type WorkspaceRootPolicy } from './workspace-root-policy';
+import { decodeBundle } from '../../shared/project-bundle';
+import { applyImport, defaultImportDeps, planImport } from '../project-bundle/importer';
 
 /*
  * Server-side RPC hub: one per peer/session. Methods call the same implementations the renderer
@@ -509,6 +511,46 @@ export function wireHub(peer: RpcPeer, opts: HubOptions): HubHandle {
   on('drops.uploadChunk', (p) => uploads.chunk(p));
   on('drops.uploadCommit', (p) => uploads.commit(p));
   on('drops.uploadAbort', (p) => uploads.abort(p));
+
+  on('projects.importFromStaged', async ({ stagedPath, rootId }) => {
+    if (!desktopAllowed()) throw workspaceForbidden();
+    const stagingDir = s.dropStaging.dir;
+    const abs = resolve(stagedPath);
+    // Must live inside the per-user drop-staging directory. `removeStaged` itself rejects anything
+    // outside, but we fail here to return a clean RPC error before touching the file.
+    if (!abs.startsWith(stagingDir + sep) && abs !== stagingDir) {
+      throw new RpcError('path_outside_staging', 'staged path is not under the drop folder');
+    }
+    const root = s.roots.list().find((r) => r.id === rootId);
+    if (!root) throw new RpcError('unknown_root', `no root ${rootId}`);
+    const buf = readFileSync(abs);
+    let bundle;
+    try {
+      bundle = await decodeBundle(buf);
+    } catch (err) {
+      await s.dropStaging.removeStaged(abs).catch(() => undefined);
+      throw new RpcError('invalid_bundle', err instanceof Error ? err.message : String(err));
+    }
+    const plan = planImport({ bundle, rootPath: root.path });
+    const outcome = await applyImport({ bundle, targetPath: plan.targetPath, action: plan.action, deps: defaultImportDeps });
+    const project = s.projects.upsert(rootId, plan.targetPath, bundle.name);
+    const cleanConfig = { ...bundle.config };
+    delete (cleanConfig as { linkedMetaprojectProjectId?: unknown }).linkedMetaprojectProjectId;
+    s.projects.updateConfig(project.id, cleanConfig);
+    s.projects.markLastOpened(project.id, new Date());
+    await s.dropStaging.removeStaged(abs).catch(() => undefined);
+    events.projectsChanged();
+    return {
+      project: { ...s.projects.get(project.id)! },
+      action: plan.action,
+      writtenFiles: outcome.writtenFiles,
+      skippedFiles: outcome.skippedFiles,
+      cloned: outcome.cloned,
+      patchApplied: outcome.patchApplied,
+      patchSkipped: outcome.patchSkipped,
+      bundleName: bundle.name,
+    };
+  });
 
   return { dispose: async () => { noticePeer?.dispose(); await uploads.disposeAll(); } };
 }

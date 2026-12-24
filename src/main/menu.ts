@@ -12,13 +12,9 @@ function targetWebContents(win: BaseWindow | undefined, fallback: BrowserWindow 
 /** The app menu for the running platform; `mainWindow` is the fallback event target. */
 export function buildAppMenu(mainWindow: BrowserWindow | null): Menu {
   return Menu.buildFromTemplate(buildMenuTemplate(process.platform === 'darwin', {
-    onExportProjectBundle: (win) => {
+    onSendProjectToPeer: (win) => {
       const wc = targetWebContents(win, mainWindow);
-      wc?.send('menu:export-project-bundle', {});
-    },
-    onImportProjectBundle: (win) => {
-      const wc = targetWebContents(win, mainWindow);
-      wc?.send('menu:import-project-bundle', {});
+      wc?.send('menu:send-project-to-peer', {});
     },
   }));
 }

@@ -26,7 +26,7 @@ import { PROJECT_SETTINGS_COPY, PROJECT_SETTINGS_TESTIDS, type ProjectSettingsTa
 import type { SettingsSection } from './components/settings/nav-icons';
 import { ResizeHandle } from './components/ResizeHandle';
 import { NewProjectDialog } from './components/NewProjectDialog';
-import { ProjectTransferDialog, type TransferMode } from './components/ProjectTransferDialog';
+import { ProjectTransferDialog } from './components/ProjectTransferDialog';
 import { UsageMeter } from './components/UsageMeter';
 import { ActivityBar, ABButton, type ActivityView } from './components/ActivityBar';
 import { CommandPalette } from './components/CommandPalette';
@@ -426,11 +426,10 @@ function MainApp() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [newProjectOpen, updateNewProjectOpen] = useState(false);
   const setNewProjectOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateNewProjectOpen(open)); else updateNewProjectOpen(false); }, [beforeOverlay]);
-  const [transferMode, setTransferMode] = useState<TransferMode | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
   useEffect(() => {
-    const off1 = api.on('menu:export-project-bundle', () => { beforeOverlay(() => setTransferMode('export')); });
-    const off2 = api.on('menu:import-project-bundle', () => { beforeOverlay(() => setTransferMode('import')); });
-    return () => { off1(); off2(); };
+    const off = api.on('menu:send-project-to-peer', () => { beforeOverlay(() => setTransferOpen(true)); });
+    return () => { off(); };
   }, [beforeOverlay]);
   const [openInFiles, setOpenInFiles] = useState<{ relPath: string; line: number | null } | null>(null);
   const [filesActivePath, setFilesActivePath] = useState<string | null>(null);
@@ -1526,11 +1525,10 @@ function MainApp() {
         onCreated={(project) => { setNewProjectOpen(false); void pick(project); toast(`Created ${project.name}`, { kind: 'success' }); }}
       />
       <ProjectTransferDialog
-        mode={transferMode}
-        roots={roots}
+        open={transferOpen}
         defaultProjectId={selected?.id ?? null}
-        onClose={() => setTransferMode(null)}
-        onImported={(project) => { setTransferMode(null); void pick(project); toast(`Imported ${project.name}`, { kind: 'success' }); }}
+        onClose={() => setTransferOpen(false)}
+        onSent={(summary) => { setTransferOpen(false); toast(`Sent "${summary.projectName}" to ${summary.deviceName}`, { kind: 'success' }); }}
       />
       <CommandPalette
         request={paletteRequest}

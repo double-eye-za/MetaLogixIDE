@@ -1,32 +1,46 @@
 import { useEffect, useState } from 'react';
-import type { Project, Root } from '@shared/types';
+import type { Project } from '@shared/types';
+import type { FleetEntry } from '@shared/p2p-contract';
 import { ModalFrame } from './ModalFrame';
 import { api } from '../api';
+import { useFleet } from '../p2p/useFleet';
+import { useRemoteRoots } from '../p2p/useRemoteRoots';
 
-export type TransferMode = 'export' | 'import';
 export type BundleMode = 'minimal' | 'state' | 'full';
 
-export const BUNDLE_FILTERS = [
-  { name: 'MetaIDE Project Bundle', extensions: ['metaide-project'] },
-  { name: 'All Files', extensions: ['*'] },
-];
-
 interface Props {
-  mode: TransferMode | null;
-  roots: Root[];
+  open: boolean;
   defaultProjectId: number | null;
   onClose: () => void;
-  onImported: (p: Project) => void;
+  onSent: (summary: SentSummary) => void;
+}
+
+export interface SentSummary {
+  readonly deviceName: string;
+  readonly projectName: string;
+  readonly bytes: number;
+  readonly action: 'clone' | 'reuse' | 'mkdir';
+  readonly cloned: boolean;
+  readonly patchApplied: boolean;
+  readonly patchSkipped: boolean;
 }
 
 export function ProjectTransferDialog(props: Props) {
-  if (props.mode === null) return null;
-  return <TransferForm {...props} mode={props.mode} />;
+  if (!props.open) return null;
+  return <SendForm {...props} />;
 }
 
-function TransferForm({ mode, roots, defaultProjectId, onClose, onImported }: Props & { mode: TransferMode }) {
+function SendForm({ defaultProjectId, onClose, onSent }: Props) {
+  const { machines, loading: fleetLoading } = useFleet();
+  const onlinePeers = machines.filter((m) => m.online && !m.self);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<number>(defaultProjectId ?? 0);
+  const [deviceId, setDeviceId] = useState<string>('');
+  const [bundleMode, setBundleMode] = useState<BundleMode>('state');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     void api.invoke('projects:list', undefined as never).then(({ projects }) => {
@@ -36,44 +50,38 @@ function TransferForm({ mode, roots, defaultProjectId, onClose, onImported }: Pr
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [projectId]);
-  const [bundleMode, setBundleMode] = useState<BundleMode>('state');
-  const [rootId, setRootId] = useState<number>(roots[0]?.id ?? 0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
 
-  async function doExport() {
+  useEffect(() => {
+    if (!deviceId && onlinePeers[0]) setDeviceId(onlinePeers[0].deviceId);
+  }, [deviceId, onlinePeers]);
+
+  const selectedPeer = onlinePeers.find((p) => p.deviceId === deviceId) ?? null;
+
+  async function doSend(rootId: number) {
     setError(null);
     setStatus(null);
-    const project = projects.find(p => p.id === projectId);
-    if (!project) { setError('Pick a project.'); return; }
+    const project = projects.find((p) => p.id === projectId);
+    const peer = selectedPeer;
+    if (!project || !peer || !rootId) { setError('Pick a project, a peer, and a root.'); return; }
     setBusy(true);
     try {
-      const { path } = await api.invoke('dialogs:save-file', {
-        defaultPath: `${project.name}.metaide-project`,
-        filters: BUNDLE_FILTERS,
+      const result = await api.invoke('projects:send-to-peer', {
+        projectId: project.id,
+        deviceId: peer.deviceId,
+        rootId,
+        mode: bundleMode,
       });
-      if (!path) { setBusy(false); return; }
-      const { bytes } = await api.invoke('projects:export-bundle', { id: project.id, filePath: path, mode: bundleMode });
-      setStatus(`Exported ${formatBytes(bytes)} to ${path}`);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function doImport() {
-    setError(null);
-    setStatus(null);
-    if (!rootId) { setError('Add a project root first.'); return; }
-    setBusy(true);
-    try {
-      const { path } = await api.invoke('dialogs:open-file', { filters: BUNDLE_FILTERS });
-      if (!path) { setBusy(false); return; }
-      const result = await api.invoke('projects:import-bundle', { rootId, filePath: path });
-      setStatus(buildImportStatus(result));
-      onImported(result.project);
+      const summary: SentSummary = {
+        deviceName: peer.name,
+        projectName: result.project.name,
+        bytes: result.bytes,
+        action: result.action,
+        cloned: result.cloned,
+        patchApplied: result.patchApplied,
+        patchSkipped: result.patchSkipped,
+      };
+      setStatus(buildSendStatus(summary));
+      onSent(summary);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -83,36 +91,41 @@ function TransferForm({ mode, roots, defaultProjectId, onClose, onImported }: Pr
 
   return (
     <ModalFrame testId="project-transfer-dialog" tier="modal" motion="fade" layerClassName="flex items-center justify-center" onDismiss={busy ? undefined : onClose}>
-      <div className="modal-panel modal-sheet w-[520px] max-w-[92vw]" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onClose(); } }}>
+      <div className="modal-panel modal-sheet w-[560px] max-w-[92vw]" onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onClose(); } }}>
         <div className="px-5 py-4 border-b border-[--border] flex items-center justify-between">
-          <div className="font-semibold">{mode === 'export' ? 'Export project' : 'Import project'}</div>
+          <div className="font-semibold">Send project to peer</div>
           <button data-testid="transfer-close" onClick={onClose} disabled={busy} className="text-[--modal-text-muted] hover:text-[--text] w-7 h-7 flex items-center justify-center rounded hover:bg-[--panel] disabled:opacity-50">×</button>
         </div>
 
         <div className="p-5 space-y-4">
-          {mode === 'export' ? (
-            <>
-              <label className="block text-sm">
-                <div className="mb-1 text-[--modal-text-muted]">Project</div>
-                <select data-testid="transfer-project" value={projectId} onChange={e => setProjectId(Number(e.target.value))} className="w-full bg-[--panel] border border-[--border] rounded px-2 py-1">
-                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </label>
-              <fieldset className="text-sm space-y-1">
-                <legend className="mb-1 text-[--modal-text-muted]">Include</legend>
-                <ModeRadio value="minimal" current={bundleMode} onChange={setBundleMode} label="Registration + config only (handoff to teammate)" />
-                <ModeRadio value="state" current={bundleMode} onChange={setBundleMode} label="+ chat history, activity, agent memory (move to your other machine)" />
-                <ModeRadio value="full" current={bundleMode} onChange={setBundleMode} label="+ uncommitted git changes (mid-work transfer)" />
-              </fieldset>
-            </>
-          ) : (
-            <label className="block text-sm">
-              <div className="mb-1 text-[--modal-text-muted]">Place under root</div>
-              <select data-testid="transfer-root" value={rootId} onChange={e => setRootId(Number(e.target.value))} className="w-full bg-[--panel] border border-[--border] rounded px-2 py-1">
-                {roots.map(r => <option key={r.id} value={r.id}>{r.path}</option>)}
+          <label className="block text-sm">
+            <div className="mb-1 text-[--modal-text-muted]">Project</div>
+            <select data-testid="transfer-project" value={projectId} onChange={(e) => setProjectId(Number(e.target.value))} className="w-full bg-[--panel] border border-[--border] rounded px-2 py-1">
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+
+          <label className="block text-sm">
+            <div className="mb-1 text-[--modal-text-muted]">Send to</div>
+            {fleetLoading ? (
+              <div className="text-[--modal-text-muted]">Looking for peers…</div>
+            ) : onlinePeers.length === 0 ? (
+              <div data-testid="transfer-no-peers" className="text-[--modal-text-muted]">No paired machines online. Pair one from Settings, then try again.</div>
+            ) : (
+              <select data-testid="transfer-peer" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} className="w-full bg-[--panel] border border-[--border] rounded px-2 py-1">
+                {onlinePeers.map((p) => <option key={p.deviceId} value={p.deviceId}>{p.name}</option>)}
               </select>
-            </label>
-          )}
+            )}
+          </label>
+
+          <fieldset className="text-sm space-y-1">
+            <legend className="mb-1 text-[--modal-text-muted]">Include</legend>
+            <ModeRadio value="minimal" current={bundleMode} onChange={setBundleMode} label="Registration + config only (handoff to teammate)" />
+            <ModeRadio value="state" current={bundleMode} onChange={setBundleMode} label="+ chat history, activity, agent memory (move to your other machine)" />
+            <ModeRadio value="full" current={bundleMode} onChange={setBundleMode} label="+ uncommitted git changes (mid-work transfer)" />
+          </fieldset>
+
+          {selectedPeer && <RootPicker peer={selectedPeer} onSend={doSend} busy={busy} />}
 
           {error && <div data-testid="transfer-error" className="text-sm text-[--danger]">{error}</div>}
           {status && <div data-testid="transfer-status" className="text-sm text-[--modal-text-muted]">{status}</div>}
@@ -120,18 +133,40 @@ function TransferForm({ mode, roots, defaultProjectId, onClose, onImported }: Pr
 
         <div className="px-5 py-3 border-t border-[--border] flex justify-end gap-2">
           <button onClick={onClose} disabled={busy} className="px-3 py-1.5 rounded border border-[--border]">Close</button>
-          {mode === 'export' ? (
-            <button data-testid="transfer-export" onClick={doExport} disabled={busy || !projectId} className="px-3 py-1.5 rounded bg-[--accent] text-[--accent-fg] disabled:opacity-50">
-              {busy ? 'Working…' : 'Choose file…'}
-            </button>
-          ) : (
-            <button data-testid="transfer-import" onClick={doImport} disabled={busy || !rootId} className="px-3 py-1.5 rounded bg-[--accent] text-[--accent-fg] disabled:opacity-50">
-              {busy ? 'Working…' : 'Pick bundle…'}
-            </button>
-          )}
         </div>
       </div>
     </ModalFrame>
+  );
+}
+
+function RootPicker({ peer, onSend, busy }: { peer: FleetEntry; onSend: (rootId: number) => void; busy: boolean }) {
+  const { roots, loading, error } = useRemoteRoots(peer.deviceId);
+  const [rootId, setRootId] = useState<number>(0);
+  useEffect(() => {
+    if (!rootId && roots[0]) setRootId(roots[0].id);
+  }, [rootId, roots]);
+  if (loading) return <div className="text-sm text-[--modal-text-muted]">Fetching {peer.name}&apos;s roots…</div>;
+  if (error) return <div className="text-sm text-[--danger]">Could not list peer roots: {error}</div>;
+  if (roots.length === 0) return <div data-testid="transfer-no-roots" className="text-sm text-[--modal-text-muted]">{peer.name} has no project roots configured. Add one there first.</div>;
+  return (
+    <>
+      <label className="block text-sm">
+        <div className="mb-1 text-[--modal-text-muted]">Place under root on {peer.name}</div>
+        <select data-testid="transfer-root" value={rootId} onChange={(e) => setRootId(Number(e.target.value))} className="w-full bg-[--panel] border border-[--border] rounded px-2 py-1">
+          {roots.map((r) => <option key={r.id} value={r.id}>{r.path}</option>)}
+        </select>
+      </label>
+      <div className="flex justify-end">
+        <button
+          data-testid="transfer-send"
+          onClick={() => onSend(rootId)}
+          disabled={busy || !rootId}
+          className="px-3 py-1.5 rounded bg-[--accent] text-[--accent-fg] disabled:opacity-50"
+        >
+          {busy ? 'Sending…' : `Send to ${peer.name}`}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -144,19 +179,14 @@ function ModeRadio({ value, current, onChange, label }: { value: BundleMode; cur
   );
 }
 
-export function buildImportStatus(result: {
-  project: Project; action: 'clone' | 'reuse' | 'mkdir';
-  writtenFiles: string[]; skippedFiles: { relPath: string }[];
-  cloned: boolean; patchApplied: boolean; patchSkipped: boolean;
-}): string {
-  const parts: string[] = [`Imported "${result.project.name}"`];
-  if (result.cloned) parts.push('cloned from git');
-  else if (result.action === 'reuse') parts.push('reused existing folder');
+export function buildSendStatus(s: SentSummary): string {
+  const parts: string[] = [`Sent "${s.projectName}" to ${s.deviceName}`];
+  parts.push(formatBytes(s.bytes));
+  if (s.cloned) parts.push('cloned from git');
+  else if (s.action === 'reuse') parts.push('reused existing folder');
   else parts.push('created folder');
-  if (result.writtenFiles.length > 0) parts.push(`${result.writtenFiles.length} .metaide file${result.writtenFiles.length === 1 ? '' : 's'} restored`);
-  if (result.skippedFiles.length > 0) parts.push(`${result.skippedFiles.length} skipped`);
-  if (result.patchApplied) parts.push('uncommitted patch applied');
-  else if (result.patchSkipped) parts.push('patch not applied');
+  if (s.patchApplied) parts.push('uncommitted patch applied');
+  else if (s.patchSkipped) parts.push('patch not applied');
   return parts.join(' · ');
 }
 

@@ -192,6 +192,30 @@ export const RpcMethods = {
     result: z.object({ rows: z.array(RosterRowZ) }),
   },
 
+  /**
+   * Import a `.metaide-project` bundle that was previously staged on the receiver via
+   * `drops.upload*`. The sender streams the bundle bytes to the peer with the shared upload
+   * pipe, then names the staged file here. The host decodes the bundle, places the project
+   * under `rootId`'s path, writes `.metaide/` state, applies any carried patch, inserts the
+   * project row, and deletes the staged file. Needs the workspace grant on the receiver.
+   */
+  'projects.importFromStaged': {
+    params: z.object({
+      stagedPath: z.string().min(1).max(4096),
+      rootId: z.number().int().positive(),
+    }),
+    result: z.object({
+      project: Project,
+      action: z.enum(['clone', 'reuse', 'mkdir']),
+      writtenFiles: z.array(z.string()),
+      skippedFiles: z.array(z.object({ relPath: z.string(), reason: z.string() })),
+      cloned: z.boolean(),
+      patchApplied: z.boolean(),
+      patchSkipped: z.boolean(),
+      bundleName: z.string(),
+    }),
+  },
+
   // Remote upload (src/shared/remote-upload-contract.ts). Begin is sent before any bytes, so an
   // old host answers `unknown_method` without a wasted transfer (AC-U12).
   'drops.uploadBegin': {

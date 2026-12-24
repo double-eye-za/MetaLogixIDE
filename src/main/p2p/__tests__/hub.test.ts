@@ -53,6 +53,7 @@ function setup(extra: {
   workspaceDiagnosticPaths?: HubOptions['workspaceDiagnosticPaths'];
   chat?: unknown;
   agentChat?: unknown;
+  includeRoots?: boolean;
 } = {}) {
   const [ta, tb] = pairedTransports();
   const client = new RpcPeer(ta.asTransport());
@@ -66,6 +67,7 @@ function setup(extra: {
     services: {
       db, projects, settings, ptyManager: pty, dropStaging: staging(),
       homeDir: join(dir, 'service-home'), hookRuntime: { settingsPath: () => null },
+      ...(extra.includeRoots ? { roots: new RootsRepo(db) } : {}),
       ...('agentStatus' in extra ? { agentStatus: extra.agentStatus } : {}),
       ...(extra.noticeRouter ? { noticeRouter: extra.noticeRouter } : {}),
       ...(extra.chat ? { chat: extra.chat } : {}),
@@ -1315,5 +1317,95 @@ describe('chat relay honours the host agent chat policy (AC28, AC29)', () => {
     expect(chat.ingest).toHaveBeenCalledWith(projectId, expect.objectContaining({ id: 'e-1' }));
     await expect(client.call('chat.sync_since', { projectId, since_ts: '' })).resolves.toEqual({ entries: [expect.objectContaining({ id: 'e-1' })] });
     expect(isEnabled.mock.calls).toEqual([[projectId], [projectId]]);
+  });
+});
+
+describe('projects.importFromStaged (p2p project transfer)', () => {
+  const makeBundle = async (name = 'incoming') => {
+    const { encodeBundle, BUNDLE_FORMAT, BUNDLE_VERSION } = await import('../../../shared/project-bundle');
+    const bundle = {
+      format: BUNDLE_FORMAT,
+      version: BUNDLE_VERSION,
+      createdAt: '2026-12-24T00:00:00.000Z',
+      mode: 'state' as const,
+      name,
+      config: {},
+      gitRemote: null,
+      metaideFiles: [
+        { relPath: '.metaide/chat.jsonl', contentBase64: Buffer.from('{"id":"e1"}\n').toString('base64') },
+      ],
+      uncommittedPatch: null,
+    };
+    return encodeBundle(bundle);
+  };
+
+  test('without the workspace grant the import is refused with forbidden and nothing lands', async () => {
+    const { client } = setup({ desktopWorkspaceAllowed: false, includeRoots: true });
+    const buf = await makeBundle();
+    const { uploadId } = await client.call('drops.uploadBegin', { name: 'x.metaide-project', mime: 'application/x-metaide-project', size: buf.byteLength, kind: 'file' });
+    await client.call('drops.uploadChunk', { uploadId, offset: 0, data: buf.toString('base64') });
+    const { path } = await client.call('drops.uploadCommit', { uploadId });
+    await expect(client.call('projects.importFromStaged', { stagedPath: path, rootId })).rejects.toMatchObject({ code: 'forbidden' });
+    // The bundle file stays staged; the hub did not touch it.
+    expect(existsSync(path)).toBe(true);
+    expect(projects.list().map((p) => p.name)).toEqual(['proj']);
+  });
+
+  test('a staged path outside the drop folder is refused with path_outside_staging', async () => {
+    const { client } = setup({ desktopWorkspaceAllowed: true, includeRoots: true });
+    await expect(
+      client.call('projects.importFromStaged', { stagedPath: '/etc/passwd', rootId })
+    ).rejects.toMatchObject({ code: 'path_outside_staging' });
+  });
+
+  test('an unknown root is refused with unknown_root', async () => {
+    const { client } = setup({ desktopWorkspaceAllowed: true, includeRoots: true });
+    const buf = await makeBundle();
+    const { uploadId } = await client.call('drops.uploadBegin', { name: 'x.metaide-project', mime: 'application/x-metaide-project', size: buf.byteLength, kind: 'file' });
+    await client.call('drops.uploadChunk', { uploadId, offset: 0, data: buf.toString('base64') });
+    const { path } = await client.call('drops.uploadCommit', { uploadId });
+    await expect(
+      client.call('projects.importFromStaged', { stagedPath: path, rootId: 9999 })
+    ).rejects.toMatchObject({ code: 'unknown_root' });
+  });
+
+  test('a garbage staged file is refused with invalid_bundle and removed from the drop folder', async () => {
+    const { client } = setup({ desktopWorkspaceAllowed: true, includeRoots: true });
+    const garbage = Buffer.from('not a gzipped bundle');
+    const { uploadId } = await client.call('drops.uploadBegin', { name: 'nope.metaide-project', mime: '', size: garbage.byteLength, kind: 'file' });
+    await client.call('drops.uploadChunk', { uploadId, offset: 0, data: garbage.toString('base64') });
+    const { path } = await client.call('drops.uploadCommit', { uploadId });
+    await expect(
+      client.call('projects.importFromStaged', { stagedPath: path, rootId })
+    ).rejects.toMatchObject({ code: 'invalid_bundle' });
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test('with the grant, a valid bundle is imported under the root, the staged file is deleted, projects:changed fires', async () => {
+    const changed = vi.fn();
+    const { client } = setup({
+      desktopWorkspaceAllowed: true,
+      includeRoots: true,
+      events: { projectsChanged: changed, aliveShellsChanged: () => {} },
+    });
+    const buf = await makeBundle('incoming-app');
+    const { uploadId } = await client.call('drops.uploadBegin', { name: 'bundle.metaide-project', mime: 'application/x-metaide-project', size: buf.byteLength, kind: 'file' });
+    await client.call('drops.uploadChunk', { uploadId, offset: 0, data: buf.toString('base64') });
+    const { path } = await client.call('drops.uploadCommit', { uploadId });
+    const res = await client.call('projects.importFromStaged', { stagedPath: path, rootId });
+    expect(res).toMatchObject({
+      action: 'mkdir',
+      cloned: false,
+      patchApplied: false,
+      patchSkipped: false,
+      bundleName: 'incoming-app',
+    });
+    expect(res.project.name).toBe('incoming-app');
+    expect(res.project.path).toBe(join(dir, 'incoming-app'));
+    expect(existsSync(join(dir, 'incoming-app'))).toBe(true);
+    expect(existsSync(join(dir, 'incoming-app', '.metaide', 'chat.jsonl'))).toBe(true);
+    expect(existsSync(path)).toBe(false);
+    expect(projects.list().map((p) => p.name).sort()).toEqual(['incoming-app', 'proj']);
+    expect(changed).toHaveBeenCalled();
   });
 });

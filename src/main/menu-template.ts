@@ -8,8 +8,8 @@
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron';
 
 export interface MenuTemplateHandlers {
-  onExportProjectBundle?: (win: BaseWindow | undefined) => void;
-  onImportProjectBundle?: (win: BaseWindow | undefined) => void;
+  /** File menu → "Send Project to Peer…": the renderer opens the peer picker and runs the p2p transfer. */
+  onSendProjectToPeer?: (win: BaseWindow | undefined) => void;
 }
 
 export type BuildMenuTemplateFn = (isMac: boolean, handlers?: MenuTemplateHandlers) => MenuItemConstructorOptions[];
@@ -72,21 +72,16 @@ const MINIMIZE: Record<'mac' | 'other', MenuItemConstructorOptions> = {
 };
 
 function fileMenu(isMac: boolean, handlers?: MenuTemplateHandlers): MenuItemConstructorOptions {
-  const onExport = handlers?.onExportProjectBundle;
-  const onImport = handlers?.onImportProjectBundle;
-  const exportItem: MenuItemConstructorOptions = onExport
-    ? { label: 'Export Project…', click: (_item, win) => onExport(win) }
-    : { label: 'Export Project…', enabled: false };
-  const importItem: MenuItemConstructorOptions = onImport
-    ? { label: 'Import Project…', click: (_item, win) => onImport(win) }
-    : { label: 'Import Project…', enabled: false };
+  const onSend = handlers?.onSendProjectToPeer;
+  const sendItem: MenuItemConstructorOptions = onSend
+    ? { label: 'Send Project to Peer…', click: (_item, win) => onSend(win) }
+    : { label: 'Send Project to Peer…', enabled: false };
   return {
     label: 'File',
     submenu: [
       { label: 'New Window', accelerator: 'CmdOrCtrl+N', enabled: false },
       { type: 'separator' },
-      exportItem,
-      importItem,
+      sendItem,
       { type: 'separator' },
       isMac ? { role: 'close', label: 'Close Window' } : { role: 'quit', label: 'Close Window' },
     ],

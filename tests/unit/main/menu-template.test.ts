@@ -160,31 +160,23 @@ describe('buildMenuTemplate on mac (AC19)', () => {
   });
 });
 
-describe('project transfer menu entries', () => {
-  it('File menu has Export Project… and Import Project… items (disabled without handlers)', () => {
+describe('project transfer menu entry', () => {
+  it('File menu has Send Project to Peer… (disabled without handler)', () => {
     const t = buildMenuTemplate(true);
     const file = submenu(t, 'File');
-    const exp = item(file, 'Export Project…');
-    const imp = item(file, 'Import Project…');
-    expect(exp).toBeDefined();
-    expect(imp).toBeDefined();
-    expect(exp?.enabled).toBe(false);
-    expect(imp?.enabled).toBe(false);
+    const send = item(file, 'Send Project to Peer…');
+    expect(send).toBeDefined();
+    expect(send?.enabled).toBe(false);
   });
 
-  it('with handlers provided, Export/Import items are enabled and fire the handler on click', () => {
-    const onExport = vi.fn();
-    const onImport = vi.fn();
-    const t = buildMenuTemplate(true, { onExportProjectBundle: onExport, onImportProjectBundle: onImport });
+  it('with handler provided, Send Project… is enabled and fires the handler on click', () => {
+    const onSend = vi.fn();
+    const t = buildMenuTemplate(true, { onSendProjectToPeer: onSend });
     const file = submenu(t, 'File');
-    const exp = item(file, 'Export Project…')!;
-    const imp = item(file, 'Import Project…')!;
+    const send = item(file, 'Send Project to Peer…')!;
     const win = {} as unknown as BaseWindow;
-    expect(exp.enabled).not.toBe(false);
-    expect(imp.enabled).not.toBe(false);
-    exp.click?.(undefined as never, win, undefined as never);
-    imp.click?.(undefined as never, win, undefined as never);
-    expect(onExport).toHaveBeenCalledWith(win);
-    expect(onImport).toHaveBeenCalledWith(win);
+    expect(send.enabled).not.toBe(false);
+    send.click?.(undefined as never, win, undefined as never);
+    expect(onSend).toHaveBeenCalledWith(win);
   });
 });

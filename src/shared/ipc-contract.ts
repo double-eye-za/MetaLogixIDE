@@ -76,34 +76,22 @@ export interface IpcContract extends MetaprojectIpc {
    */
   'projects:rename':        { request: { id: number; newName: string; killShells?: boolean }; response: { project: Project } };
   /**
-   * Export a project as a `.metaide-project` bundle (gzipped JSON). The main
-   * process writes the file to `filePath` and returns its size. `mode` picks
-   * what to carry: 'minimal' = registration + config + git remote only;
-   * 'state' adds `.metaide/` chat + activity + agent memory; 'full' also
-   * includes uncommitted git changes as an `apply`-able patch.
+   * Send a project to another paired machine over the existing P2P link. The main
+   * process bundles the project (gzipped JSON — same payload as a `.metaide-project`
+   * file would carry) with the chosen `mode`, streams it to the peer via the
+   * shared `drops.upload*` RPCs, then asks the peer to import it under `rootId`.
+   * `mode` picks what to carry: 'minimal' = registration + config + git remote
+   * only; 'state' adds `.metaide/` chat + activity + agent memory; 'full' also
+   * includes uncommitted git changes as an `apply`-able patch. The receiver must
+   * have granted this device workspace access; without it the import is refused.
    */
-  /** Native save-file picker; `path` is null if the user cancelled. */
-  'dialogs:save-file': {
-    request: { defaultPath?: string; filters?: Array<{ name: string; extensions: string[] }> };
-    response: { path: string | null };
-  };
-  /** Native open-file picker; `path` is null if the user cancelled. */
-  'dialogs:open-file': {
-    request: { filters?: Array<{ name: string; extensions: string[] }> };
-    response: { path: string | null };
-  };
-  'projects:export-bundle': {
-    request: { id: number; filePath: string; mode: 'minimal' | 'state' | 'full' };
-    response: { filePath: string; bytes: number };
-  };
-  /**
-   * Import a project from a `.metaide-project` bundle. Picks a target under
-   * `rootId`'s path based on the bundle's name: clones the git remote when
-   * missing, otherwise reuses an existing folder. Writes the bundle's
-   * `.metaide/` into the target and applies any carried uncommitted patch.
-   */
-  'projects:import-bundle': {
-    request: { rootId: number; filePath: string };
+  'projects:send-to-peer': {
+    request: {
+      projectId: number;
+      deviceId: string;
+      rootId: number;
+      mode: 'minimal' | 'state' | 'full';
+    };
     response: {
       project: Project;
       action: 'clone' | 'reuse' | 'mkdir';
@@ -112,6 +100,8 @@ export interface IpcContract extends MetaprojectIpc {
       cloned: boolean;
       patchApplied: boolean;
       patchSkipped: boolean;
+      bundleName: string;
+      bytes: number;
     };
   };
 
@@ -711,10 +701,8 @@ export interface IpcEvents extends MetaprojectEvents {
   'pty:exit':               { projectId: number; shellIndex: number; code: number | null };
   'pty:input-owner-changed':{ projectId: number; shellIndex: number; ownerWindowId: number };
   'projects:changed':       { kind: 'added' | 'removed' | 'updated'; projectId?: number };
-  /** File menu → Export Project…: renderer picks save location and calls projects:export-bundle. */
-  'menu:export-project-bundle': Record<string, never>;
-  /** File menu → Import Project…: renderer picks bundle file + target root and calls projects:import-bundle. */
-  'menu:import-project-bundle': Record<string, never>;
+  /** File menu → Send Project…: renderer opens the peer picker and calls projects:send-to-peer. */
+  'menu:send-project-to-peer': Record<string, never>;
   'settings:changed':       { key: keyof SettingsMap };
   'alive-shells:changed':   Record<string, never>;
   'popout:changed':         { popped: Array<{ projectId: number; shellIndex: number }> };

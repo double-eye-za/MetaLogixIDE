@@ -55,9 +55,7 @@ import { keepAwakeHandlers } from '@main/keep-awake/handlers';
 import { missedNoticesHandlers } from '@main/notifications/missed-handlers';
 import { worktreeHandlers } from '@main/git/worktrees/handlers';
 import { bundleProject } from '@main/project-bundle/bundler';
-import { applyImport, defaultImportDeps, planImport } from '@main/project-bundle/importer';
-import { encodeBundle, decodeBundle } from '@shared/project-bundle';
-import { writeFile as fsWriteFile, readFile as fsReadFile } from 'node:fs/promises';
+import { encodeBundle } from '@shared/project-bundle';
 import { UsageService, usageDepsFor } from '@main/usage/service';
 import { LaunchCoalescer, launchKey } from '@main/ipc/shells-launch-coalesce';
 import { isManagedMetaprojectSetting } from '@main/repos/settings-repo';
@@ -466,26 +464,6 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     const picked = result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
     return { path: picked ?? null };
   },
-  'dialogs:save-file': async (_s, { defaultPath, filters }, event) => {
-    if (process.env.METAIDE_TEST_MODE === '1') return { path: null };
-    const parent = event ? BrowserWindow.fromWebContents(event.sender) : null;
-    const options = { defaultPath, filters };
-    const result = parent
-      ? await dialog.showSaveDialog(parent, options)
-      : await dialog.showSaveDialog(options);
-    return { path: result.canceled || !result.filePath ? null : result.filePath };
-  },
-  'dialogs:open-file': async (_s, { filters }, event) => {
-    if (process.env.METAIDE_TEST_MODE === '1') return { path: null };
-    const parent = event ? BrowserWindow.fromWebContents(event.sender) : null;
-    const options = { properties: ['openFile' as const], filters };
-    const result = parent
-      ? await dialog.showOpenDialog(parent, options)
-      : await dialog.showOpenDialog(options);
-    const first = result.filePaths[0];
-    return { path: result.canceled || !first ? null : first };
-  },
-
   'app:ping': async () => 'pong',
 
 
@@ -570,35 +548,48 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     s.projects.markLastOpened(project.id, new Date());
     return { project };
   },
-  'projects:export-bundle': async (s, { id, filePath, mode }) => {
-    const project = s.projects.get(id);
-    if (!project) throw new Error(`no project ${id}`);
+  'projects:send-to-peer': async (s, { projectId, deviceId, rootId, mode }) => {
+    const project = s.projects.get(projectId);
+    if (!project) throw new Error(`no project ${projectId}`);
+    if (!s.p2p) throw new Error('p2p_not_started');
     const bundle = await bundleProject({ project, mode });
     const buf = await encodeBundle(bundle);
-    await fsWriteFile(filePath, buf);
-    return { filePath, bytes: buf.byteLength };
-  },
-  'projects:import-bundle': async (s, { rootId, filePath }) => {
-    const root = s.roots.list().find(r => r.id === rootId);
-    if (!root) throw new Error(`no root ${rootId}`);
-    const buf = await fsReadFile(filePath);
-    const bundle = await decodeBundle(buf);
-    const plan = planImport({ bundle, rootPath: root.path });
-    const outcome = await applyImport({ bundle, targetPath: plan.targetPath, action: plan.action, deps: defaultImportDeps });
-    const project = s.projects.upsert(rootId, plan.targetPath, bundle.name);
-    const cleanConfig = { ...bundle.config };
-    delete (cleanConfig as { linkedMetaprojectProjectId?: unknown }).linkedMetaprojectProjectId;
-    s.projects.updateConfig(project.id, cleanConfig);
-    s.projects.markLastOpened(project.id, new Date());
-    return {
-      project: s.projects.get(project.id)!,
-      action: plan.action,
-      writtenFiles: outcome.writtenFiles,
-      skippedFiles: outcome.skippedFiles,
-      cloned: outcome.cloned,
-      patchApplied: outcome.patchApplied,
-      patchSkipped: outcome.patchSkipped,
-    };
+    // Begin an upload on the peer. The bundle is the payload; `kind: 'file'` is the shared primitive.
+    const bundleFileName = `${bundle.name}.metaide-project`;
+    const beginRaw = await s.p2p.api.rpcCall(deviceId, 'drops.uploadBegin', {
+      name: bundleFileName,
+      mime: 'application/x-metaide-project',
+      size: buf.byteLength,
+      kind: 'file',
+    }) as { uploadId: string; chunkBytes: number };
+    const uploadId = beginRaw.uploadId;
+    const chunkBytes = beginRaw.chunkBytes;
+    try {
+      for (let offset = 0; offset < buf.byteLength; offset += chunkBytes) {
+        const data = buf.subarray(offset, Math.min(offset + chunkBytes, buf.byteLength)).toString('base64');
+        await s.p2p.api.rpcCall(deviceId, 'drops.uploadChunk', { uploadId, offset, data });
+      }
+      const committed = await s.p2p.api.rpcCall(deviceId, 'drops.uploadCommit', { uploadId }) as { path: string; platform: string };
+      // Peer stages the bundle, then runs the import.
+      const result = await s.p2p.api.rpcCall(deviceId, 'projects.importFromStaged', {
+        stagedPath: committed.path,
+        rootId,
+      }) as {
+        project: Project;
+        action: 'clone' | 'reuse' | 'mkdir';
+        writtenFiles: string[];
+        skippedFiles: { relPath: string; reason: string }[];
+        cloned: boolean;
+        patchApplied: boolean;
+        patchSkipped: boolean;
+        bundleName: string;
+      };
+      return { ...result, bytes: buf.byteLength };
+    } catch (err) {
+      // Best-effort cleanup if the upload begun but the commit or import failed.
+      await s.p2p.api.rpcCall(deviceId, 'drops.uploadAbort', { uploadId }).catch(() => undefined);
+      throw err;
+    }
   },
   'projects:ensure-for-file': async (s, { path }) => {
     // Silently guarantee a project whose root contains `path` — used by the
@@ -1795,7 +1786,6 @@ export const CHANNEL_EMITS: Partial<Record<IpcChannelName, IpcEventName[]>> = {
   'projects:create':['projects:changed'],
   'projects:ensure-for-file': ['projects:changed'],
   'projects:clone-git':['projects:changed'],
-  'projects:import-bundle': ['projects:changed'],
   'projects:rename': ['projects:changed', 'alive-shells:changed'],
   'shells:launch':  ['alive-shells:changed', 'projects:changed'],
   'shells:launch-plain': ['alive-shells:changed'],
