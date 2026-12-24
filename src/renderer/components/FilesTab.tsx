@@ -9,6 +9,7 @@ import { Tooltip } from './Tooltip';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ImageViewer } from './ImageViewer';
 import { PdfViewer } from './PdfViewer';
+import { VideoViewer } from './VideoViewer';
 import { useDocumentZoom } from '@renderer/hooks/useDocumentZoom';
 import { langForPath } from '@renderer/diff/highlight-lang';
 import { usePersistedNumber } from '@renderer/hooks/usePersistedNumber';
@@ -32,8 +33,9 @@ export interface OpenFile {
 
 const MD_EXT   = new Set(['md', 'markdown', 'mdx']);
 const HTML_EXT = new Set(['html', 'htm']);
-const IMG_EXT  = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'bmp', 'ico']);
-const PDF_EXT  = new Set(['pdf']);
+const IMG_EXT   = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'bmp', 'ico']);
+const PDF_EXT   = new Set(['pdf']);
+const VIDEO_EXT = new Set(['mp4', 'mov', 'webm', 'mkv', 'm4v', 'ogv']);
 
 function extOf(name: string): string {
   const i = name.lastIndexOf('.');
@@ -720,6 +722,9 @@ export function FilePreview({
   }
   if (!remotePreview && PDF_EXT.has(ext)) {
     return <PdfViewer projectId={projectId} relPath={file.relPath} fullscreen={isFullscreen} onFullscreenToggle={() => onFullscreenToggle?.()} />;
+  }
+  if (!remotePreview && VIDEO_EXT.has(ext)) {
+    return <VideoViewer projectId={projectId} relPath={file.relPath} fullscreen={isFullscreen} onFullscreenToggle={() => onFullscreenToggle?.()} />;
   }
 
   return (

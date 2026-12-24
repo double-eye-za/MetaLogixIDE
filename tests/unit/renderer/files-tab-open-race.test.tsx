@@ -228,6 +228,9 @@ describe('local FilesTab', () => {
   it.each([
     { path: 'photo.jpg', viewer: 'image-viewer' },
     { path: 'manual.pdf', viewer: 'pdf-viewer' },
+    { path: 'clip.mp4',  viewer: 'video-viewer' },
+    { path: 'clip.mov',  viewer: 'video-viewer' },
+    { path: 'clip.webm', viewer: 'video-viewer' },
   ])('routes local $path to its byte-backed viewer and shows read failure there', async ({ path, viewer }) => {
     reads.localFiles.mockImplementation(async (channel) => {
       if (channel === 'files:tree') return { entries: [{ name: path, relPath: path, isDir: false }] };
