@@ -50,12 +50,37 @@ it('shares one prompt and only resumes its owner after a successful sign-in', as
   const resume = vi.fn();
   await act(async () => root.render(<MetaprojectSessionProvider><Entry target={1} resume={resume} /></MetaprojectSessionProvider>));
   await openAndSubmit();
-  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:session-login', expect.objectContaining({ epoch: 1, remember: false }));
+  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:session-login', expect.objectContaining({ epoch: 1, remember: true }));
   await act(async () => node.querySelectorAll('button')[1]?.click());
   expect(node.querySelectorAll('[role=dialog]')).toHaveLength(1);
   await act(async () => resolveLogin({ ok: true, value: signed }));
   expect(resume).toHaveBeenCalledWith(signed);
   expect(node.querySelector('[role=dialog]')).toBeNull();
+});
+
+it('auto-opens the sign-in prompt at startup when signed-out with an origin, and a Not now dismissal keeps it closed for this launch', async () => {
+  await act(async () => root.render(<MetaprojectSessionProvider><div>app</div></MetaprojectSessionProvider>));
+  const dialog = node.querySelector('[role=dialog]');
+  expect(dialog).not.toBeNull();
+  expect(dialog?.querySelector<HTMLInputElement>('input[name=remember]')?.defaultChecked).toBe(true);
+  const notNow = Array.from(dialog?.querySelectorAll('button') ?? []).find((b) => b.textContent === 'Not now');
+  expect(notNow).toBeDefined();
+  await act(async () => notNow?.click());
+  expect(node.querySelector('[role=dialog]')).toBeNull();
+  // A subsequent snapshot refresh (same signed-out state) does NOT re-open the dialog.
+  const onChanged = bridge.on.mock.calls.find(([channel]) => channel === 'metaproject:session-changed')?.[1];
+  await act(async () => onChanged?.(out));
+  expect(node.querySelector('[role=dialog]')).toBeNull();
+});
+
+it('a user-initiated sign-in request preempts the startup auto-prompt and installs its own resume', async () => {
+  const resume = vi.fn();
+  await act(async () => root.render(<MetaprojectSessionProvider><Entry target={1} resume={resume} /></MetaprojectSessionProvider>));
+  // Auto-prompt is open; now the user clicks "Board" which must take over.
+  await act(async () => node.querySelectorAll('button')[0]?.click());
+  await openAndSubmit();
+  await act(async () => resolveLogin({ ok: true, value: signed }));
+  expect(resume).toHaveBeenCalledWith(signed);
 });
 
 it('cancels the submitted attempt when its target changes and ignores late completion', async () => {

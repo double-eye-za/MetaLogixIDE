@@ -114,7 +114,7 @@ function useChatProjects(epoch: number, retry: number) {
 }
 
 function useChannels(epoch: number, assignedId: number | null, retry: number) {
-  const { current } = useMetaprojectSession();
+  const { current, chatGeneration } = useMetaprojectSession();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [active, setActive] = useState<Channel | null>(null);
   const [loading, setLoading] = useState(true);
@@ -129,7 +129,7 @@ function useChannels(epoch: number, assignedId: number | null, retry: number) {
       setActive((prior) => next.find((c) => c.id === prior?.id) ?? next.find((c) => assignedId !== null && c.project_id === assignedId) ?? next.find((c) => c.project_id === null) ?? next[0] ?? null);
     }).catch(() => { if (valid()) setError(true); }).finally(() => { if (valid()) setLoading(false); });
     return () => { live = false; };
-  }, [current, epoch, assignedId, retry]);
+  }, [current, epoch, assignedId, retry, chatGeneration]);
   return { channels, active, setActive, loading, error };
 }
 

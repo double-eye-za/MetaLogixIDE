@@ -8,7 +8,8 @@ import { failureCopy, mpButton, mpInput, persistenceCopy } from './messages';
 type SignedIn = Extract<MetaprojectSessionSnapshot, { phase: 'signed-in' }>;
 type SignedOut = Extract<MetaprojectSessionSnapshot, { phase: 'signed-out' }>;
 type Resume = (snapshot: SignedIn) => void;
-type Prompt = { label: string; resume?: Resume; onCancel?: () => void; opener: HTMLElement | null; attemptId?: string; origin: string };
+type PromptKind = 'user' | 'startup';
+type Prompt = { label: string; resume?: Resume; onCancel?: () => void; opener: HTMLElement | null; attemptId?: string; origin: string; kind: PromptKind };
 type PromptState = Pick<ReturnType<typeof useSnapshot>, 'current' | 'accept' | 'version'>;
 type AccountCommand = 'metaproject:session-origin' | 'metaproject:session-logout' | 'metaproject:session-retry';
 type SessionContext = {
@@ -74,22 +75,28 @@ function useSignInPrompt(account: ReturnType<typeof useSnapshot>) {
     queueMicrotask(() => { if (!active.current && entry.opener?.isConnected) entry.opener.focus(); });
   }, [accept, refresh, version]);
 
-  const request = useCallback((label: string, resume?: Resume, onCancel?: () => void) => {
+  const open = useCallback((kind: PromptKind) => (label: string, resume?: Resume, onCancel?: () => void) => {
     const now = current();
     if (now?.phase === 'signed-in') { resume?.(now); return; }
-    if (!now?.origin || now.phase !== 'signed-out' || active.current) return;
+    if (!now?.origin || now.phase !== 'signed-out') return;
+    // A user-initiated request always wins over a passive startup prompt: the user clicked something expecting a resume,
+    // so dismiss the startup prompt first and install this one.
+    if (active.current && !(kind === 'user' && active.current.kind === 'startup')) return;
+    if (active.current) dismiss(active.current, true);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const entry: Prompt = { label, resume, onCancel, opener, origin: now.origin };
+    const entry: Prompt = { label, resume, onCancel, opener, origin: now.origin, kind };
     active.current = entry;
     setError(null);
     setPrompt(entry);
     return () => dismiss(entry, true);
   }, [current, dismiss]);
+  const request = useCallback((label: string, resume?: Resume, onCancel?: () => void) => open('user')(label, resume, onCancel), [open]);
+  const requestStartup = useCallback((onCancel?: () => void) => open('startup')('Metaproject sign-in', undefined, onCancel), [open]);
 
   const submit = (form: HTMLFormElement) => submitSignIn(form, { current, accept, version }, {
     active, dismiss, setBusy, setError,
   });
-  return { prompt, request, dismiss, submit, busy, error };
+  return { prompt, request, requestStartup, dismiss, submit, busy, error };
 }
 
 type PromptActions = {
@@ -146,10 +153,22 @@ function loginFromForm(form: HTMLFormElement, attemptId: string, epoch: number) 
 export function MetaprojectSessionProvider({ children }: { children: ReactNode }) {
   const account = useSnapshot();
   const { accept, current, version, snapshot, refresh, statusError, chatGeneration } = account;
-  const { prompt, request, dismiss, submit, busy, error } = useSignInPrompt(account);
+  const { prompt, request, requestStartup, dismiss, submit, busy, error } = useSignInPrompt(account);
+  // Dismissed once in this launch: the auto-prompt on startup should not come back on its own after the user says "Not now".
+  // Reset on next app launch — the user explicitly chose a per-launch dismiss scope.
+  const startupPromptDismissed = useRef(false);
   useLayoutEffect(() => {
     if (prompt && snapshot?.origin !== prompt.origin) dismiss(prompt, true);
   }, [prompt, snapshot?.origin, dismiss]);
+  // Auto-open the sign-in dialog once at startup when the user is signed-out with a configured origin, so chat is live on launch
+  // instead of surfacing "Could not load chat channels" later. Skipped once the user dismisses it this launch, or while a
+  // prompt is already open, or while the session is restoring/signing-in.
+  useEffect(() => {
+    if (startupPromptDismissed.current) return;
+    if (prompt !== null) return;
+    if (!snapshot || snapshot.phase !== 'signed-out' || !snapshot.origin) return;
+    requestStartup(() => { startupPromptDismissed.current = true; });
+  }, [snapshot, prompt, requestStartup]);
   const command: SessionContext['command'] = async (channel, input) => {
     const before = version.current;
     try {
@@ -268,12 +287,12 @@ function SignInDialog({ label, origin, busy, error, onCancel, onSubmit }: SignIn
       <fieldset disabled={busy} className="space-y-3">
         <label className="block text-sm">Username or email<input className={mpInput} name="username" autoComplete="username" required maxLength={254} /></label>
         <label className="block text-sm">Password<input className={mpInput} name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" /> Remember me on this device</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" defaultChecked /> Remember me on this device</label>
       </fieldset>
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Signing in…</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={mpButton} onClick={onCancel} ref={cancel}>Cancel</button>
+        <button type="button" className={mpButton} onClick={onCancel} ref={cancel}>Not now</button>
         <button type="submit" className={mpButton} disabled={busy}>Sign in</button>
       </div>
     </form>
