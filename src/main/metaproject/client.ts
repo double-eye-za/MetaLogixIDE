@@ -10,7 +10,7 @@ const id = z.number().int().positive();
 const channel = z.object({ id, project_id: id.nullable(), name: z.string().max(1024), is_private: z.boolean() });
 const user = z.object({ id, username: z.string().max(254), display_name: z.string().nullish().transform(value => value ?? undefined), avatar_url: z.string().max(4096).nullish().transform(value => value ?? null) });
 const attachment = z.object({ id, filename: z.string().max(1024), file_size: z.number().int().nonnegative(), mime_type: z.string().max(256).nullish() });
-const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(attachment).optional() });
+const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(attachment).optional(), pinned_at: z.string().max(128).nullish() });
 const channels = z.object({ success: z.literal(true), channels: z.array(channel) });
 const createdChannel = z.object({ success: z.literal(true), channel: channel.passthrough() });
 const messages = z.object({ success: z.literal(true), messages: z.array(message) });
@@ -246,6 +246,15 @@ export class MetaprojectClient {
     const reply = await this.read(path, schema, { method: 'POST', json: { message: input.message, parent_message_id: input.parentMessageId ?? null } });
     if (reply.message.channel_id !== input.channelId) throw new WebFailure('protocol');
     return { messageId: reply.message.id };
+  }
+
+  /** Pin or unpin one message. Server emits `chat.message.pinned` on success and returns the updated message. */
+  async pinMessage(input: { projectId: number; channelId: number; messageId: number; pinned: boolean }): Promise<{ pinned: boolean }> {
+    const schema = z.object({ id, channel_id: id, pinned_at: z.string().max(128).nullish() });
+    const path = `/api/projects/${input.projectId}/chat/channels/${input.channelId}/messages/${input.messageId}/pin/`;
+    const reply = await this.read(path, schema, { method: 'POST', json: { pinned: input.pinned } });
+    if (reply.channel_id !== input.channelId || reply.id !== input.messageId) throw new WebFailure('protocol');
+    return { pinned: reply.pinned_at != null };
   }
 
   /** Upload one file as a multipart POST to an existing message; server emits the chat.message.attachment event. */

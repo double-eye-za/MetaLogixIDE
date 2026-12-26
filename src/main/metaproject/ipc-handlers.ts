@@ -257,6 +257,7 @@ function registerChatMutations(chat: ReturnType<typeof chatHandlers>): void {
   chat('metaproject:mark-read', z.strictObject({ ...chatProject, lastMessageId: positive }), (client, input) => client.mutateChat({ ...input, kind: 'mark-read' }));
   chat('metaproject:edit-message', z.strictObject({ ...chatWithMessage, message: chatMessage }), (client, input) => client.mutateChat({ ...input, kind: 'edit' }));
   chat('metaproject:delete-message', z.strictObject(chatWithMessage), (client, input) => client.mutateChat({ ...input, kind: 'delete' }));
+  chat('metaproject:pin-message', z.strictObject({ ...chatWithMessage, pinned: z.boolean() }), (client, input) => client.pinMessage({ projectId: input.projectId, channelId: input.channelId, messageId: input.messageId, pinned: input.pinned }));
 }
 
 function writeAttachment(bytes: Buffer, filename: string): string {

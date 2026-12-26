@@ -290,6 +290,26 @@ it('sanitizes filename quotes/CRLF and falls back to application/octet-stream fo
   expect(body).toContain('Content-Type: application/octet-stream');
 });
 
+it('pinMessage POSTs the pin state and reports the resulting pinned flag', async () => {
+  const { client, request, controller, cookies } = clientPort();
+  try {
+    cookies.mockImplementation(async (query) => {
+      if (query.name === 'csrf_token') return [{ name: 'csrf_token', value: 'csrf-pin', httpOnly: false, sameSite: 'lax' }];
+      return [{ name: 'session', value: 'fake', httpOnly: true, sameSite: 'lax' }];
+    });
+    // pin: server returns the pinned message
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ id: 12, channel_id: 6, pinned_at: '2026-12-26T00:00:00Z' })) });
+    await expect(client.pinMessage({ projectId: 4, channelId: 6, messageId: 12, pinned: true })).resolves.toEqual({ pinned: true });
+    expect(request.mock.calls[0]![0]).toMatchObject({ path: '/api/projects/4/chat/channels/6/messages/12/pin/', method: 'POST', json: { pinned: true } });
+    // unpin: server returns pinned_at=null
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ id: 12, channel_id: 6, pinned_at: null })) });
+    await expect(client.pinMessage({ projectId: 4, channelId: 6, messageId: 12, pinned: false })).resolves.toEqual({ pinned: false });
+    // Wrong channel back from the server → protocol failure
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ id: 12, channel_id: 99, pinned_at: null })) });
+    await expect(client.pinMessage({ projectId: 4, channelId: 6, messageId: 12, pinned: true })).rejects.toMatchObject({ reason: 'protocol' });
+  } finally { controller.abort(); }
+});
+
 it('uploadAttachment posts multipart to the per-message attachment route and parses the server ack', async () => {
   const { client, request, controller, cookies } = clientPort();
   try {

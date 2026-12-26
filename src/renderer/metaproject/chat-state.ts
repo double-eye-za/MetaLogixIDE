@@ -202,6 +202,7 @@ const wireMessage = z.object({ id, channel_id: id, project_id: id.nullish(), use
   user: z.object({ id, username: z.string(), display_name: z.string().optional(), avatar_url: z.string().nullish() }).nullish(),
   message: z.string(), created_at: z.string(), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(),
   attachments: z.array(z.object({ id, filename: z.string(), file_size: z.number(), mime_type: z.string().nullish() })).optional(),
+  pinned_at: z.string().nullish(),
 });
 const messagePayload = z.object({ channel_id: id, message: wireMessage });
 const deletePayload = z.object({ channel_id: id, message_id: id });

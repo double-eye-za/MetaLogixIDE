@@ -587,10 +587,19 @@ function MessageRow({ m, grouped, mine, scope, refresh }: { m: Msg; grouped: boo
   const t = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const name = authorLabel(m);
   const color = userColor(m.user_id);
+  const pinned = m.pinned_at != null;
 
   const canEditOrDelete = mine && !m.deleted && draft === null && scope !== undefined;
+  const canPin = !m.deleted && draft === null && scope !== undefined;
+  const togglePin = async () => {
+    if (!scope) return;
+    try {
+      await api.invoke('metaproject:pin-message', { projectId: scope.projectId, channelId: scope.channelId, messageId: m.id, pinned: !pinned, epoch: scope.epoch });
+      refresh();
+    } catch { toast(pinned ? 'Could not unpin the message' : 'Could not pin the message', { kind: 'error' }); }
+  };
   return (
-    <div className={`group flex gap-2.5 px-4 ${grouped ? 'py-0.5' : 'pt-2 pb-0.5'} hover:bg-[--chat-row-hover] rounded-sm relative`}>
+    <div className={`group flex gap-2.5 px-4 ${grouped ? 'py-0.5' : 'pt-2 pb-0.5'} hover:bg-[--chat-row-hover] rounded-sm relative ${pinned ? 'bg-[--accent]/5' : ''}`}>
       {/* Avatar column — real avatar on lead row, timestamp on grouped rows. */}
       <div className="w-8 shrink-0 flex justify-center">
         {grouped ? (
@@ -610,6 +619,7 @@ function MessageRow({ m, grouped, mine, scope, refresh }: { m: Msg; grouped: boo
           <div className="flex items-baseline gap-2 leading-none">
             <span className="text-[13px] font-semibold" style={{ color: mine ? 'var(--accent)' : undefined }}>{name}</span>
             <span className="text-[10px] text-[--text-muted] font-mono">{t}</span>
+            {pinned && <span aria-label="Pinned message" title="Pinned" className="text-[10px] text-[--accent]">📌</span>}
           </div>
         )}
         {draft !== null ? (
@@ -651,22 +661,36 @@ function MessageRow({ m, grouped, mine, scope, refresh }: { m: Msg; grouped: boo
           </>
         )}
       </div>
-      {canEditOrDelete && (
+      {(canEditOrDelete || canPin) && (
         <div className="absolute top-1 right-3 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 bg-[--panel-strong] border border-[--border] rounded-md px-1 py-0.5">
-          <button
-            onClick={() => change(m.message)}
-            title="Edit"
-            className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--text] hover:bg-[--panel]"
-          >
-            <EditIcon />
-          </button>
-          <button
-            onClick={() => void remove()}
-            title="Delete"
-            className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--danger] hover:bg-[--panel]"
-          >
-            <DeleteIcon />
-          </button>
+          {canPin && (
+            <button
+              onClick={() => void togglePin()}
+              title={pinned ? 'Unpin' : 'Pin'}
+              aria-label={pinned ? 'Unpin message' : 'Pin message'}
+              className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--accent] hover:bg-[--panel]"
+            >
+              📌
+            </button>
+          )}
+          {canEditOrDelete && (
+            <>
+              <button
+                onClick={() => change(m.message)}
+                title="Edit"
+                className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--text] hover:bg-[--panel]"
+              >
+                <EditIcon />
+              </button>
+              <button
+                onClick={() => void remove()}
+                title="Delete"
+                className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--danger] hover:bg-[--panel]"
+              >
+                <DeleteIcon />
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

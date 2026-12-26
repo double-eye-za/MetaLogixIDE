@@ -530,6 +530,8 @@ export interface IpcContract extends MetaprojectIpc {
         parent_message_id: number | null;
         is_deleted?: boolean;
         attachments?: Array<{ id: number; filename: string; file_size: number; mime_type?: string | null }>;
+        /** ISO timestamp when the message was pinned, or null/undefined when not pinned. */
+        pinned_at?: string | null;
       }>;
     };
   };
@@ -541,6 +543,8 @@ export interface IpcContract extends MetaprojectIpc {
   'metaproject:mark-read':      { request: { projectId: number; channelId: number; lastMessageId: number; epoch: number }; response: { ok: true } };
   'metaproject:edit-message':   { request: { projectId: number; channelId: number; messageId: number; message: string; epoch: number }; response: { ok: true } };
   'metaproject:delete-message': { request: { projectId: number; channelId: number; messageId: number; epoch: number }; response: { ok: true } };
+  /** Pin or unpin one message on its channel. `pinned` is the new state. */
+  'metaproject:pin-message':    { request: { projectId: number; channelId: number; messageId: number; pinned: boolean; epoch: number }; response: { pinned: boolean } };
   /**
    * Downloads a chat message attachment to the user's Downloads folder and
    * returns the absolute path we wrote to. Adds a ` (N)` suffix if the file
