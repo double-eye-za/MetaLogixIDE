@@ -23,10 +23,13 @@ interface Props {
   assignment: Load<MetaprojectAssignment>;
   compact?: boolean;
   onDismiss?: () => void;
+  /** Channel id another surface (e.g. BranchesPanel) asked us to open — activated once, then cleared via onChannelOpened. */
+  openChannelId?: number | null;
+  onChannelOpened?: () => void;
 }
 
 /** Keeps only the current account's Chat data mounted. An unlinked folder can still use global rooms. */
-export function ChatTab({ projectId, assignment, compact = false, onDismiss }: Props) {
+export function ChatTab({ projectId, assignment, compact = false, onDismiss, openChannelId = null, onChannelOpened }: Props) {
   const { snapshot } = useMetaprojectSession();
   const signIn = useSignInIntent(projectId);
   const [deferredProject, setDeferredProject] = useState<number | null>(null);
@@ -36,13 +39,22 @@ export function ChatTab({ projectId, assignment, compact = false, onDismiss }: P
       <AccountStatus onSignIn={() => signIn('Open Chat', () => setDeferredProject(null), () => setDeferredProject(projectId))} />}
     {onDismiss && <button className={mpButton} onClick={onDismiss}>Close Chat</button>}
   </div>;
-  return <ActiveChat key={`${snapshot.epoch}:${projectId}:${linked?.revision ?? ''}`} status={snapshot} projectId={projectId} numericMpId={linked?.remoteId ?? null} compact={compact} />;
+  return <ActiveChat key={`${snapshot.epoch}:${projectId}:${linked?.revision ?? ''}`} status={snapshot} projectId={projectId} numericMpId={linked?.remoteId ?? null} compact={compact} openChannelId={openChannelId} onChannelOpened={onChannelOpened} />;
 }
 
-interface ActiveProps { status: SignedIn; projectId: number; numericMpId: number | null; compact: boolean }
+interface ActiveProps { status: SignedIn; projectId: number; numericMpId: number | null; compact: boolean; openChannelId?: number | null; onChannelOpened?: () => void }
 
-function ActiveChat({ status, projectId, numericMpId, compact }: ActiveProps) {
+function ActiveChat({ status, projectId, numericMpId, compact, openChannelId = null, onChannelOpened }: ActiveProps) {
   const rooms = useChatState(status, numericMpId);
+  // When a sibling view (BranchesPanel today) asks us to open a specific channel, pick it up as soon as the channel is
+  // present in the list, then tell the host to clear so re-entering Chat doesn't force-reactivate the same channel.
+  useEffect(() => {
+    if (openChannelId == null) return;
+    const match = rooms.channels.find((c) => c.id === openChannelId);
+    if (!match) return;
+    rooms.setActive(match);
+    onChannelOpened?.();
+  }, [openChannelId, rooms, onChannelOpened]);
   return <div className="h-full flex flex-col min-h-0">
     {numericMpId === null && projectId > 0 && <AssignmentPanel projectId={projectId} compact />}
     <div className={`flex-1 min-h-0 ${compact ? 'flex flex-col' : 'flex'}`}>

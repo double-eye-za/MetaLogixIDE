@@ -241,6 +241,9 @@ function MainApp() {
   // (or signing out) resets the badge so one user's unread doesn't follow another in.
   const accountEpoch = account?.phase === 'signed-in' ? account.epoch : null;
   const [unread, setUnread] = useState<{ epoch: number; count: number } | null>(null);
+  // Channel the BranchesPanel asked us to open — ChatTab activates it, then calls back to clear so returning to Chat
+  // another time doesn't force-reopen the same channel over the user's own selection.
+  const [pendingChatChannel, setPendingChatChannel] = useState<number | null>(null);
   const chatUnread = unread && unread.epoch === accountEpoch ? unread.count : 0;
   const [activeView, persistActiveView] = usePersistedState<ActivityView>(
     'metaide.activeView',
@@ -1214,10 +1217,12 @@ function MainApp() {
                           assignment={assignment.state}
                           compact
                           onDismiss={() => setActiveView('projects')}
+                          openChannelId={pendingChatChannel}
+                          onChannelOpened={() => setPendingChatChannel(null)}
                         />
                       )}
                       {activeView === 'git' && <GitPanel projectId={selected?.id ?? null} onOpenInDiff={openInDiff} onOpenProject={pick} />}
-                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} />}
+                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} />}
                       {activeView === 'tasks' && (
                         <TasksPanel
                           projectId={selected?.id ?? null}

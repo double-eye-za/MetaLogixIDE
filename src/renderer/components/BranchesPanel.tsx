@@ -1,17 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@renderer/api';
+import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
+import type { MetaprojectAssignment } from '@shared/metaproject-contract';
+import type { Load } from '@renderer/metaproject/useAssignment';
 import type { BranchOption } from '@shared/worktree-types';
 
-interface Props { projectId: number | null }
+interface Props {
+  projectId: number | null;
+  assignment: Load<MetaprojectAssignment>;
+  /** Fired when the user clicks a channel row; the host switches to the Chat view and activates this channel. */
+  onOpenChannel: (channelId: number) => void;
+}
 
 interface GitStatus { branch: string | null; ahead: number; behind: number; dirty: boolean }
+interface Channel { id: number; project_id: number | null; name: string; is_private: boolean }
 
 /**
- * Branches surface — reads the local git branches in the selected project and shows which one you're on.
- * First step of the Phase A chat+collaboration rework (`docs/superpowers/specs/2026-12-25-ide-chat-collab-design.md`):
- * the branch list is standalone for now; a later pass pulls channels, presence and hand-over into the same panel.
+ * Branches + channels surface — the first concrete step of the chat + collaboration rework
+ * (`docs/superpowers/specs/2026-12-25-ide-chat-collab-design.md`). Shows every local branch in
+ * the selected project (current branch highlighted, in-worktree branches flagged), followed by
+ * every chat channel visible to the signed-in user, grouped by scope. Click a channel to jump to
+ * the Chat tab with that channel active.
  */
-export function BranchesPanel({ projectId }: Props) {
+export function BranchesPanel({ projectId, assignment, onOpenChannel }: Props) {
+  const linked = assignment.kind === 'loaded' && assignment.value.kind === 'linked' ? assignment.value : null;
+  return <div className="h-full flex flex-col text-sm overflow-hidden">
+    <BranchesSection projectId={projectId} />
+    <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
+  </div>;
+}
+
+function BranchesSection({ projectId }: { projectId: number | null }) {
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,8 +62,8 @@ export function BranchesPanel({ projectId }: Props) {
 
   if (projectId == null) return <div className="h-full flex items-center justify-center p-6 text-sm text-[--text-muted] text-center">Open a project to see its branches.</div>;
 
-  return <div className="h-full flex flex-col text-sm">
-    <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-[--border]">
+  return <div className="flex flex-col shrink-0 max-h-[55%] border-b border-[--border]">
+    <div className="px-3 py-2 flex items-center justify-between gap-2">
       <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Branches</span>
       <button type="button" aria-label="Refresh branches" title="Refresh" onClick={() => setRefreshToken((n) => n + 1)}
         className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-xs px-2 focus-visible:ring-2 focus-visible:ring-[--accent]">↻</button>
@@ -55,7 +74,7 @@ export function BranchesPanel({ projectId }: Props) {
     {!loading && !error && branches.length > 0 && <ul className="flex-1 overflow-y-auto py-1" role="list">
       {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} />)}
     </ul>}
-    {!loading && !error && status && <div className="border-t border-[--border] px-3 py-2 text-[11px] text-[--text-muted]">
+    {!loading && !error && status && <div className="px-3 py-2 text-[11px] text-[--text-muted]">
       {status.branch ? <>On <span className="font-mono text-[--text]">{status.branch}</span>{status.dirty ? ' · uncommitted changes' : ''}{status.ahead > 0 ? ` · ${status.ahead} ahead` : ''}{status.behind > 0 ? ` · ${status.behind} behind` : ''}</> : 'Detached HEAD'}
     </div>}
   </div>;
@@ -70,4 +89,75 @@ function BranchRow({ branch, status }: { branch: BranchOption; status: GitStatus
     {isCurrent && <span className="text-[10px] uppercase tracking-wider text-[--accent-soft-text]">current</span>}
     {elsewhere && <span className="text-[10px] text-[--text-muted]" title={`Checked out at ${branch.checkedOutAt}`}>in worktree</span>}
   </li>;
+}
+
+function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: number | null; onOpenChannel: (channelId: number) => void }) {
+  const session = useOptionalMetaprojectSession();
+  const snapshot = session?.snapshot;
+  const signedIn = snapshot?.phase === 'signed-in';
+  const epoch = signedIn ? snapshot.epoch : null;
+  const generation = session?.chatGeneration ?? 0;
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!signedIn || epoch === null) { setChannels([]); setLoading(false); setError(null); return; }
+    let live = true;
+    setLoading(true); setError(null);
+    void api.invoke('metaproject:list-all-channels', { scope: 'all', epoch }).then(({ channels: next }) => {
+      if (!live) return;
+      setChannels(next);
+    }).catch(() => {
+      if (!live) return;
+      setError('Could not load channels. Open Chat to retry.');
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [signedIn, epoch, generation]);
+
+  const groups = useMemo(() => groupChannels(channels, remoteProjectId), [channels, remoteProjectId]);
+
+  return <div className="flex-1 min-h-0 flex flex-col">
+    <div className="px-3 py-2 flex items-center justify-between gap-2">
+      <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Channels</span>
+    </div>
+    {!signedIn && <div className="px-3 py-2 text-[--text-muted] text-xs">Sign in to Metaproject to see channels.</div>}
+    {signedIn && loading && <div className="px-3 py-2 text-[--text-muted] flex items-center gap-2"><span className="mp-spinner" aria-hidden /><span>Loading channels…</span></div>}
+    {signedIn && error && <div role="alert" className="mx-3 my-1 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
+    {signedIn && !loading && !error && groups.every((g) => g.channels.length === 0) && <div className="px-3 py-2 text-[--text-muted] text-xs">No channels yet. Open Chat and press + to create one.</div>}
+    <div className="flex-1 overflow-y-auto">
+      {groups.filter((g) => g.channels.length > 0).map((group) => <ChannelGroup key={group.label} label={group.label} channels={group.channels} onPick={onOpenChannel} />)}
+    </div>
+  </div>;
+}
+
+function ChannelGroup({ label, channels, onPick }: { label: string; channels: Channel[]; onPick: (id: number) => void }) {
+  return <section className="py-1">
+    <div className="px-3 py-1 text-[9px] uppercase tracking-wider text-[--text-muted]">{label}</div>
+    <ul role="list">
+      {channels.map((c) => <li key={c.id}>
+        <button type="button" onClick={() => onPick(c.id)}
+          className="w-full text-left px-3 py-1 flex items-center gap-2 hover:bg-[--surface-hover] focus-visible:ring-2 focus-visible:ring-[--accent] rounded-sm">
+          <span aria-hidden className="text-[--text-muted] text-xs w-3">{c.is_private ? '🔒' : c.project_id === null ? '🌐' : '#'}</span>
+          <span className="font-mono truncate flex-1 text-[--text]" title={c.name}>{c.name}</span>
+        </button>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+function groupChannels(channels: Channel[], remoteProjectId: number | null): Array<{ label: string; channels: Channel[] }> {
+  const thisProject: Channel[] = [];
+  const global: Channel[] = [];
+  const other: Channel[] = [];
+  for (const channel of channels) {
+    if (channel.project_id === null) global.push(channel);
+    else if (remoteProjectId !== null && channel.project_id === remoteProjectId) thisProject.push(channel);
+    else other.push(channel);
+  }
+  return [
+    { label: 'This project', channels: thisProject },
+    { label: 'Global', channels: global },
+    { label: 'Other projects', channels: other },
+  ];
 }
