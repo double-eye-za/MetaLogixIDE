@@ -25,6 +25,7 @@ const APP_CHORDS: ReadonlyMap<string, AppShortcutAction> = new Map<string, AppSh
   ['j', 'toggle-agents-dock'],
   ['shift+a', 'focus-agents-composer'],
   ['shift+c', 'toggle-branches'],
+  ['shift+j', 'open-channel-jumper'],
 ]);
 
 /** The app action for a keydown, or null when the chord is not an app shortcut on `platform`. */

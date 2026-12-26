@@ -39,7 +39,8 @@ export type AppShortcutAction =
   | 'new-terminal-window'
   | 'toggle-agents-dock'
   | 'focus-agents-composer'
-  | 'toggle-branches';
+  | 'toggle-branches'
+  | 'open-channel-jumper';
 export type AppShortcutActionFn = (e: ShortcutKeyLike, platform: ShortcutPlatform) => AppShortcutAction | null;
 export type ShortcutPredicateFn = (e: ShortcutKeyLike, platform: ShortcutPlatform) => boolean;
 
@@ -102,4 +103,5 @@ export const SHORTCUTS = {
   agentsDock: { mod: true, key: 'J' },
   agentsComposer: { mod: true, shift: true, key: 'A' },
   toggleBranches: { mod: true, shift: true, key: 'C' },
+  channelJumper: { mod: true, shift: true, key: 'J' },
 } as const satisfies Record<string, ShortcutDef>;

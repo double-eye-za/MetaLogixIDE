@@ -21,6 +21,7 @@ import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject
 import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
 import { BranchesPanel } from './components/BranchesPanel';
+import { ChannelJumper } from './components/ChannelJumper';
 import { GitPanel } from './components/GitPanel';
 import { Settings } from './components/Settings';
 import { ProjectSettingsTab } from './components/ProjectSettingsTab';
@@ -245,6 +246,7 @@ function MainApp() {
   // Channel the BranchesPanel asked us to open — ChatTab activates it, then calls back to clear so returning to Chat
   // another time doesn't force-reopen the same channel over the user's own selection.
   const [pendingChatChannel, setPendingChatChannel] = useState<number | null>(null);
+  const [channelJumperOpen, setChannelJumperOpen] = useState(false);
   const chatUnread = unread && unread.epoch === accountEpoch ? unread.count : 0;
   const [activeView, persistActiveView] = usePersistedState<ActivityView>(
     'metaide.activeView',
@@ -839,6 +841,7 @@ function MainApp() {
         setAgentsComposerFocusTick((t) => t + 1);
       },
       'toggle-branches': () => setActiveView(activeViewRef.current === 'branches' ? 'projects' : 'branches'),
+      'open-channel-jumper': () => setChannelJumperOpen(true),
     };
     function onKey(e: KeyboardEvent) {
       if (shortcutsBlockedRef.current) return;
@@ -879,7 +882,7 @@ function MainApp() {
       }
       const action = appShortcutAction(e, platform);
       if (action) { e.preventDefault(); runAppShortcut[action](); }
-      if (e.key === 'Escape')                            { setSettingsOpen(false); setPaletteRequest(null); setNewProjectOpen(false); setHelpOpen(false); setSearchOpen(false); setPromptsOpen(false); setScrollbackOpen(false); }
+      if (e.key === 'Escape')                            { setSettingsOpen(false); setPaletteRequest(null); setNewProjectOpen(false); setHelpOpen(false); setSearchOpen(false); setPromptsOpen(false); setScrollbackOpen(false); setChannelJumperOpen(false); }
     }
     function ghosttyAppKey(e: KeyboardEvent): boolean {
       return e.target instanceof Element && !!e.target.closest(GHOSTTY_HOST_SELECTOR) &&
@@ -1565,6 +1568,10 @@ function MainApp() {
         activeShell={localWorkspaceProject ? { projectId: localWorkspaceProject.id, shellIndex: activeShellIndex } : null}
         activeShellLabel={localWorkspaceProject ? `${localWorkspaceProject.name} · shell ${activeShellIndex}` : undefined}
       />
+      {channelJumperOpen && <ChannelJumper
+        onPickChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }}
+        onClose={() => setChannelJumperOpen(false)}
+      />}
       <ScrollbackSearch
         open={scrollbackOpen}
         onClose={() => setScrollbackOpen(false)}
