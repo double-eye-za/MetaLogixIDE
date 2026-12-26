@@ -194,6 +194,10 @@ function registerChatHandlers(binder: Binder, session: SessionService): void {
   chat('metaproject:list-all-channels', z.strictObject({ epoch, scope: z.union([z.enum(['all', 'global']), positive]) }), async (client, input) => ({ channels: await client.listAllChannels(input.scope) }));
   chat('metaproject:list-messages', z.strictObject({ ...chatChannel, projectId: positive, limit: positive.max(100).optional() }), async (client, input) => ({ messages: await client.listMessages(input.projectId, input.channelId, input.limit ?? 50) }));
   chat('metaproject:list-users', z.strictObject({ epoch }), async client => ({ users: await client.listUsers() }));
+  chat('metaproject:create-channel', z.strictObject({ epoch, projectId: positive.nullable(), name: z.string().min(1).max(80), description: z.string().max(255).optional(), isPrivate: z.boolean().optional() }), async (client, input) => {
+    const channel = await client.createChannel({ projectId: input.projectId, name: input.name, description: input.description, isPrivate: input.isPrivate });
+    return { channel: { id: channel.id, project_id: channel.project_id, name: channel.name, is_private: channel.is_private } };
+  });
   registerAttachmentHandler(chat);
   registerChatMutations(chat);
 }

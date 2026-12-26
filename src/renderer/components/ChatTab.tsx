@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import { AccountStatus, useMetaprojectSession, useSignInIntent } from '@renderer/metaproject/session';
 import { AssignmentPanel } from '@renderer/metaproject/AssignmentPanel';
-import { mpButton, persistenceCopy } from '@renderer/metaproject/messages';
+import { ModalFrame } from '@renderer/components/ModalFrame';
+import { mpButton, mpInput, persistenceCopy } from '@renderer/metaproject/messages';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import { useChatComposer, useChatHistory, useChatState, useCurrentChat, useMessageEdit, type Attachment, type Channel, type ChatScope, type ChatSendScope, type Message as Msg, type SignedIn } from '@renderer/metaproject/chat-state';
 import { SHORTCUT_COPY } from '@renderer/shortcut-copy';
@@ -56,40 +57,108 @@ type WorkspaceProps = { rooms: Rooms; status: SignedIn; numericMpId: number | nu
 function ChatWorkspace({ rooms, status, numericMpId, compact }: WorkspaceProps) {
   const history = useChatHistory(rooms, status, maybeNotify);
   return <>
-    <ChannelNavigation rooms={rooms} numericMpId={numericMpId} compact={compact} unreadByChannel={history.unread} />
+    <ChannelNavigation rooms={rooms} numericMpId={numericMpId} compact={compact} unreadByChannel={history.unread} status={status} />
     <ChatConversation key={rooms.active?.id} rooms={rooms} status={status} compact={compact} history={history} />
   </>;
 }
 
-type NavigationProps = Pick<WorkspaceProps, 'rooms' | 'numericMpId' | 'compact'> & { unreadByChannel: Record<number, number> };
+type NavigationProps = Pick<WorkspaceProps, 'rooms' | 'numericMpId' | 'compact'> & { unreadByChannel: Record<number, number>; status: SignedIn };
 
-function ChannelNavigation({ rooms, numericMpId, compact, unreadByChannel }: NavigationProps) {
-  const { channels, active: activeChannel, setActive: setActiveChannel, loading: loadingChannels, error: channelError, projectNames } = rooms;
+function ChannelNavigation({ rooms, numericMpId, compact, unreadByChannel, status }: NavigationProps) {
+  const { channels, active: activeChannel, setActive: setActiveChannel, loading: loadingChannels, error: channelError, projectNames, reload } = rooms;
+  const [creatingChannel, setCreatingChannel] = useState(false);
   const { thisProject, global, other } = groupChannels(channels, numericMpId);
   const groups = [
     { label: 'This project', channels: thisProject }, { label: 'Global', channels: global },
     { label: 'Other projects', channels: other, projectNames },
   ].filter((group) => group.channels.length > 0);
   const empty = channels.length === 0;
-  if (!compact) return <aside className="w-52 shrink-0 overflow-y-auto border-r border-[--border] py-2 px-1 text-sm bg-[--panel]/40">
-    <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Channels</div>
-    {empty && loadingChannels && <div className="px-3 py-2 text-[--text-muted] flex items-center gap-2">
-      <span className="mp-spinner" aria-hidden /><span>Loading…</span>
-    </div>}
-    {empty && !loadingChannels && !channelError && <div className="px-3 py-2 text-[--text-muted]">No channels yet.</div>}
-    {groups.map((group) => <ChannelGroup key={group.label} {...group} activeId={activeChannel?.id ?? null} onPick={setActiveChannel} unread={unreadByChannel} />)}
-  </aside>;
-  return <div className="px-3 py-2 border-b border-[--border] bg-[--panel]/40 shrink-0 flex items-center gap-2">
-    <select aria-label="Chat channel" value={activeChannel?.id ?? ''} disabled={empty || loadingChannels}
-      onChange={(e) => { const channel = channels.find(({ id }) => id === Number(e.target.value)); if (channel) setActiveChannel(channel); }}
-      className="flex-1 bg-[--panel-strong] border border-[--border] rounded-md px-2 py-1 text-sm outline-none focus:ring-1 focus:ring-[--accent]/60">
-      {empty && loadingChannels && <option>Loading…</option>}
-      {empty && !loadingChannels && !channelError && <option>No channels</option>}
-      {groups.map(({ label, channels: options, projectNames: names }) => <optgroup key={label} label={label}>
-        {options.map((channel) => <option key={channel.id} value={channel.id}>{channelOption(channel, unreadByChannel[channel.id] ?? 0, names)}</option>)}
-      </optgroup>)}
-    </select>
-  </div>;
+  const dialog = creatingChannel ? <NewChannelDialog defaultProjectId={numericMpId} status={status} onClose={() => setCreatingChannel(false)} onCreated={(channel) => {
+    setCreatingChannel(false);
+    reload();
+    setActiveChannel(channel);
+  }} /> : null;
+  if (!compact) return <>
+    <aside className="w-52 shrink-0 overflow-y-auto border-r border-[--border] py-2 px-1 text-sm bg-[--panel]/40">
+      <div className="px-3 py-1 flex items-center justify-between gap-2">
+        <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Channels</span>
+        <button type="button" aria-label="New channel" title="New channel" onClick={() => setCreatingChannel(true)}
+          className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-sm leading-none focus-visible:ring-2 focus-visible:ring-[--accent]">+</button>
+      </div>
+      {empty && loadingChannels && <div className="px-3 py-2 text-[--text-muted] flex items-center gap-2">
+        <span className="mp-spinner" aria-hidden /><span>Loading…</span>
+      </div>}
+      {empty && !loadingChannels && !channelError && <div className="px-3 py-2 text-[--text-muted]">No channels yet.</div>}
+      {groups.map((group) => <ChannelGroup key={group.label} {...group} activeId={activeChannel?.id ?? null} onPick={setActiveChannel} unread={unreadByChannel} />)}
+    </aside>
+    {dialog}
+  </>;
+  return <>
+    <div className="px-3 py-2 border-b border-[--border] bg-[--panel]/40 shrink-0 flex items-center gap-2">
+      <select aria-label="Chat channel" value={activeChannel?.id ?? ''} disabled={empty || loadingChannels}
+        onChange={(e) => { const channel = channels.find(({ id }) => id === Number(e.target.value)); if (channel) setActiveChannel(channel); }}
+        className="flex-1 bg-[--panel-strong] border border-[--border] rounded-md px-2 py-1 text-sm outline-none focus:ring-1 focus:ring-[--accent]/60">
+        {empty && loadingChannels && <option>Loading…</option>}
+        {empty && !loadingChannels && !channelError && <option>No channels</option>}
+        {groups.map(({ label, channels: options, projectNames: names }) => <optgroup key={label} label={label}>
+          {options.map((channel) => <option key={channel.id} value={channel.id}>{channelOption(channel, unreadByChannel[channel.id] ?? 0, names)}</option>)}
+        </optgroup>)}
+      </select>
+      <button type="button" aria-label="New channel" title="New channel" onClick={() => setCreatingChannel(true)}
+        className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-sm leading-none px-2 focus-visible:ring-2 focus-visible:ring-[--accent]">+</button>
+    </div>
+    {dialog}
+  </>;
+}
+
+interface NewChannelDialogProps { defaultProjectId: number | null; status: SignedIn; onClose: () => void; onCreated: (channel: Channel) => void }
+
+function NewChannelDialog({ defaultProjectId, status, onClose, onCreated }: NewChannelDialogProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const name = String(data.get('name') ?? '').trim();
+    const description = String(data.get('description') ?? '').trim();
+    const scope = String(data.get('scope') ?? 'project');
+    const isPrivate = data.get('private') === 'on';
+    if (!name) { setError('Pick a channel name first.'); return; }
+    setBusy(true); setError(null);
+    try {
+      const { channel } = await api.invoke('metaproject:create-channel', {
+        epoch: status.epoch,
+        projectId: scope === 'project' ? defaultProjectId : null,
+        name, description: description || undefined, isPrivate,
+      });
+      onCreated(channel);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Could not create channel.');
+      setBusy(false);
+    }
+  };
+  return <ModalFrame testId="new-channel" tier="blocking" motion="none" layerClassName="flex items-center justify-center p-4" onDismiss={onClose}>
+    <form role="dialog" aria-modal="true" aria-label="Create a channel" onSubmit={submit}
+      className="modal-sheet w-[380px] max-w-full space-y-3 p-5 text-[--text]">
+      <h2 className="font-semibold">New channel</h2>
+      <fieldset disabled={busy} className="space-y-3">
+        <label className="block text-sm">Name<input className={mpInput} name="name" required maxLength={80} autoFocus placeholder="e.g. frontend" /></label>
+        <label className="block text-sm">Description (optional)<input className={mpInput} name="description" maxLength={255} placeholder="What this channel is for" /></label>
+        <div className="space-y-1 text-sm">
+          <div className="text-[--text-muted] text-xs">Scope</div>
+          <label className="flex items-center gap-2"><input type="radio" name="scope" value="project" defaultChecked disabled={defaultProjectId === null} /> This project{defaultProjectId === null ? ' (unavailable — folder not linked)' : ''}</label>
+          <label className="flex items-center gap-2"><input type="radio" name="scope" value="global" defaultChecked={defaultProjectId === null} /> Global (visible to the whole workspace)</label>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="private" /> Private — only members can see it</label>
+      </fieldset>
+      {error && <p role="alert" className="text-sm text-[--danger]">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={mpButton} onClick={onClose}>Cancel</button>
+        <button type="submit" className={mpButton} disabled={busy}>{busy ? 'Creating…' : 'Create'}</button>
+      </div>
+    </form>
+  </ModalFrame>;
 }
 
 function channelOption(channel: Channel, unread: number, projectNames?: Record<number, string>) {

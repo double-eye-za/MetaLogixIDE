@@ -11,6 +11,7 @@ const channel = z.object({ id, project_id: id.nullable(), name: z.string().max(1
 const user = z.object({ id, username: z.string().max(254), display_name: z.string().nullish().transform(value => value ?? undefined), avatar_url: z.string().max(4096).nullish().transform(value => value ?? null) });
 const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(z.object({ id, filename: z.string().max(1024), file_size: z.number().int().nonnegative(), mime_type: z.string().max(256).nullish() })).optional() });
 const channels = z.object({ success: z.literal(true), channels: z.array(channel) });
+const createdChannel = z.object({ success: z.literal(true), channel: channel.passthrough() });
 const messages = z.object({ success: z.literal(true), messages: z.array(message) });
 const users = z.object({ success: z.literal(true), users: z.array(user.pick({ id: true, username: true })) });
 const project = z.object({ success: z.literal(true), project: metaprojectRemoteProject });
@@ -232,6 +233,11 @@ export class MetaprojectClient {
   async listMessages(projectId: number, channelId: number, limit: number): Promise<z.output<typeof messages>['messages']> { return (await this.read(`/api/projects/${projectId}/chat/channels/${channelId}/messages/?limit=${limit}`, messages)).messages; }
   /** Read user summaries for Chat mentions. */
   async listUsers(): Promise<z.output<typeof users>['users']> { return (await this.read('/api/users', users)).users; }
+  /** Create a Chat channel. A null projectId creates a global/workspace channel; a number scopes it to that project. */
+  async createChannel(input: { projectId: number | null; name: string; description?: string; isPrivate?: boolean }): Promise<z.output<typeof createdChannel>['channel']> {
+    const payload = await this.read('/api/chat/channels/', createdChannel, { json: { name: input.name, description: input.description ?? '', is_private: input.isPrivate ?? false, project_id: input.projectId } });
+    return payload.channel;
+  }
   /** Download bounded binary data without following redirects. */
   async fetchAttachment(projectId: number, attachmentId: number): Promise<Buffer> {
     const { origin, request, signal } = this.options;

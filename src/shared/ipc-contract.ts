@@ -534,6 +534,8 @@ export interface IpcContract extends MetaprojectIpc {
     };
   };
   'metaproject:join-channel':   { request: { channelId: number; epoch: number }; response: { ok: true } };
+  /** Creates a new Chat channel. A null projectId creates a global/workspace channel; a number scopes it to that project. */
+  'metaproject:create-channel': { request: { projectId: number | null; name: string; description?: string; isPrivate?: boolean; epoch: number }; response: { channel: { id: number; project_id: number | null; name: string; is_private: boolean } } };
   'metaproject:send-message':   { request: { projectId: number; channelId: number; message: string; parentMessageId?: number | null; epoch: number }; response: { ok: true } };
   'metaproject:send-global-message': { request: { channelId: number; message: string; parentMessageId?: number | null; epoch: number }; response: { submitted: true } };
   'metaproject:mark-read':      { request: { projectId: number; channelId: number; lastMessageId: number; epoch: number }; response: { ok: true } };
