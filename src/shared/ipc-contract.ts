@@ -560,6 +560,20 @@ export interface IpcContract extends MetaprojectIpc {
     request: { projectId: number; channelId: number; messageId: number; path: string; filename: string; mimeType: string; epoch: number };
     response: { attachment: { id: number; filename: string; file_size: number; mime_type?: string | null } };
   };
+  /**
+   * Post one message plus 0-many local-file attachments in a single round trip.
+   * Main sends the message, captures the server-assigned message id, and uploads
+   * each file in order. Partial upload failures leave the message posted and the
+   * caller gets back how many attachments landed.
+   */
+  'metaproject:post-message-with-attachments': {
+    request: {
+      projectId: number; channelId: number; message: string; parentMessageId?: number | null;
+      attachments: Array<{ path: string; filename: string; mimeType: string }>;
+      epoch: number;
+    };
+    response: { messageId: number; uploaded: number };
+  };
 
   /* ─── Prompt library (Claude / CLI snippets) ─── */
   /**

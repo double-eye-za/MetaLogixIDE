@@ -268,18 +268,74 @@ function EmptyChatHistory({ channel, compact }: { channel: Channel | null; compa
             </div>;
 }
 
+interface Attach { readonly id: string; readonly name: string; readonly mimeType: string; readonly path: string; readonly size: number }
+const attachmentCap = 25 * 1024 * 1024;
+
 function ChatRoomComposer({ channel, scope, users, refresh }: { channel: Channel | null; scope: ChatSendScope | undefined; users: Rooms['users']; refresh: () => void }) {
   const composer = useChatComposer(scope, refresh);
-  return <div className="p-2 border-t border-[--border] bg-[--panel]/40">
+  const [pending, setPending] = useState<Attach[]>([]);
+  const [draggingOver, setDraggingOver] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const bundled = scope?.kind === 'project' ? scope.target : null;
+  const canAttach = bundled !== null;
+  const dragCounter = useRef(0);
+
+  const addFiles = (files: FileList | File[]) => {
+    if (!canAttach) return;
+    const next: Attach[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > attachmentCap) { toast(`${file.name} exceeds the 25 MB attachment limit`, { kind: 'error' }); continue; }
+      const path = api.pathForFile(file);
+      if (!path) { toast(`Could not read the dropped file ${file.name}`, { kind: 'error' }); continue; }
+      next.push({ id: `${path}:${file.size}:${file.lastModified}`, name: file.name, mimeType: file.type || 'application/octet-stream', path, size: file.size });
+    }
+    if (next.length) setPending((prior) => [...prior, ...next].slice(0, 10));
+  };
+
+  const submit = async () => {
+    if (submitting) return;
+    const message = composer.value.trim();
+    if (!message) return;
+    if (pending.length === 0 || !bundled) { composer.send(); return; }
+    setSubmitting(true);
+    try {
+      await api.invoke('metaproject:post-message-with-attachments', {
+        projectId: bundled.projectId, channelId: bundled.channelId, message, epoch: scope!.target.epoch,
+        attachments: pending.map((a) => ({ path: a.path, filename: a.name, mimeType: a.mimeType })),
+      });
+      composer.change('');
+      setPending([]);
+      refresh();
+    } catch { toast('Could not send the message with attachments', { kind: 'error' }); }
+    finally { setSubmitting(false); }
+  };
+
+  return <div
+    className={`p-2 border-t border-[--border] bg-[--panel]/40 relative ${draggingOver ? 'ring-2 ring-[--accent]' : ''}`}
+    onDragEnter={canAttach ? (e) => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) { dragCounter.current += 1; setDraggingOver(true); } } : undefined}
+    onDragOver={canAttach ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } } : undefined}
+    onDragLeave={canAttach ? () => { dragCounter.current = Math.max(0, dragCounter.current - 1); if (dragCounter.current === 0) setDraggingOver(false); } : undefined}
+    onDrop={canAttach ? (e) => { e.preventDefault(); dragCounter.current = 0; setDraggingOver(false); if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files); } : undefined}
+  >
+          {pending.length > 0 && <ul className="flex flex-wrap gap-1 pb-1" aria-label="Pending attachments">
+            {pending.map((a) => <li key={a.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[--surface-active] text-xs text-[--text]">
+              <span className="font-mono truncate max-w-[200px]" title={a.name}>{a.name}</span>
+              <button type="button" aria-label={`Remove ${a.name}`} className="opacity-70 hover:opacity-100"
+                onClick={() => setPending((prior) => prior.filter((p) => p.id !== a.id))}>×</button>
+            </li>)}
+          </ul>}
           <MentionComposer
             value={composer.value}
             onChange={composer.change}
-            onSubmit={() => void composer.send()}
-            disabled={!scope}
+            onSubmit={() => void submit()}
+            disabled={!scope || submitting}
             placeholder={channel ? SHORTCUT_COPY.chatPlaceholder(channel.name) : 'Pick a channel first'}
             users={users}
           />
-          <div className="px-1 pt-1 text-[10px] text-[--text-muted] select-none">Enter to send · Shift-Enter for a new line · @ to mention</div>
+          <div className="px-1 pt-1 text-[10px] text-[--text-muted] select-none">
+            Enter to send · Shift-Enter for a new line · @ to mention{canAttach ? ' · drop files to attach' : ''}
+          </div>
         </div>;
 }
 

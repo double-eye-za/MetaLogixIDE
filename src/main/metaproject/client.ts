@@ -239,6 +239,15 @@ export class MetaprojectClient {
     const payload = await this.read('/api/chat/channels/', createdChannel, { json: { name: input.name, description: input.description ?? '', is_private: input.isPrivate ?? false, project_id: input.projectId } });
     return payload.channel;
   }
+  /** Post a text message and return its server-side id. Mirrors mutateChat('send') but keeps the id for attachment flows. */
+  async postMessage(input: { projectId: number; channelId: number; message: string; parentMessageId?: number | null }): Promise<{ messageId: number }> {
+    const schema = z.object({ success: z.literal(true), message: z.object({ id, channel_id: id }) });
+    const path = `/api/projects/${input.projectId}/chat/channels/${input.channelId}/messages/`;
+    const reply = await this.read(path, schema, { method: 'POST', json: { message: input.message, parent_message_id: input.parentMessageId ?? null } });
+    if (reply.message.channel_id !== input.channelId) throw new WebFailure('protocol');
+    return { messageId: reply.message.id };
+  }
+
   /** Upload one file as a multipart POST to an existing message; server emits the chat.message.attachment event. */
   async uploadAttachment(input: { projectId: number; channelId: number; messageId: number; filename: string; mimeType: string; bytes: Buffer }): Promise<z.output<typeof attachment>> {
     const body = buildFilePart('file', input.filename, input.mimeType, input.bytes);

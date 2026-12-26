@@ -219,6 +219,21 @@ function registerAttachmentHandler(chat: ReturnType<typeof chatHandlers>): void 
     const ack = await client.uploadAttachment({ projectId: input.projectId, channelId: input.channelId, messageId: input.messageId, filename: input.filename, mimeType: input.mimeType, bytes });
     return { attachment: { id: ack.id, filename: ack.filename, file_size: ack.file_size, mime_type: ack.mime_type ?? null } };
   });
+  chat('metaproject:post-message-with-attachments', z.strictObject({
+    epoch, projectId: positive, channelId: positive, message: chatMessage, parentMessageId: positive.nullish(),
+    attachments: z.array(z.strictObject({ path: absolutePath, filename: attachmentName, mimeType: mime })).max(10),
+  }), async (client, input, current) => {
+    const { messageId } = await client.postMessage({ projectId: input.projectId, channelId: input.channelId, message: input.message, parentMessageId: input.parentMessageId });
+    if (!current()) throw new WebFailure('stale');
+    let uploaded = 0;
+    for (const att of input.attachments) {
+      if (!current()) break;
+      const bytes = readLocalAttachment(att.path);
+      await client.uploadAttachment({ projectId: input.projectId, channelId: input.channelId, messageId, filename: att.filename, mimeType: att.mimeType, bytes });
+      uploaded += 1;
+    }
+    return { messageId, uploaded };
+  });
 }
 
 const attachmentUploadCap = 25 * 1024 * 1024;
