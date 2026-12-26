@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { MetaprojectAssignment } from '@shared/metaproject-contract';
+import type { Load } from '@renderer/metaproject/useAssignment';
+
+/**
+ * Lock in the Branches panel's two surfaces: the local-branch list it reads from `git:worktrees-branches` + `git:status`,
+ * and the channels list it reads from `metaproject:list-all-channels`. Both share one view, so a single component test
+ * is the right scope — the hook plumbing that feeds them has its own unit coverage elsewhere.
+ */
+
+type Branch = { name: string; checkedOutAt: string | null };
+const branchesByProject: Record<number, Branch[]> = {};
+const statusByProject: Record<number, { isRepo: boolean; branch: string | null; ahead: number; behind: number; dirty: boolean }> = {};
+const channelsResponse: { channels: Array<{ id: number; project_id: number | null; name: string; is_private: boolean }> } = { channels: [] };
+
+vi.mock('@renderer/api', () => ({
+  api: {
+    invoke: vi.fn().mockImplementation(async (ch: string, req: unknown) => {
+      if (ch === 'git:worktrees-branches') {
+        const pid = (req as { projectId: number }).projectId;
+        return { branches: branchesByProject[pid] ?? [] };
+      }
+      if (ch === 'git:status') {
+        const pid = (req as { projectId: number }).projectId;
+        return statusByProject[pid] ?? { isRepo: false, branch: null, ahead: 0, behind: 0, dirty: false };
+      }
+      if (ch === 'metaproject:list-all-channels') return channelsResponse;
+      return {};
+    }),
+    on: vi.fn().mockReturnValue(() => {}),
+  },
+}));
+
+let sessionPhase: 'signed-out' | 'signed-in' = 'signed-in';
+vi.mock('@renderer/metaproject/session', () => {
+  const session = () => ({
+    snapshot: sessionPhase === 'signed-in'
+      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions' }
+      : { phase: 'signed-out' },
+    chatGeneration: 0,
+    current: () => ({ epoch: 1 }),
+  });
+  return {
+    useMetaprojectSession: () => session(),
+    useOptionalMetaprojectSession: () => session(),
+    useSignInIntent: () => () => {},
+    AccountStatus: () => null,
+  };
+});
+
+const { BranchesPanel } = await import('@renderer/components/BranchesPanel');
+
+function linked(remoteId: number): Load<MetaprojectAssignment> {
+  return {
+    kind: 'loaded',
+    value: {
+      kind: 'linked',
+      projectId: 1,
+      localName: 'metaIDE',
+      localPath: '/tmp/metaIDE',
+      remoteId,
+      origin: 'https://projects.metalogix.solutions',
+      revision: '1',
+    } as unknown as MetaprojectAssignment,
+  };
+}
+
+function unlinked(): Load<MetaprojectAssignment> {
+  return { kind: 'loaded', value: { kind: 'unlinked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE', revision: '1' } as unknown as MetaprojectAssignment };
+}
+
+beforeEach(() => {
+  sessionPhase = 'signed-in';
+  for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
+  for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
+  channelsResponse.channels = [];
+});
+afterEach(() => { cleanup(); });
+
+describe('BranchesPanel', () => {
+  it('prompts the user to open a project when none is selected', () => {
+    render(<BranchesPanel projectId={null} assignment={unlinked()} onOpenChannel={() => {}} />);
+    expect(screen.getByText(/Open a project/i)).toBeTruthy();
+  });
+
+  it('renders the local branches with current + elsewhere markers', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: '/tmp/metaIDE-feature-x' },
+      { name: 'old-topic', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 2, behind: 0, dirty: true };
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    expect(screen.getByText('feature/x')).toBeTruthy();
+    expect(screen.getByText('old-topic')).toBeTruthy();
+    expect(screen.getByText(/current/i)).toBeTruthy();
+    expect(screen.getByText(/in worktree/i)).toBeTruthy();
+    // Footer carries the status summary.
+    expect(screen.getByText(/uncommitted changes/i)).toBeTruthy();
+    expect(screen.getByText(/2 ahead/i)).toBeTruthy();
+  });
+
+  it('groups channels by This project / Global / Other projects and fires onOpenChannel on click', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [
+      { id: 10, project_id: 42, name: 'project-chat', is_private: false },
+      { id: 11, project_id: null, name: 'general', is_private: false },
+      { id: 12, project_id: 99, name: 'other-chat', is_private: false },
+    ];
+
+    const opened: number[] = [];
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={(id) => opened.push(id)} />);
+
+    await waitFor(() => expect(screen.getByText('project-chat')).toBeTruthy());
+    expect(screen.getByText('general')).toBeTruthy();
+    expect(screen.getByText('other-chat')).toBeTruthy();
+    expect(screen.getByText(/This project/i)).toBeTruthy();
+    expect(screen.getByText(/^Global$/i)).toBeTruthy();
+    expect(screen.getByText(/Other projects/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('project-chat'));
+    expect(opened).toEqual([10]);
+  });
+
+  it('shows a sign-in hint for the channels section when the user is signed out', async () => {
+    sessionPhase = 'signed-out';
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    expect(screen.getByText(/Sign in to Metaproject/i)).toBeTruthy();
+  });
+});
