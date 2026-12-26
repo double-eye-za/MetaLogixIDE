@@ -250,6 +250,15 @@ export class MetaprojectClient {
     return { messageId: reply.message.id };
   }
 
+  /** Full-text search within one channel. Server trims the query and caps the result count. */
+  async searchChannel(input: { projectId: number; channelId: number; query: string; limit?: number }): Promise<{ query: string; messages: z.output<typeof message>[] }> {
+    const schema = z.object({ query: z.string().max(1024), count: z.number().int().nonnegative(), messages: z.array(message) });
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+    const path = `/api/projects/${input.projectId}/chat/channels/${input.channelId}/search/?q=${encodeURIComponent(input.query)}&limit=${limit}`;
+    const reply = await this.read(path, schema);
+    return { query: reply.query, messages: reply.messages };
+  }
+
   /** Toggle one emoji reaction on a message. Server flips add/remove based on current state and returns the full grouped reactions map. */
   async toggleReaction(input: { projectId: number; channelId: number; messageId: number; emoji: string }): Promise<{ added: boolean; reactions: z.output<typeof reactionsMap> }> {
     const schema = z.object({ message_id: id, added: z.boolean(), reactions: reactionsMap });

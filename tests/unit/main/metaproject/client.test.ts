@@ -290,6 +290,31 @@ it('sanitizes filename quotes/CRLF and falls back to application/octet-stream fo
   expect(body).toContain('Content-Type: application/octet-stream');
 });
 
+it('searchChannel GETs the server search endpoint with query + limit and parses the messages', async () => {
+  const { client, request, controller } = clientPort();
+  try {
+    const srvMessage = { id: 42, channel_id: 5, project_id: 3, user_id: 7, user_name: 'ash', message: 'hello world', created_at: '2026-12-26T00:00:00Z', parent_message_id: null };
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ query: 'hello', count: 1, messages: [srvMessage] })) });
+    const result = await client.searchChannel({ projectId: 3, channelId: 5, query: 'hello', limit: 25 });
+    expect(result.query).toBe('hello');
+    expect(result.messages.length).toBe(1);
+    expect(result.messages[0]!.message).toBe('hello world');
+    const call = request.mock.calls[0]![0] as { path: string; method?: string };
+    expect(call.path).toBe('/api/projects/3/chat/channels/5/search/?q=hello&limit=25');
+    expect(call.method).toBeUndefined();
+  } finally { controller.abort(); }
+});
+
+it('searchChannel URL-encodes special characters in the query', async () => {
+  const { client, request, controller } = clientPort();
+  try {
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ query: 'a b&c', count: 0, messages: [] })) });
+    await client.searchChannel({ projectId: 3, channelId: 5, query: 'a b&c' });
+    const call = request.mock.calls[0]![0] as { path: string };
+    expect(call.path).toBe('/api/projects/3/chat/channels/5/search/?q=a%20b%26c&limit=50');
+  } finally { controller.abort(); }
+});
+
 it('toggleReaction POSTs the emoji and returns the added flag with the grouped reactions map', async () => {
   const { client, request, controller, cookies } = clientPort();
   try {

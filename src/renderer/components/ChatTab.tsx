@@ -188,15 +188,17 @@ type ConversationProps = Pick<WorkspaceProps, 'rooms' | 'status' | 'compact'> & 
 
 function ChatConversation({ rooms, status, compact, history }: ConversationProps) {
   return <div className="flex-1 flex flex-col min-h-0">
-    <ChatRoomHeader status={status} channel={rooms.active} />
+    <ChatRoomHeader status={status} channel={rooms.active} scope={rooms.scope} />
     <ChatHistoryView rooms={rooms} status={status} compact={compact} history={history} />
     <ChatRoomComposer channel={rooms.active} scope={rooms.sendScope} users={rooms.users} refresh={history.refresh} />
   </div>;
 }
 
-function ChatRoomHeader({ status: { actor, connected }, channel }: { status: SignedIn; channel: Channel | null }) {
+function ChatRoomHeader({ status: { actor, connected }, channel, scope }: { status: SignedIn; channel: Channel | null; scope: ChatScope | undefined }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const canSearch = scope !== undefined && channel !== null;
   return (
-        <div className="px-3 py-1.5 border-b border-[--border] text-[11px] text-[--text-muted] flex items-center gap-2">
+        <div className="relative px-3 py-1.5 border-b border-[--border] text-[11px] text-[--text-muted] flex items-center gap-2">
           <span className="flex items-center gap-1">
             <span className={`inline-block w-1.5 h-1.5 rounded-full ${connected ? 'bg-green-500 live-dot' : 'bg-amber-400'}`} />
             {connected ? 'connected' : 'reconnecting…'}
@@ -205,7 +207,76 @@ function ChatRoomHeader({ status: { actor, connected }, channel }: { status: Sig
           <span>{actor.display_name || actor.username}</span>
           <span className="opacity-60">·</span>
           <span className="font-mono">{channel ? `#${channel.name}` : 'no channel'}</span>
+          {canSearch && (
+            <button
+              type="button"
+              aria-label={searchOpen ? 'Close channel search' : 'Search channel'}
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((v) => !v)}
+              className="ml-auto text-[--text-muted] hover:text-[--text] px-1 rounded"
+              title="Search this channel"
+            >🔍</button>
+          )}
+          {searchOpen && scope && <ChannelSearchPopover scope={scope} onClose={() => setSearchOpen(false)} />}
         </div>
+  );
+}
+
+function ChannelSearchPopover({ scope, onClose }: { scope: ChatScope; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Msg[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) { setResults(null); setError(null); return; }
+    let cancelled = false;
+    setBusy(true);
+    const handle = setTimeout(async () => {
+      try {
+        const reply = await api.invoke('metaproject:search-channel', { projectId: scope.projectId, channelId: scope.channelId, query: trimmed, limit: 50, epoch: scope.epoch });
+        if (!cancelled) { setResults(reply.messages as Msg[]); setError(null); }
+      } catch (e) {
+        if (!cancelled) { setResults(null); setError(e instanceof Error && e.message ? e.message : 'Search failed'); }
+      } finally { if (!cancelled) setBusy(false); }
+    }, 250);
+    return () => { cancelled = true; clearTimeout(handle); };
+  }, [query, scope.projectId, scope.channelId, scope.epoch]);
+  return (
+    <div role="dialog" aria-label="Search this channel" className="absolute top-full right-0 mt-1 mr-3 w-[320px] max-w-[90vw] rounded-md border border-[--border] bg-[--panel-strong] shadow-lg z-20 flex flex-col">
+      <div className="flex items-center gap-2 p-2 border-b border-[--border]">
+        <input
+          autoFocus
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}
+          placeholder="Search this channel"
+          aria-label="Search query"
+          className="flex-1 bg-[--panel] border border-[--border] rounded px-2 py-1 text-[12px] text-[--text] outline-none focus:ring-1 focus:ring-[--accent]/60"
+        />
+        <button type="button" aria-label="Close" onClick={onClose} className="text-[--text-muted] hover:text-[--text] px-1">×</button>
+      </div>
+      <div className="max-h-[320px] overflow-y-auto text-[12px]">
+        {busy && <p className="px-3 py-2 text-[--text-muted]">Searching…</p>}
+        {error && <p role="alert" className="px-3 py-2 text-[--danger]">{error}</p>}
+        {!busy && !error && results !== null && results.length === 0 && <p className="px-3 py-2 text-[--text-muted]">No matches.</p>}
+        {results !== null && results.length > 0 && (
+          <ul>
+            {results.map((m) => (
+              <li key={m.id} className="px-3 py-1.5 border-b border-[--border]/50 last:border-b-0">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-semibold text-[--text]">{authorLabel(m)}</span>
+                  <span className="text-[10px] text-[--text-muted] font-mono">{new Date(m.created_at).toLocaleString()}</span>
+                </div>
+                <p className="whitespace-pre-wrap break-words text-[--text]">{m.message}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {results === null && !busy && !error && <p className="px-3 py-2 text-[--text-muted]">Type to search.</p>}
+      </div>
+    </div>
   );
 }
 

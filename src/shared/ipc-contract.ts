@@ -552,6 +552,25 @@ export interface IpcContract extends MetaprojectIpc {
     request: { projectId: number; channelId: number; messageId: number; emoji: string; epoch: number };
     response: { added: boolean; reactions: Record<string, Array<{ user_id: number; username: string; created_at?: string | null }>> };
   };
+  /** Full-text search in one channel. `query` is passed as-is to the server, which trims and caps it. */
+  'metaproject:search-channel': {
+    request: { projectId: number; channelId: number; query: string; limit?: number; epoch: number };
+    response: {
+      query: string;
+      messages: Array<{
+        id: number;
+        channel_id: number;
+        project_id?: number | null;
+        user_id: number;
+        user_name?: string;
+        user?: { id: number; username: string; display_name?: string; avatar_url?: string | null };
+        message: string;
+        created_at: string;
+        parent_message_id: number | null;
+        is_deleted?: boolean;
+      }>;
+    };
+  };
   /**
    * Downloads a chat message attachment to the user's Downloads folder and
    * returns the absolute path we wrote to. Adds a ` (N)` suffix if the file
