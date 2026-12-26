@@ -33,7 +33,7 @@ describe('ActivityBar geometry (AC10)', () => {
   it('every rail button offers a 44px touch target with 10px radius', () => {
     const bs = buttons(render());
     // sidebar toggle, projects, chat, git, tasks, agents, fleet, story.
-    expect(bs).toHaveLength(8);
+    expect(bs).toHaveLength(9);
     for (const b of bs) {
       expect(classesOf(b)).toEqual(expect.arrayContaining(['w-11', 'h-11', 'rounded-[10px]']));
       expect(classesOf(b)).not.toContain('w-8');
@@ -42,7 +42,7 @@ describe('ActivityBar geometry (AC10)', () => {
   it('every icon is 16x16', () => {
     const icons = svgs(render());
     // sidebar toggle, projects, chat, git, tasks, agents, fleet, story.
-    expect(icons).toHaveLength(8);
+    expect(icons).toHaveLength(9);
     for (const s of icons) {
       expect(s).toContain('width="16"');
       expect(s).toContain('height="16"');

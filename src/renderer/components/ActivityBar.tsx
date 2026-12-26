@@ -5,7 +5,7 @@ import { CHROME_TESTIDS } from '@renderer/chrome-testids';
 import { ICON_SIZE } from './icon-size';
 import { Tooltip } from './Tooltip';
 
-export type ActivityView = 'projects' | 'chat' | 'agents' | 'git' | 'tasks' | 'fleet' | 'story';
+export type ActivityView = 'projects' | 'chat' | 'agents' | 'git' | 'branches' | 'tasks' | 'fleet' | 'story';
 
 interface Props {
   active: ActivityView;
@@ -77,6 +77,14 @@ export function ActivityBar({ active, onSelect, onToggleSidebar, sidebarOpen, ch
         badge={active === 'git' ? 0 : gitDirty}
       >
         <GitBranchIcon />
+      </ABButton>
+      <ABButton
+        label="Branches — local branches in this project"
+        active={active === 'branches'}
+        onClick={() => onSelect('branches')}
+        data-testid="ab-branches"
+      >
+        <BranchesIcon />
       </ABButton>
       <ABButton
         label={taskCount ? `Tasks — ${taskCount} discovered` : 'Tasks'}
@@ -201,6 +209,21 @@ function GitBranchIcon() {
       <circle cx="6" cy="6" r="2.5" />
       <circle cx="18" cy="18" r="2.5" />
       <path d="M6 8.5v4a4 4 0 0 0 4 4h5.5" />
+    </svg>
+  );
+}
+
+function BranchesIcon() {
+  // A tree of branches splitting off a trunk — the branch list surface.
+  return (
+    <svg width={ICON_SIZE.lg} height={ICON_SIZE.lg} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="4" r="2" />
+      <circle cx="6" cy="20" r="2" />
+      <circle cx="18" cy="8" r="2" />
+      <circle cx="18" cy="16" r="2" />
+      <path d="M6 6v12" />
+      <path d="M6 8 Q 12 8 16 8" />
+      <path d="M6 16 Q 12 16 16 16" />
     </svg>
   );
 }

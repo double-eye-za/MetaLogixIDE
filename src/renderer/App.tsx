@@ -19,6 +19,7 @@ import { useSelfDeviceName } from './p2p/useSelfDeviceName';
 import { BoardPanel, type BoardLeaseControl } from './metaproject/BoardPanel';
 import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject/session';
 import { useAssignment } from './metaproject/useAssignment';
+import { BranchesPanel } from './components/BranchesPanel';
 import { GitPanel } from './components/GitPanel';
 import { Settings } from './components/Settings';
 import { ProjectSettingsTab } from './components/ProjectSettingsTab';
@@ -244,7 +245,7 @@ function MainApp() {
   const [activeView, persistActiveView] = usePersistedState<ActivityView>(
     'metaide.activeView',
     'projects',
-    (v): v is ActivityView => v === 'projects' || v === 'chat' || v === 'agents' || v === 'git' || v === 'tasks' || v === 'fleet' || v === 'story',
+    (v): v is ActivityView => v === 'projects' || v === 'chat' || v === 'agents' || v === 'git' || v === 'branches' || v === 'tasks' || v === 'fleet' || v === 'story',
   );
   const setActiveView = useCallback((view: ActivityView) => { closeBoard(); persistActiveView(view); }, [closeBoard, persistActiveView]);
   const openPane = useCallback((request: OpenPaneRequest) => {
@@ -1216,6 +1217,7 @@ function MainApp() {
                         />
                       )}
                       {activeView === 'git' && <GitPanel projectId={selected?.id ?? null} onOpenInDiff={openInDiff} onOpenProject={pick} />}
+                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} />}
                       {activeView === 'tasks' && (
                         <TasksPanel
                           projectId={selected?.id ?? null}
