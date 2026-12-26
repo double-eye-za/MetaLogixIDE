@@ -34,10 +34,11 @@ vi.mock('@renderer/api', () => ({
 }));
 
 let sessionPhase: 'signed-out' | 'signed-in' = 'signed-in';
+let sessionActor: { id: number; username: string; display_name?: string | null } = { id: 1, username: 'willie', display_name: 'Willie P.' };
 vi.mock('@renderer/metaproject/session', () => {
   const session = () => ({
     snapshot: sessionPhase === 'signed-in'
-      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions' }
+      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: sessionActor }
       : { phase: 'signed-out' },
     chatGeneration: 0,
     current: () => ({ epoch: 1 }),
@@ -73,6 +74,7 @@ function unlinked(): Load<MetaprojectAssignment> {
 
 beforeEach(() => {
   sessionPhase = 'signed-in';
+  sessionActor = { id: 1, username: 'willie', display_name: 'Willie P.' };
   for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
   for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
   channelsResponse.channels = [];
@@ -98,7 +100,8 @@ describe('BranchesPanel', () => {
     await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
     expect(screen.getByText('feature/x')).toBeTruthy();
     expect(screen.getByText('old-topic')).toBeTruthy();
-    expect(screen.getByText(/current/i)).toBeTruthy();
+    // The current-branch marker is the "You" avatar — no separate "current" label.
+    expect(screen.getByLabelText(/^you$/i)).toBeTruthy();
     expect(screen.getByText(/in worktree/i)).toBeTruthy();
     // Footer carries the status summary.
     expect(screen.getByText(/uncommitted changes/i)).toBeTruthy();
@@ -126,6 +129,38 @@ describe('BranchesPanel', () => {
 
     fireEvent.click(screen.getByText('project-chat'));
     expect(opened).toEqual([10]);
+  });
+
+  it('marks the current branch row with a "you" avatar carrying the signed-in user initials', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    const you = screen.getByLabelText(/^you$/i);
+    expect(you).toBeTruthy();
+    expect(you.textContent).toMatch(/W/);
+  });
+
+  it('falls back to a bullet-style "you" marker when the user is signed out', async () => {
+    sessionPhase = 'signed-out';
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    // Still shown, but without initials.
+    const you = screen.getByLabelText(/^you$/i);
+    expect(you).toBeTruthy();
+    expect(you.textContent ?? '').not.toMatch(/[A-Za-z]/);
   });
 
   it('shows a sign-in hint for the channels section when the user is signed out', async () => {

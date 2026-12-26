@@ -24,13 +24,26 @@ interface Channel { id: number; project_id: number | null; name: string; is_priv
  */
 export function BranchesPanel({ projectId, assignment, onOpenChannel }: Props) {
   const linked = assignment.kind === 'loaded' && assignment.value.kind === 'linked' ? assignment.value : null;
+  const session = useOptionalMetaprojectSession();
+  const actor = session?.snapshot?.phase === 'signed-in' ? session.snapshot.actor : null;
+  const youInitials = actor ? initialsOf(actor.display_name || actor.username) : '';
+  const youLabel = actor ? (actor.display_name || actor.username) : 'You';
   return <div className="h-full flex flex-col text-sm overflow-hidden">
-    <BranchesSection projectId={projectId} />
+    <BranchesSection projectId={projectId} youInitials={youInitials} youLabel={youLabel} />
     <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
   </div>;
 }
 
-function BranchesSection({ projectId }: { projectId: number | null }) {
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter((p) => /[A-Za-z]/.test(p));
+  const first = parts[0];
+  if (!first) return '';
+  const last = parts[parts.length - 1];
+  if (!last || parts.length === 1) return (first[0] ?? '').toUpperCase();
+  return ((first[0] ?? '') + (last[0] ?? '')).toUpperCase();
+}
+
+function BranchesSection({ projectId, youInitials, youLabel }: { projectId: number | null; youInitials: string; youLabel: string }) {
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,7 +85,7 @@ function BranchesSection({ projectId }: { projectId: number | null }) {
     {error && <div role="alert" className="mx-3 my-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {!loading && !error && branches.length === 0 && <div className="px-3 py-3 text-[--text-muted]">No local branches yet.</div>}
     {!loading && !error && branches.length > 0 && <ul className="flex-1 overflow-y-auto py-1" role="list">
-      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} />)}
+      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} />)}
     </ul>}
     {!loading && !error && status && <div className="px-3 py-2 text-[11px] text-[--text-muted]">
       {status.branch ? <>On <span className="font-mono text-[--text]">{status.branch}</span>{status.dirty ? ' · uncommitted changes' : ''}{status.ahead > 0 ? ` · ${status.ahead} ahead` : ''}{status.behind > 0 ? ` · ${status.behind} behind` : ''}</> : 'Detached HEAD'}
@@ -80,13 +93,14 @@ function BranchesSection({ projectId }: { projectId: number | null }) {
   </div>;
 }
 
-function BranchRow({ branch, status }: { branch: BranchOption; status: GitStatus | null }) {
+function BranchRow({ branch, status, youInitials, youLabel }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string }) {
   const isCurrent = status?.branch === branch.name;
   const elsewhere = !isCurrent && branch.checkedOutAt !== null;
   return <li className={`px-3 py-1.5 flex items-center gap-2 ${isCurrent ? 'bg-[--accent-soft]/30' : 'hover:bg-[--surface-hover]'}`}>
     <span aria-hidden className={`inline-block w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-[--accent]' : elsewhere ? 'bg-amber-400' : 'bg-[--text-muted]/40'}`} />
     <span className={`font-mono truncate flex-1 ${isCurrent ? 'font-semibold text-[--text]' : 'text-[--text]'}`} title={branch.name}>{branch.name}</span>
-    {isCurrent && <span className="text-[10px] uppercase tracking-wider text-[--accent-soft-text]">current</span>}
+    {isCurrent && <span aria-label="You" title={`You — ${youLabel}`}
+      className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[--accent]/20 text-[--accent-soft-text] text-[10px] font-semibold leading-none">{youInitials}</span>}
     {elsewhere && <span className="text-[10px] text-[--text-muted]" title={`Checked out at ${branch.checkedOutAt}`}>in worktree</span>}
   </li>;
 }
