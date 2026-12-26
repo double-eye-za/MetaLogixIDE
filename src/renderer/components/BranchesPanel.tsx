@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@renderer/api';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
+import { useChatUnread } from '@renderer/metaproject/chat-unread';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import type { BranchOption } from '@shared/worktree-types';
@@ -107,6 +108,8 @@ function BranchRow({ branch, status, youInitials, youLabel }: { branch: BranchOp
 
 function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: number | null; onOpenChannel: (channelId: number) => void }) {
   const session = useOptionalMetaprojectSession();
+  const { unread, markRead } = useChatUnread();
+  const handlePick = (id: number) => { markRead(id); onOpenChannel(id); };
   const snapshot = session?.snapshot;
   const signedIn = snapshot?.phase === 'signed-in';
   const epoch = signedIn ? snapshot.epoch : null;
@@ -140,22 +143,27 @@ function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: 
     {signedIn && error && <div role="alert" className="mx-3 my-1 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {signedIn && !loading && !error && groups.every((g) => g.channels.length === 0) && <div className="px-3 py-2 text-[--text-muted] text-xs">No channels yet. Open Chat and press + to create one.</div>}
     <div className="flex-1 overflow-y-auto">
-      {groups.filter((g) => g.channels.length > 0).map((group) => <ChannelGroup key={group.label} label={group.label} channels={group.channels} onPick={onOpenChannel} />)}
+      {groups.filter((g) => g.channels.length > 0).map((group) => <ChannelGroup key={group.label} label={group.label} channels={group.channels} onPick={handlePick} unread={unread} />)}
     </div>
   </div>;
 }
 
-function ChannelGroup({ label, channels, onPick }: { label: string; channels: Channel[]; onPick: (id: number) => void }) {
+function ChannelGroup({ label, channels, onPick, unread }: { label: string; channels: Channel[]; onPick: (id: number) => void; unread: Record<number, number> }) {
   return <section className="py-1">
     <div className="px-3 py-1 text-[9px] uppercase tracking-wider text-[--text-muted]">{label}</div>
     <ul role="list">
-      {channels.map((c) => <li key={c.id}>
-        <button type="button" onClick={() => onPick(c.id)}
-          className="w-full text-left px-3 py-1 flex items-center gap-2 hover:bg-[--surface-hover] focus-visible:ring-2 focus-visible:ring-[--accent] rounded-sm">
-          <span aria-hidden className="text-[--text-muted] text-xs w-3">{c.is_private ? '🔒' : c.project_id === null ? '🌐' : '#'}</span>
-          <span className="font-mono truncate flex-1 text-[--text]" title={c.name}>{c.name}</span>
-        </button>
-      </li>)}
+      {channels.map((c) => {
+        const count = unread[c.id] ?? 0;
+        return <li key={c.id}>
+          <button type="button" onClick={() => onPick(c.id)}
+            className="w-full text-left px-3 py-1 flex items-center gap-2 hover:bg-[--surface-hover] focus-visible:ring-2 focus-visible:ring-[--accent] rounded-sm">
+            <span aria-hidden className="text-[--text-muted] text-xs w-3">{c.is_private ? '🔒' : c.project_id === null ? '🌐' : '#'}</span>
+            <span className={`font-mono truncate flex-1 ${count > 0 ? 'text-[--text] font-semibold' : 'text-[--text]'}`} title={c.name}>{c.name}</span>
+            {count > 0 && <span aria-label={`${count} unread`}
+              className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[--accent] text-[--accent-contrast] text-[10px] font-semibold leading-none">{count > 99 ? '99+' : count}</span>}
+          </button>
+        </li>;
+      })}
     </ul>
   </section>;
 }

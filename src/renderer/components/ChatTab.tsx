@@ -6,6 +6,7 @@ import { ModalFrame } from '@renderer/components/ModalFrame';
 import { mpButton, mpInput, persistenceCopy } from '@renderer/metaproject/messages';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import { useChatComposer, useChatHistory, useChatState, useCurrentChat, useMessageEdit, type Attachment, type Channel, type ChatScope, type ChatSendScope, type Message as Msg, type SignedIn } from '@renderer/metaproject/chat-state';
+import { useChatUnread } from '@renderer/metaproject/chat-unread';
 import { SHORTCUT_COPY } from '@renderer/shortcut-copy';
 import { api } from '@renderer/api';
 import { toast } from '@renderer/hooks/useToasts';
@@ -46,6 +47,7 @@ interface ActiveProps { status: SignedIn; projectId: number; numericMpId: number
 
 function ActiveChat({ status, projectId, numericMpId, compact, openChannelId = null, onChannelOpened }: ActiveProps) {
   const rooms = useChatState(status, numericMpId);
+  const { markRead } = useChatUnread();
   // When a sibling view (BranchesPanel today) asks us to open a specific channel, pick it up as soon as the channel is
   // present in the list, then tell the host to clear so re-entering Chat doesn't force-reactivate the same channel.
   useEffect(() => {
@@ -55,6 +57,9 @@ function ActiveChat({ status, projectId, numericMpId, compact, openChannelId = n
     rooms.setActive(match);
     onChannelOpened?.();
   }, [openChannelId, rooms, onChannelOpened]);
+  // Keep the renderer-level unread store in sync when the user reads a channel inside Chat too.
+  const activeId = rooms.active?.id;
+  useEffect(() => { if (activeId !== undefined) markRead(activeId); }, [activeId, markRead]);
   return <div className="h-full flex flex-col min-h-0">
     {numericMpId === null && projectId > 0 && <AssignmentPanel projectId={projectId} compact />}
     <div className={`flex-1 min-h-0 ${compact ? 'flex flex-col' : 'flex'}`}>

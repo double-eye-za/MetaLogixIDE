@@ -18,6 +18,7 @@ import { AgentChatTab } from './components/AgentChatTab';
 import { useSelfDeviceName } from './p2p/useSelfDeviceName';
 import { BoardPanel, type BoardLeaseControl } from './metaproject/BoardPanel';
 import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject/session';
+import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
 import { BranchesPanel } from './components/BranchesPanel';
 import { GitPanel } from './components/GitPanel';
@@ -175,7 +176,7 @@ export function App() {
   // a blank window. See components/ErrorBoundary.tsx for the fallback UI.
   return (
     <ErrorBoundary>
-      {popout ? <PopoutShell {...popout} /> : <MetaprojectSessionProvider><MainApp /></MetaprojectSessionProvider>}
+      {popout ? <PopoutShell {...popout} /> : <MetaprojectSessionProvider><ChatUnreadProvider><MainApp /></ChatUnreadProvider></MetaprojectSessionProvider>}
     </ErrorBoundary>
   );
 }

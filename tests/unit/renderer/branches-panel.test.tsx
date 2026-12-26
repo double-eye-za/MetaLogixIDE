@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, act } from '@testing-library/react';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
 
@@ -14,6 +14,8 @@ type Branch = { name: string; checkedOutAt: string | null };
 const branchesByProject: Record<number, Branch[]> = {};
 const statusByProject: Record<number, { isRepo: boolean; branch: string | null; ahead: number; behind: number; dirty: boolean }> = {};
 const channelsResponse: { channels: Array<{ id: number; project_id: number | null; name: string; is_private: boolean }> } = { channels: [] };
+type ChatListener = (payload: { epoch: number; event: string; payload: unknown }) => void;
+const chatListeners = new Set<ChatListener>();
 
 vi.mock('@renderer/api', () => ({
   api: {
@@ -29,9 +31,16 @@ vi.mock('@renderer/api', () => ({
       if (ch === 'metaproject:list-all-channels') return channelsResponse;
       return {};
     }),
-    on: vi.fn().mockReturnValue(() => {}),
+    on: vi.fn().mockImplementation((channel: string, cb: ChatListener) => {
+      if (channel === 'metaproject:chat-event') chatListeners.add(cb);
+      return () => { chatListeners.delete(cb); };
+    }),
   },
 }));
+
+function emitChatEvent(event: string, payload: unknown) {
+  for (const l of chatListeners) l({ epoch: 1, event, payload });
+}
 
 let sessionPhase: 'signed-out' | 'signed-in' = 'signed-in';
 let sessionActor: { id: number; username: string; display_name?: string | null } = { id: 1, username: 'willie', display_name: 'Willie P.' };
@@ -52,6 +61,7 @@ vi.mock('@renderer/metaproject/session', () => {
 });
 
 const { BranchesPanel } = await import('@renderer/components/BranchesPanel');
+const { ChatUnreadProvider } = await import('@renderer/metaproject/chat-unread');
 
 function linked(remoteId: number): Load<MetaprojectAssignment> {
   return {
@@ -78,6 +88,7 @@ beforeEach(() => {
   for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
   for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
   channelsResponse.channels = [];
+  chatListeners.clear();
 });
 afterEach(() => { cleanup(); });
 
@@ -161,6 +172,66 @@ describe('BranchesPanel', () => {
     const you = screen.getByLabelText(/^you$/i);
     expect(you).toBeTruthy();
     expect(you.textContent ?? '').not.toMatch(/[A-Za-z]/);
+  });
+
+  it('shows an unread badge on a channel row after a chat-event arrives for it', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [
+      { id: 10, project_id: 42, name: 'project-chat', is_private: false },
+      { id: 11, project_id: null, name: 'general', is_private: false },
+    ];
+
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    await waitFor(() => expect(screen.getByText('project-chat')).toBeTruthy());
+
+    act(() => {
+      emitChatEvent('channel_message', { channel_id: 10, message: { id: 100, channel_id: 10, user_id: 999 } });
+      emitChatEvent('channel_message', { channel_id: 10, message: { id: 101, channel_id: 10, user_id: 999 } });
+    });
+
+    const badge = await screen.findByLabelText(/^2 unread$/i);
+    expect(badge).toBeTruthy();
+    // Channels with no activity have no badge.
+    expect(screen.queryByLabelText(/unread in general$/i)).toBeNull();
+  });
+
+  it('ignores chat events from the signed-in user themselves', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [{ id: 10, project_id: 42, name: 'project-chat', is_private: false }];
+
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    await waitFor(() => expect(screen.getByText('project-chat')).toBeTruthy());
+
+    act(() => {
+      emitChatEvent('channel_message', { channel_id: 10, message: { id: 200, channel_id: 10, user_id: sessionActor.id } });
+    });
+
+    // No badge should appear for a message you sent yourself.
+    expect(screen.queryByLabelText(/unread$/i)).toBeNull();
+  });
+
+  it('clears a channel badge when the user clicks it (markRead on open)', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [{ id: 10, project_id: 42, name: 'project-chat', is_private: false }];
+
+    const opened: number[] = [];
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={(id) => opened.push(id)} /></ChatUnreadProvider>);
+
+    await waitFor(() => expect(screen.getByText('project-chat')).toBeTruthy());
+
+    act(() => {
+      emitChatEvent('channel_message', { channel_id: 10, message: { id: 300, channel_id: 10, user_id: 999 } });
+    });
+    await screen.findByLabelText(/^1 unread$/i);
+
+    fireEvent.click(screen.getByText('project-chat'));
+    expect(opened).toEqual([10]);
+    await waitFor(() => expect(screen.queryByLabelText(/unread$/i)).toBeNull());
   });
 
   it('shows a sign-in hint for the channels section when the user is signed out', async () => {
