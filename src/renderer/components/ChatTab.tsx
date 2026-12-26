@@ -202,7 +202,7 @@ function ChatHistoryView({ rooms, status, compact, history }: ConversationProps)
         <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto py-2 bg-[--chat-surface]">
           {status.warning && <p className="px-3 py-1.5 text-xs" role="alert">{persistenceCopy[status.warning]}</p>}
           {error && <div role="alert" className="mx-3 mb-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">
-            {chatReadError({ channelError, projectError, joinError, historyError: history.error })} <button className={mpButton} onClick={reload}>Retry Chat</button>
+            {chatReadError({ channelError, projectError, joinError, historyError: history.error, connected: status.connected })} <button className={mpButton} onClick={reload}>Retry Chat</button>
           </div>}
           {unavailable && <p role="status" className="p-3">{activeChannel?.project_id === null
             ? 'Message history is unavailable without an accessible Metaproject project.'
@@ -225,10 +225,15 @@ function ChatHistoryView({ rooms, status, compact, history }: ConversationProps)
   );
 }
 
-function chatReadError(errors: { channelError: boolean; projectError: boolean; joinError: boolean; historyError: boolean }) {
-  if (errors.channelError) return 'Could not load chat channels.';
-  if (errors.projectError) return 'Could not verify accessible Metaproject projects.';
-  if (errors.historyError) return 'Could not load messages.';
+function chatReadError({ channelError, projectError, joinError, historyError, connected }: { channelError: boolean; projectError: boolean; joinError: boolean; historyError: boolean; connected: boolean }) {
+  // When the socket is still reconnecting, say so — "Could not load" reads as a permanent failure, but most of the time
+  // it's just the first fetch firing before the session finished connecting.
+  if (!connected) return 'Reconnecting to Metaproject chat…';
+  if (channelError) return 'Could not load chat channels. Check your network or Metaproject server, then retry.';
+  if (projectError) return 'Could not reach the Metaproject project list. Retry, or switch to a different project.';
+  if (historyError) return 'Could not load messages for this channel.';
+  // joinError is the live-subscription path — history above still works even when this fails, so phrase it accordingly.
+  if (joinError) return 'Could not subscribe to live Chat updates. History below may be out of date until this reconnects.';
   return 'Could not subscribe to live Chat updates.';
 }
 
@@ -257,6 +262,7 @@ function ChatRoomComposer({ channel, scope, users, refresh }: { channel: Channel
             placeholder={channel ? SHORTCUT_COPY.chatPlaceholder(channel.name) : 'Pick a channel first'}
             users={users}
           />
+          <div className="px-1 pt-1 text-[10px] text-[--text-muted] select-none">Enter to send · Shift-Enter for a new line · @ to mention</div>
         </div>;
 }
 
