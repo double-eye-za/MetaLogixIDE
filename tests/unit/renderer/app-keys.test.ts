@@ -35,6 +35,7 @@ const ACTIONS: ReadonlyArray<[string, boolean, AppShortcutAction]> = [
   ['T', true, 'new-terminal-window'],
   ['j', false, 'toggle-agents-dock'],
   ['A', true, 'focus-agents-composer'],
+  ['C', true, 'toggle-branches'],
 ];
 
 describe.each(PLATFORMS)('appShortcutAction on $platform', ({ platform, mod, wrong }) => {

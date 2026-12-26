@@ -38,7 +38,8 @@ export type AppShortcutAction =
   | 'new-terminal'
   | 'new-terminal-window'
   | 'toggle-agents-dock'
-  | 'focus-agents-composer';
+  | 'focus-agents-composer'
+  | 'toggle-branches';
 export type AppShortcutActionFn = (e: ShortcutKeyLike, platform: ShortcutPlatform) => AppShortcutAction | null;
 export type ShortcutPredicateFn = (e: ShortcutKeyLike, platform: ShortcutPlatform) => boolean;
 
@@ -100,4 +101,5 @@ export const SHORTCUTS = {
   terminalPaste: { ctrl: true, shift: true, key: 'V' },
   agentsDock: { mod: true, key: 'J' },
   agentsComposer: { mod: true, shift: true, key: 'A' },
+  toggleBranches: { mod: true, shift: true, key: 'C' },
 } as const satisfies Record<string, ShortcutDef>;

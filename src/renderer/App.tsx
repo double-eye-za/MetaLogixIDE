@@ -837,6 +837,7 @@ function MainApp() {
         toggleAgentsDock('shortcut', true);
         setAgentsComposerFocusTick((t) => t + 1);
       },
+      'toggle-branches': () => setActiveView(activeViewRef.current === 'branches' ? 'projects' : 'branches'),
     };
     function onKey(e: KeyboardEvent) {
       if (shortcutsBlockedRef.current) return;
