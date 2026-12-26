@@ -5,11 +5,21 @@ import { z } from 'zod';
 import { metaprojectActor, metaprojectRemoteProject, type MetaprojectActor, type MetaprojectFailure, type MetaprojectOrigin, type MetaprojectResult } from '@shared/metaproject-contract';
 
 export interface Credentials { readonly username: string; readonly password: string }
-export type WebMutation = { readonly method?: 'POST' | 'PATCH' | 'DELETE'; readonly json?: object };
+/**
+ * A single write. `json` sets `Content-Type: application/json` and serializes the value; `raw`
+ * supplies pre-built bytes (e.g. multipart/form-data) and the caller-chosen content type. Both
+ * are optional (DELETE and empty POST) but setting both together is an error.
+ */
+export type WebMutation = {
+  readonly method?: 'POST' | 'PATCH' | 'DELETE';
+  readonly json?: object;
+  readonly raw?: { readonly contentType: string; readonly bytes: Buffer };
+};
 interface WebInput {
   readonly path: string;
   readonly signal: AbortSignal;
   readonly json?: object;
+  readonly raw?: WebMutation['raw'];
   readonly csrf?: string;
   readonly limit?: number;
   readonly method?: WebMutation['method'];
@@ -51,13 +61,16 @@ export function bindPartitionGuard(jar: Session, origin: MetaprojectOrigin, gues
 
 /** Request via Chromium without handling Set-Cookie or following redirects. */
 export function chromiumRequest(jar: Session, origin: MetaprojectOrigin): WebRequest {
-  return async ({ path, method, json, csrf, signal, limit = cap }) => {
+  return async ({ path, method, json, raw, csrf, signal, limit = cap }) => {
     const url = new URL(path, origin);
     if (url.origin !== origin || url.username || url.password) throw new WebFailure('invalid-origin');
     if (signal.aborted) throw new WebFailure('stale');
+    if (json && raw) throw new WebFailure('protocol');
+    const hasBody = json !== undefined || raw !== undefined;
     return new Promise<WebReply>((resolve, reject) => {
-      const req = net.request({ url: url.href, method: method ?? (json ? 'POST' : 'GET'), session: jar, credentials: 'include', redirect: 'manual' });
-      const timer = setTimeout(() => fail('network'), 10_000);
+      const req = net.request({ url: url.href, method: method ?? (hasBody ? 'POST' : 'GET'), session: jar, credentials: 'include', redirect: 'manual' });
+      // Multipart uploads of a few MB regularly take longer than the 10s read window the JSON paths assume.
+      const timer = setTimeout(() => fail('network'), raw ? 60_000 : 10_000);
       const abort = (): void => fail('stale');
       function clean(): void { clearTimeout(timer); signal.removeEventListener('abort', abort); }
       function fail(reason: MetaprojectFailure): void { clean(); reject(new WebFailure(reason)); req.abort(); }
@@ -84,14 +97,15 @@ export function chromiumRequest(jar: Session, origin: MetaprojectOrigin): WebReq
           finish({ status: response.statusCode, contentType, body: Buffer.concat(parts), ...(retryAfter ? { retryAfter } : {}) });
         });
       });
-      req.setHeader('Accept', method || json ? 'application/json' : '*/*');
+      req.setHeader('Accept', method || hasBody ? 'application/json' : '*/*');
       if (json) req.setHeader('Content-Type', 'application/json');
+      else if (raw) req.setHeader('Content-Type', raw.contentType);
       if (csrf) {
         req.setHeader('X-CSRFToken', csrf);
         req.setHeader('Referer', url.href);
         req.setHeader('Origin', origin);
       }
-      req.end(json ? JSON.stringify(json) : undefined);
+      req.end(json ? JSON.stringify(json) : raw ? raw.bytes : undefined);
     });
   };
 }

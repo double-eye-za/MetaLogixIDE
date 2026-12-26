@@ -9,7 +9,8 @@ import { mutateChat, type ChatMutation } from './chat-mutations';
 const id = z.number().int().positive();
 const channel = z.object({ id, project_id: id.nullable(), name: z.string().max(1024), is_private: z.boolean() });
 const user = z.object({ id, username: z.string().max(254), display_name: z.string().nullish().transform(value => value ?? undefined), avatar_url: z.string().max(4096).nullish().transform(value => value ?? null) });
-const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(z.object({ id, filename: z.string().max(1024), file_size: z.number().int().nonnegative(), mime_type: z.string().max(256).nullish() })).optional() });
+const attachment = z.object({ id, filename: z.string().max(1024), file_size: z.number().int().nonnegative(), mime_type: z.string().max(256).nullish() });
+const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(attachment).optional() });
 const channels = z.object({ success: z.literal(true), channels: z.array(channel) });
 const createdChannel = z.object({ success: z.literal(true), channel: channel.passthrough() });
 const messages = z.object({ success: z.literal(true), messages: z.array(message) });
@@ -238,6 +239,13 @@ export class MetaprojectClient {
     const payload = await this.read('/api/chat/channels/', createdChannel, { json: { name: input.name, description: input.description ?? '', is_private: input.isPrivate ?? false, project_id: input.projectId } });
     return payload.channel;
   }
+  /** Upload one file as a multipart POST to an existing message; server emits the chat.message.attachment event. */
+  async uploadAttachment(input: { projectId: number; channelId: number; messageId: number; filename: string; mimeType: string; bytes: Buffer }): Promise<z.output<typeof attachment>> {
+    const body = buildFilePart('file', input.filename, input.mimeType, input.bytes);
+    const path = `/api/projects/${input.projectId}/chat/channels/${input.channelId}/messages/${input.messageId}/attachments/`;
+    return this.read(path, attachment, { method: 'POST', raw: body });
+  }
+
   /** Download bounded binary data without following redirects. */
   async fetchAttachment(projectId: number, attachmentId: number): Promise<Buffer> {
     const { origin, request, signal } = this.options;
@@ -249,6 +257,19 @@ export class MetaprojectClient {
       throw error;
     }
   }
+}
+
+/** Build a one-part `multipart/form-data` body carrying a single file field. Filename + mime type land in the Content-Disposition / Content-Type headers verbatim. */
+export function buildFilePart(field: string, filename: string, mimeType: string, bytes: Buffer): { contentType: string; bytes: Buffer } {
+  const safeField = field.replace(/[\r\n"]/g, '');
+  const safeFile = filename.replace(/[\r\n"\\]/g, '_');
+  const safeMime = /^[\w./+-]{1,120}$/.test(mimeType) ? mimeType : 'application/octet-stream';
+  const boundary = `----metaide-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="${safeField}"; filename="${safeFile}"\r\nContent-Type: ${safeMime}\r\n\r\n`,
+    'utf8');
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
+  return { contentType: `multipart/form-data; boundary=${boundary}`, bytes: Buffer.concat([head, bytes, tail]) };
 }
 
 function emitGlobalMessage(socket: Socket, input: GlobalSend): void {

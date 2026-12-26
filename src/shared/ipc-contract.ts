@@ -550,6 +550,16 @@ export interface IpcContract extends MetaprojectIpc {
     request: { projectId: number; attachmentId: number; filename: string; epoch: number };
     response: { path: string };
   };
+  /**
+   * Upload a single local file to an existing message as a multipart POST.
+   * Main process reads the absolute path (sent from the renderer after
+   * `api.pathForFile(file)` resolves a drop/paste), enforces a 25 MB cap,
+   * and never follows symlinks. Returns the server's attachment ack.
+   */
+  'metaproject:upload-attachment': {
+    request: { projectId: number; channelId: number; messageId: number; path: string; filename: string; mimeType: string; epoch: number };
+    response: { attachment: { id: number; filename: string; file_size: number; mime_type?: string | null } };
+  };
 
   /* ─── Prompt library (Claude / CLI snippets) ─── */
   /**

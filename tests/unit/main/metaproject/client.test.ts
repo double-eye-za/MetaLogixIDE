@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { mutateChat, type ChatRead } from '@main/metaproject/chat-mutations';
-import { MetaprojectClient } from '@main/metaproject/client';
+import { MetaprojectClient, buildFilePart } from '@main/metaproject/client';
 import { WebFailure, type WebReply, type WebRequest } from '@main/metaproject/web-session';
 import { parseMetaprojectOrigin, remoteProjectId } from '@shared/metaproject-contract';
 
@@ -268,5 +268,46 @@ it('distinguishes project-ID mismatch and authoritative expiry from an attachmen
     request.mockResolvedValueOnce({ status: 302, location: '/auth/login?next=/api/chat/channels/' });
     await expect(client.listAllChannels('global')).rejects.toMatchObject({ reason: 'expired' });
     expect(rejected).toHaveBeenCalledOnce();
+  } finally { controller.abort(); }
+});
+
+it('builds a one-part multipart/form-data body with the caller-supplied filename and mime type', () => {
+  const part = buildFilePart('file', 'notes.md', 'text/markdown', Buffer.from('hello'));
+  expect(part.contentType).toMatch(/^multipart\/form-data; boundary=----metaide-[\w-]+$/);
+  const boundary = part.contentType.split('boundary=')[1]!;
+  const body = part.bytes.toString('utf8');
+  expect(body.startsWith(`--${boundary}\r\n`)).toBe(true);
+  expect(body.endsWith(`\r\n--${boundary}--\r\n`)).toBe(true);
+  expect(body).toContain('Content-Disposition: form-data; name="file"; filename="notes.md"');
+  expect(body).toContain('Content-Type: text/markdown');
+  expect(body).toContain('\r\n\r\nhello\r\n');
+});
+
+it('sanitizes filename quotes/CRLF and falls back to application/octet-stream for an unsafe mime', () => {
+  const part = buildFilePart('file', 'odd "name"\r\n.bin', 'bad mime', Buffer.from(''));
+  const body = part.bytes.toString('utf8');
+  expect(body).toContain('filename="odd _name___.bin"');
+  expect(body).toContain('Content-Type: application/octet-stream');
+});
+
+it('uploadAttachment posts multipart to the per-message attachment route and parses the server ack', async () => {
+  const { client, request, controller, cookies } = clientPort();
+  try {
+    cookies.mockImplementation(async (query) => {
+      if (query.name === 'csrf_token') return [{ name: 'csrf_token', value: 'csrf-abc', httpOnly: false, sameSite: 'lax' }];
+      return [{ name: 'session', value: 'fake', httpOnly: true, sameSite: 'lax' }];
+    });
+    const ack = { id: 77, filename: 'notes.md', file_size: 5, mime_type: 'text/markdown' };
+    request.mockResolvedValueOnce({ status: 201, contentType: 'application/json', body: Buffer.from(JSON.stringify(ack)) });
+    await expect(client.uploadAttachment({ projectId: 4, channelId: 6, messageId: 12, filename: 'notes.md', mimeType: 'text/markdown', bytes: Buffer.from('hello') }))
+      .resolves.toEqual(ack);
+    expect(request).toHaveBeenCalledOnce();
+    const req = request.mock.calls[0]![0];
+    expect(req.path).toBe('/api/projects/4/chat/channels/6/messages/12/attachments/');
+    expect(req.method).toBe('POST');
+    expect(req.raw).toBeDefined();
+    expect(req.raw!.contentType).toMatch(/^multipart\/form-data; boundary=----metaide-/);
+    expect(req.raw!.bytes.toString('utf8')).toContain('Content-Disposition: form-data; name="file"; filename="notes.md"');
+    expect(req.csrf).toBe('csrf-abc');
   } finally { controller.abort(); }
 });

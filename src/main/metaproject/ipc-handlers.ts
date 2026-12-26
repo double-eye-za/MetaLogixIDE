@@ -1,7 +1,7 @@
 /** Scoped composition and transport handling for the trusted main renderer. */
 import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent, type Session } from 'electron';
-import { writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { extname, isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type { IpcContract, IpcEventName, IpcEvents } from '@shared/ipc-contract';
 import { epoch, metaprojectRequests as requests, type MetaprojectOrigin, type MetaprojectResult } from '@shared/metaproject-contract';
@@ -208,6 +208,31 @@ function registerAttachmentHandler(chat: ReturnType<typeof chatHandlers>): void 
     if (!current()) throw new WebFailure('stale');
     return { path: writeAttachment(bytes, input.filename) };
   });
+  const mime = z.string().max(256).regex(/^[\w./+-]{1,120}$/);
+  const absolutePath = z.string().min(1).max(4096);
+  chat('metaproject:upload-attachment', z.strictObject({
+    epoch, projectId: positive, channelId: positive, messageId: positive,
+    path: absolutePath, filename: attachmentName, mimeType: mime,
+  }), async (client, input, current) => {
+    const bytes = readLocalAttachment(input.path);
+    if (!current()) throw new WebFailure('stale');
+    const ack = await client.uploadAttachment({ projectId: input.projectId, channelId: input.channelId, messageId: input.messageId, filename: input.filename, mimeType: input.mimeType, bytes });
+    return { attachment: { id: ack.id, filename: ack.filename, file_size: ack.file_size, mime_type: ack.mime_type ?? null } };
+  });
+}
+
+const attachmentUploadCap = 25 * 1024 * 1024;
+
+/** Read a renderer-supplied local file for upload. Rejects non-absolute, non-regular, oversize, or symlinked targets. */
+function readLocalAttachment(path: string): Buffer {
+  if (!isAbsolute(path)) throw new WebFailure('invalid-file');
+  let stats;
+  try { stats = lstatSync(path); }
+  catch { throw new WebFailure('not-found'); }
+  if (!stats.isFile()) throw new WebFailure('invalid-file');
+  if (stats.size > attachmentUploadCap) throw new WebFailure('invalid-file');
+  try { return readFileSync(path); }
+  catch { throw new WebFailure('unavailable'); }
 }
 
 function registerChatMutations(chat: ReturnType<typeof chatHandlers>): void {
