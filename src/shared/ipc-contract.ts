@@ -532,6 +532,8 @@ export interface IpcContract extends MetaprojectIpc {
         attachments?: Array<{ id: number; filename: string; file_size: number; mime_type?: string | null }>;
         /** ISO timestamp when the message was pinned, or null/undefined when not pinned. */
         pinned_at?: string | null;
+        /** Grouped reactions keyed by emoji; server returns `{}` or omits the key when no one has reacted. */
+        reactions?: Record<string, Array<{ user_id: number; username: string; created_at?: string | null }>>;
       }>;
     };
   };
@@ -545,6 +547,11 @@ export interface IpcContract extends MetaprojectIpc {
   'metaproject:delete-message': { request: { projectId: number; channelId: number; messageId: number; epoch: number }; response: { ok: true } };
   /** Pin or unpin one message on its channel. `pinned` is the new state. */
   'metaproject:pin-message':    { request: { projectId: number; channelId: number; messageId: number; pinned: boolean; epoch: number }; response: { pinned: boolean } };
+  /** Toggle one emoji reaction on a message. Server flips add/remove automatically. */
+  'metaproject:toggle-reaction': {
+    request: { projectId: number; channelId: number; messageId: number; emoji: string; epoch: number };
+    response: { added: boolean; reactions: Record<string, Array<{ user_id: number; username: string; created_at?: string | null }>> };
+  };
   /**
    * Downloads a chat message attachment to the user's Downloads folder and
    * returns the absolute path we wrote to. Adds a ` (N)` suffix if the file

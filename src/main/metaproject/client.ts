@@ -10,7 +10,9 @@ const id = z.number().int().positive();
 const channel = z.object({ id, project_id: id.nullable(), name: z.string().max(1024), is_private: z.boolean() });
 const user = z.object({ id, username: z.string().max(254), display_name: z.string().nullish().transform(value => value ?? undefined), avatar_url: z.string().max(4096).nullish().transform(value => value ?? null) });
 const attachment = z.object({ id, filename: z.string().max(1024), file_size: z.number().int().nonnegative(), mime_type: z.string().max(256).nullish() });
-const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(attachment).optional(), pinned_at: z.string().max(128).nullish() });
+const reactionEmoji = z.string().min(1).max(32);
+const reactionsMap = z.record(reactionEmoji, z.array(z.object({ user_id: id, username: z.string().max(254), created_at: z.string().max(128).nullish() })));
+const message = z.object({ id, channel_id: id, project_id: id.nullish(), user_id: id, user_name: z.string().optional(), user: user.nullable().optional().transform(value => value ?? undefined), message: z.string().max(64 * 1024), created_at: z.string().max(128), parent_message_id: id.nullable(), is_deleted: z.boolean().optional(), attachments: z.array(attachment).optional(), pinned_at: z.string().max(128).nullish(), reactions: reactionsMap.optional() });
 const channels = z.object({ success: z.literal(true), channels: z.array(channel) });
 const createdChannel = z.object({ success: z.literal(true), channel: channel.passthrough() });
 const messages = z.object({ success: z.literal(true), messages: z.array(message) });
@@ -246,6 +248,15 @@ export class MetaprojectClient {
     const reply = await this.read(path, schema, { method: 'POST', json: { message: input.message, parent_message_id: input.parentMessageId ?? null } });
     if (reply.message.channel_id !== input.channelId) throw new WebFailure('protocol');
     return { messageId: reply.message.id };
+  }
+
+  /** Toggle one emoji reaction on a message. Server flips add/remove based on current state and returns the full grouped reactions map. */
+  async toggleReaction(input: { projectId: number; channelId: number; messageId: number; emoji: string }): Promise<{ added: boolean; reactions: z.output<typeof reactionsMap> }> {
+    const schema = z.object({ message_id: id, added: z.boolean(), reactions: reactionsMap });
+    const path = `/api/projects/${input.projectId}/chat/channels/${input.channelId}/messages/${input.messageId}/reactions/`;
+    const reply = await this.read(path, schema, { method: 'POST', json: { emoji: input.emoji } });
+    if (reply.message_id !== input.messageId) throw new WebFailure('protocol');
+    return { added: reply.added, reactions: reply.reactions };
   }
 
   /** Pin or unpin one message. Server emits `chat.message.pinned` on success and returns the updated message. */

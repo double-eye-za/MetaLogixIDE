@@ -549,7 +549,7 @@ function MessageList({ messages, myUserId, scope, refresh }: { messages: Msg[]; 
     const sameAuthorClose = prev
       && prev.user_id === m.user_id
       && (dt.getTime() - new Date(prev.created_at).getTime()) < 5 * 60 * 1000;
-    rows.push(<MessageRow key={m.id} m={m} grouped={!!sameAuthorClose} mine={myUserId != null && m.user_id === myUserId} scope={scope} refresh={refresh} />);
+    rows.push(<MessageRow key={m.id} m={m} grouped={!!sameAuthorClose} mine={myUserId != null && m.user_id === myUserId} myUserId={myUserId} scope={scope} refresh={refresh} />);
     prev = m;
   }
   return <div className="space-y-0.5">{rows}</div>;
@@ -581,22 +581,32 @@ function userColor(id: number): string {
   return `hsl(${hue}, 55%, 55%)`;
 }
 
-function MessageRow({ m, grouped, mine, scope, refresh }: { m: Msg; grouped: boolean; mine: boolean; scope: ChatScope | undefined; refresh: () => void }) {
+function MessageRow({ m, grouped, mine, myUserId, scope, refresh }: { m: Msg; grouped: boolean; mine: boolean; myUserId: number | null; scope: ChatScope | undefined; refresh: () => void }) {
   const { draft, change, save, remove } = useMessageEdit(m, scope, refresh);
   const dt = new Date(m.created_at);
   const t = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const name = authorLabel(m);
   const color = userColor(m.user_id);
   const pinned = m.pinned_at != null;
+  const [picking, setPicking] = useState(false);
 
   const canEditOrDelete = mine && !m.deleted && draft === null && scope !== undefined;
   const canPin = !m.deleted && draft === null && scope !== undefined;
+  const canReact = !m.deleted && draft === null && scope !== undefined;
   const togglePin = async () => {
     if (!scope) return;
     try {
       await api.invoke('metaproject:pin-message', { projectId: scope.projectId, channelId: scope.channelId, messageId: m.id, pinned: !pinned, epoch: scope.epoch });
       refresh();
     } catch { toast(pinned ? 'Could not unpin the message' : 'Could not pin the message', { kind: 'error' }); }
+  };
+  const toggleReaction = async (emoji: string) => {
+    if (!scope) return;
+    setPicking(false);
+    try {
+      await api.invoke('metaproject:toggle-reaction', { projectId: scope.projectId, channelId: scope.channelId, messageId: m.id, emoji, epoch: scope.epoch });
+      refresh();
+    } catch { toast('Could not react to the message', { kind: 'error' }); }
   };
   return (
     <div className={`group flex gap-2.5 px-4 ${grouped ? 'py-0.5' : 'pt-2 pb-0.5'} hover:bg-[--chat-row-hover] rounded-sm relative ${pinned ? 'bg-[--accent]/5' : ''}`}>
@@ -658,11 +668,50 @@ function MessageRow({ m, grouped, mine, scope, refresh }: { m: Msg; grouped: boo
                 ))}
               </div>
             )}
+            {m.reactions && Object.keys(m.reactions).length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {Object.entries(m.reactions).map(([emoji, people]) => {
+                  const own = myUserId != null && people.some((p) => p.user_id === myUserId);
+                  return <button key={emoji} type="button"
+                    disabled={!canReact}
+                    onClick={() => void toggleReaction(emoji)}
+                    aria-label={`${emoji} ${people.length}${own ? ' including you' : ''}`}
+                    title={people.map((p) => p.username).join(', ')}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0 h-[20px] rounded-full border text-[11px] leading-none ${own ? 'bg-[--accent]/20 border-[--accent] text-[--accent-soft-text]' : 'bg-[--surface-active] border-[--border] text-[--text]'} hover:brightness-110 disabled:opacity-60`}
+                  >
+                    <span>{emoji}</span>
+                    <span className="font-mono">{people.length}</span>
+                  </button>;
+                })}
+              </div>
+            )}
           </>
         )}
       </div>
-      {(canEditOrDelete || canPin) && (
-        <div className="absolute top-1 right-3 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 bg-[--panel-strong] border border-[--border] rounded-md px-1 py-0.5">
+      {(canEditOrDelete || canPin || canReact) && (
+        <div className={`absolute top-1 right-3 ${picking ? 'opacity-100' : 'opacity-0'} group-hover:opacity-100 flex items-center gap-0.5 bg-[--panel-strong] border border-[--border] rounded-md px-1 py-0.5`}>
+          {canReact && (
+            <div className="relative">
+              <button
+                onClick={() => setPicking((v) => !v)}
+                title="Add reaction"
+                aria-label="Add reaction"
+                aria-expanded={picking}
+                className="w-5 h-5 flex items-center justify-center rounded text-[--text-muted] hover:text-[--accent] hover:bg-[--panel]"
+              >
+                +
+              </button>
+              {picking && (
+                <div role="menu" aria-label="Pick a reaction" className="absolute top-full right-0 mt-1 flex items-center gap-0.5 bg-[--panel-strong] border border-[--border] rounded-md px-1 py-0.5 shadow-md z-10">
+                  {['👍', '🎉', '❤️', '😄', '🚀', '👀', '✅'].map((e) => (
+                    <button key={e} type="button" role="menuitem" title={e} aria-label={`React with ${e}`}
+                      onClick={() => void toggleReaction(e)}
+                      className="w-6 h-6 flex items-center justify-center rounded hover:bg-[--panel] text-base leading-none">{e}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {canPin && (
             <button
               onClick={() => void togglePin()}

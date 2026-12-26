@@ -290,6 +290,26 @@ it('sanitizes filename quotes/CRLF and falls back to application/octet-stream fo
   expect(body).toContain('Content-Type: application/octet-stream');
 });
 
+it('toggleReaction POSTs the emoji and returns the added flag with the grouped reactions map', async () => {
+  const { client, request, controller, cookies } = clientPort();
+  try {
+    cookies.mockImplementation(async (query) => {
+      if (query.name === 'csrf_token') return [{ name: 'csrf_token', value: 'csrf-rx', httpOnly: false, sameSite: 'lax' }];
+      return [{ name: 'session', value: 'fake', httpOnly: true, sameSite: 'lax' }];
+    });
+    const groupedAfter = { '👍': [{ user_id: 7, username: 'ash', created_at: '2026-12-26T00:00:00Z' }] };
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ message_id: 17, added: true, reactions: groupedAfter })) });
+    await expect(client.toggleReaction({ projectId: 3, channelId: 5, messageId: 17, emoji: '👍' })).resolves.toEqual({ added: true, reactions: groupedAfter });
+    expect(request.mock.calls[0]![0]).toMatchObject({ path: '/api/projects/3/chat/channels/5/messages/17/reactions/', method: 'POST', json: { emoji: '👍' } });
+    // Second toggle is a remove: server flips, returns an empty reactions map
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ message_id: 17, added: false, reactions: {} })) });
+    await expect(client.toggleReaction({ projectId: 3, channelId: 5, messageId: 17, emoji: '👍' })).resolves.toEqual({ added: false, reactions: {} });
+    // Server returns the wrong message id → protocol failure
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ message_id: 99, added: true, reactions: {} })) });
+    await expect(client.toggleReaction({ projectId: 3, channelId: 5, messageId: 17, emoji: '👍' })).rejects.toMatchObject({ reason: 'protocol' });
+  } finally { controller.abort(); }
+});
+
 it('pinMessage POSTs the pin state and reports the resulting pinned flag', async () => {
   const { client, request, controller, cookies } = clientPort();
   try {
