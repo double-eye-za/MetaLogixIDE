@@ -552,6 +552,21 @@ export interface IpcContract extends MetaprojectIpc {
     request: { projectId: number; channelId: number; messageId: number; emoji: string; epoch: number };
     response: { added: boolean; reactions: Record<string, Array<{ user_id: number; username: string; created_at?: string | null }>> };
   };
+  /** List the viewer's DM threads for one project. */
+  'metaproject:list-dms': {
+    request: { projectId: number; epoch: number };
+    response: {
+      dms: Array<{
+        id: number;
+        project_id: number;
+        is_group: boolean;
+        title: string | null;
+        created_at: string | null;
+        participants: Array<{ id: number; username: string; avatar_url?: string | null }>;
+        unread_count?: number;
+      }>;
+    };
+  };
   /** Full-text search in one channel. `query` is passed as-is to the server, which trims and caps it. */
   'metaproject:search-channel': {
     request: { projectId: number; channelId: number; query: string; limit?: number; epoch: number };

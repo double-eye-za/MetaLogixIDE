@@ -250,6 +250,14 @@ export class MetaprojectClient {
     return { messageId: reply.message.id };
   }
 
+  /** List the viewer's DM threads for one project. Server returns each thread's participants and per-viewer unread count. */
+  async listDms(projectId: number): Promise<{ dms: Array<{ id: number; project_id: number; is_group: boolean; title: string | null; created_at: string | null; participants: Array<{ id: number; username: string; avatar_url?: string | null }>; unread_count?: number }> }> {
+    const participant = z.object({ id, username: z.string().max(254), avatar_url: z.string().nullish() });
+    const dmThread = z.object({ id, project_id: id, is_group: z.boolean(), title: z.string().max(255).nullable(), created_at: z.string().max(128).nullable(), participants: z.array(participant).max(256), unread_count: z.number().int().nonnegative().optional() });
+    const schema = z.object({ dms: z.array(dmThread).max(2048) });
+    return this.read(`/api/projects/${projectId}/chat/dms/`, schema);
+  }
+
   /** Full-text search within one channel. Server trims the query and caps the result count. */
   async searchChannel(input: { projectId: number; channelId: number; query: string; limit?: number }): Promise<{ query: string; messages: z.output<typeof message>[] }> {
     const schema = z.object({ query: z.string().max(1024), count: z.number().int().nonnegative(), messages: z.array(message) });

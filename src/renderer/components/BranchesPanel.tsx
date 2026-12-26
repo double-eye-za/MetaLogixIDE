@@ -32,6 +32,7 @@ export function BranchesPanel({ projectId, assignment, onOpenChannel }: Props) {
   return <div className="h-full flex flex-col text-sm overflow-hidden">
     <BranchesSection projectId={projectId} youInitials={youInitials} youLabel={youLabel} />
     <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
+    <DmsSection remoteProjectId={linked?.remoteId ?? null} />
   </div>;
 }
 
@@ -166,6 +167,76 @@ function ChannelGroup({ label, channels, onPick, unread }: { label: string; chan
       })}
     </ul>
   </section>;
+}
+
+interface DmThread {
+  id: number;
+  project_id: number;
+  is_group: boolean;
+  title: string | null;
+  participants: Array<{ id: number; username: string; avatar_url?: string | null }>;
+  unread_count?: number;
+}
+
+function DmsSection({ remoteProjectId }: { remoteProjectId: number | null }) {
+  const session = useOptionalMetaprojectSession();
+  const snapshot = session?.snapshot;
+  const signedIn = snapshot?.phase === 'signed-in';
+  const epoch = signedIn ? snapshot.epoch : null;
+  const myUserId = signedIn ? snapshot.actor.id : null;
+  const generation = session?.chatGeneration ?? 0;
+  const [dms, setDms] = useState<DmThread[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!signedIn || epoch === null || remoteProjectId === null) { setDms([]); setLoading(false); setError(null); return; }
+    let live = true;
+    setLoading(true); setError(null);
+    void api.invoke('metaproject:list-dms', { projectId: remoteProjectId, epoch }).then((reply) => {
+      if (!live) return;
+      setDms(reply.dms);
+    }).catch(() => {
+      if (!live) return;
+      setError('Could not load direct messages.');
+    }).finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [signedIn, epoch, remoteProjectId, generation]);
+
+  if (!signedIn || remoteProjectId === null) return null;
+  return <div className="shrink-0 max-h-[40%] flex flex-col border-t border-[--border]">
+    <div className="px-3 py-2 flex items-center gap-2">
+      <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Direct messages</span>
+    </div>
+    {loading && <div className="px-3 py-2 text-[--text-muted] flex items-center gap-2 text-xs"><span className="mp-spinner" aria-hidden /><span>Loading…</span></div>}
+    {error && <div role="alert" className="mx-3 my-1 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
+    {!loading && !error && dms.length === 0 && <div className="px-3 py-2 text-[--text-muted] text-xs">No DMs yet.</div>}
+    {dms.length > 0 && <ul role="list" className="flex-1 overflow-y-auto pb-1">
+      {dms.map((dm) => <DmRow key={dm.id} dm={dm} myUserId={myUserId} />)}
+    </ul>}
+  </div>;
+}
+
+function dmLabel(dm: DmThread, myUserId: number | null): string {
+  if (dm.title) return dm.title;
+  const others = dm.participants.filter((p) => p.id !== myUserId);
+  if (others.length === 0) return 'You';
+  return others.map((p) => p.username).join(', ');
+}
+
+function DmRow({ dm, myUserId }: { dm: DmThread; myUserId: number | null }) {
+  const label = dmLabel(dm, myUserId);
+  const count = dm.unread_count ?? 0;
+  const icon = dm.is_group ? '👥' : '💬';
+  return <li>
+    <div aria-label={`DM thread with ${label}${count > 0 ? ` — ${count} unread` : ''}`}
+      className="w-full text-left px-3 py-1 flex items-center gap-2 text-[--text]">
+      <span aria-hidden className="text-[--text-muted] text-xs w-3">{icon}</span>
+      <span className={`truncate flex-1 ${count > 0 ? 'font-semibold' : ''}`} title={label}>{label}</span>
+      {count > 0 && <span aria-label={`${count} unread`}
+        className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[--accent] text-[--accent-contrast] text-[10px] font-semibold leading-none">{count > 99 ? '99+' : count}</span>}
+    </div>
+  </li>;
 }
 
 function groupChannels(channels: Channel[], remoteProjectId: number | null): Array<{ label: string; channels: Channel[] }> {

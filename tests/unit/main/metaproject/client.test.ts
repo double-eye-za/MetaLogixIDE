@@ -290,6 +290,25 @@ it('sanitizes filename quotes/CRLF and falls back to application/octet-stream fo
   expect(body).toContain('Content-Type: application/octet-stream');
 });
 
+it('listDms GETs the per-project DM route and parses each thread\'s participants + unread count', async () => {
+  const { client, request, controller } = clientPort();
+  try {
+    const dms = [
+      { id: 7, project_id: 42, is_group: false, title: null, created_at: '2026-12-01T00:00:00Z', participants: [{ id: 1, username: 'willie' }, { id: 2, username: 'ash' }], unread_count: 3 },
+      { id: 8, project_id: 42, is_group: true, title: 'Triage', created_at: null, participants: [{ id: 1, username: 'willie' }, { id: 2, username: 'ash' }, { id: 3, username: 'ben' }] },
+    ];
+    request.mockResolvedValueOnce({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify({ dms })) });
+    const result = await client.listDms(42);
+    expect(result.dms.length).toBe(2);
+    expect(result.dms[0]!.participants.length).toBe(2);
+    expect(result.dms[0]!.unread_count).toBe(3);
+    expect(result.dms[1]!.title).toBe('Triage');
+    const call = request.mock.calls[0]![0] as { path: string; method?: string };
+    expect(call.path).toBe('/api/projects/42/chat/dms/');
+    expect(call.method).toBeUndefined();
+  } finally { controller.abort(); }
+});
+
 it('searchChannel GETs the server search endpoint with query + limit and parses the messages', async () => {
   const { client, request, controller } = clientPort();
   try {

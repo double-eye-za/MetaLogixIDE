@@ -14,6 +14,7 @@ type Branch = { name: string; checkedOutAt: string | null };
 const branchesByProject: Record<number, Branch[]> = {};
 const statusByProject: Record<number, { isRepo: boolean; branch: string | null; ahead: number; behind: number; dirty: boolean }> = {};
 const channelsResponse: { channels: Array<{ id: number; project_id: number | null; name: string; is_private: boolean }> } = { channels: [] };
+const dmsResponse: { dms: Array<{ id: number; project_id: number; is_group: boolean; title: string | null; created_at: string | null; participants: Array<{ id: number; username: string; avatar_url?: string | null }>; unread_count?: number }> } = { dms: [] };
 type ChatListener = (payload: { epoch: number; event: string; payload: unknown }) => void;
 const chatListeners = new Set<ChatListener>();
 
@@ -29,6 +30,7 @@ vi.mock('@renderer/api', () => ({
         return statusByProject[pid] ?? { isRepo: false, branch: null, ahead: 0, behind: 0, dirty: false };
       }
       if (ch === 'metaproject:list-all-channels') return channelsResponse;
+      if (ch === 'metaproject:list-dms') return dmsResponse;
       return {};
     }),
     on: vi.fn().mockImplementation((channel: string, cb: ChatListener) => {
@@ -88,6 +90,7 @@ beforeEach(() => {
   for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
   for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
   channelsResponse.channels = [];
+  dmsResponse.dms = [];
   chatListeners.clear();
 });
 afterEach(() => { cleanup(); });
@@ -232,6 +235,38 @@ describe('BranchesPanel', () => {
     fireEvent.click(screen.getByText('project-chat'));
     expect(opened).toEqual([10]);
     await waitFor(() => expect(screen.queryByLabelText(/unread$/i)).toBeNull());
+  });
+
+  it('renders the DM list with each thread\'s other participants and unread badge', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [];
+    dmsResponse.dms = [
+      { id: 7, project_id: 42, is_group: false, title: null, created_at: null, participants: [{ id: sessionActor.id, username: 'willie' }, { id: 2, username: 'ash' }], unread_count: 3 },
+      { id: 8, project_id: 42, is_group: true, title: 'Release triage', created_at: null, participants: [{ id: sessionActor.id, username: 'willie' }, { id: 2, username: 'ash' }, { id: 3, username: 'ben' }] },
+    ];
+
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    // 1:1 DM shows the other participant's username (not yours), with the unread count
+    await waitFor(() => expect(screen.getByText('ash')).toBeTruthy());
+    expect(screen.getByLabelText(/^3 unread$/i)).toBeTruthy();
+    // Group DM shows its title, no badge (unread_count omitted = 0)
+    expect(screen.getByText('Release triage')).toBeTruthy();
+  });
+
+  it('hides the DM list when the project folder is not linked to a remote project', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [];
+    dmsResponse.dms = [{ id: 7, project_id: 42, is_group: false, title: null, created_at: null, participants: [{ id: 2, username: 'ash' }] }];
+
+    const unlinked = { kind: 'loaded', value: { kind: 'unlinked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE' } as unknown as MetaprojectAssignment } as const satisfies Load<MetaprojectAssignment>;
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={unlinked} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    expect(screen.queryByText(/direct messages/i)).toBeNull();
+    expect(screen.queryByText('ash')).toBeNull();
   });
 
   it('shows a sign-in hint for the channels section when the user is signed out', async () => {
