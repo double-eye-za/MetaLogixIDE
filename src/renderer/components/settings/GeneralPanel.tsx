@@ -32,6 +32,13 @@ export function GeneralPanel() {
       <SettingRow label="Max watched paths" hint="File-watcher limit across all roots." htmlFor={`${id}-watch`}>
         <WorkspaceNumber id={`${id}-watch`} value={board.maxWatched} min={50} max={5000} step={50} onChange={(v) => board.update('max_watched_paths', v)} />
       </SettingRow>
+      <Switch
+        label="Bring my shells back when the IDE starts"
+        ariaLabel="Bring my shells back when the IDE starts"
+        testId="restore-shells-on-launch-toggle"
+        checked={board.restoreShellsOnLaunch}
+        onChange={(v) => board.update('restore_shells_on_launch', v)}
+      />
     </SettingsSection>
   );
 }

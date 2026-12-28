@@ -60,6 +60,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'agent_bus_legacy_declined':     [],
   'agent_bus_shell_integration':   true,
   'agent_chat_enabled':            true,
+  'restore_shells_on_launch':      false,
 };
 
 type MetaprojectPrivateKey = 'metaproject_restore_grant_v1' | 'metaproject_legacy_assignments_v1';

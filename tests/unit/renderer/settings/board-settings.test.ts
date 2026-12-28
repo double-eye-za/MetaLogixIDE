@@ -35,9 +35,9 @@ beforeEach(() => {
 });
 
 describe('board loaders read only their own tab keys (AC2)', () => {
-  it('General reads exactly its five keys', async () => {
+  it('General reads exactly its six keys', async () => {
     await loadBoard();
-    expect([...store.reads].sort()).toEqual(['keep_alive_cap', 'max_watched_paths', 'scan_depth', 'show_status_bar', 'show_status_bar_ports']);
+    expect([...store.reads].sort()).toEqual(['keep_alive_cap', 'max_watched_paths', 'restore_shells_on_launch', 'scan_depth', 'show_status_bar', 'show_status_bar_ports']);
   });
 
   it('Agents reads exactly agent chat and activity log', async () => {

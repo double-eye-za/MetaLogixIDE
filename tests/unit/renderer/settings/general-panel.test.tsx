@@ -8,13 +8,13 @@ vi.mock('@renderer/api', () => ({ api: { invoke: vi.fn(async () => ({ value: nul
 afterEach(cleanup);
 
 describe('GeneralPanel (AC2)', () => {
-  it('renders one section with exactly the five General controls in order', () => {
+  it('renders one section with exactly the six General controls in order', () => {
     const { container } = render(<GeneralPanel />);
     expect(container.querySelectorAll('section')).toHaveLength(1);
     const ids = [...container.querySelectorAll('[data-testid]')].map((e) => e.getAttribute('data-testid'));
-    expect(ids).toEqual(['show-status-bar-toggle', 'show-status-bar-ports-toggle']);
+    expect(ids).toEqual(['show-status-bar-toggle', 'show-status-bar-ports-toggle', 'restore-shells-on-launch-toggle']);
     const text = container.textContent ?? '';
-    const order = ['Show the status bar', 'Show ports in the status bar', 'Keep-alive cap', 'Root scan depth', 'Max watched paths'].map((t) => text.indexOf(t));
+    const order = ['Show the status bar', 'Show ports in the status bar', 'Keep-alive cap', 'Root scan depth', 'Max watched paths', 'Bring my shells back when the IDE starts'].map((t) => text.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -23,6 +23,7 @@ describe('GeneralPanel (AC2)', () => {
     render(<GeneralPanel />);
     expect(screen.getByRole('switch', { name: 'Show the status bar' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show ports in the status bar' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Bring my shells back when the IDE starts' })).toBeTruthy();
     for (const name of ['Keep-alive cap', 'Root scan depth', 'Max watched paths']) expect(screen.getByLabelText(name)).toBeTruthy();
   });
 

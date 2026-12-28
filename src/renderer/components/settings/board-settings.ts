@@ -12,6 +12,7 @@ export interface GeneralBoardValues {
   readonly maxWatched: number | null;
   readonly showStatusBar: boolean;
   readonly showPorts: boolean;
+  readonly restoreShellsOnLaunch: boolean;
 }
 
 export interface AgentsBoardValues {
@@ -24,10 +25,10 @@ export interface NotificationsBoardValues {
   readonly notifyFinished: boolean;
 }
 
-type GeneralKey = 'keep_alive_cap' | 'scan_depth' | 'max_watched_paths' | 'show_status_bar' | 'show_status_bar_ports';
+type GeneralKey = 'keep_alive_cap' | 'scan_depth' | 'max_watched_paths' | 'show_status_bar' | 'show_status_bar_ports' | 'restore_shells_on_launch';
 type NotifyKey = 'notify_claude_needs_input' | 'notify_claude_finished';
 
-const GENERAL_INITIAL: GeneralBoardValues = { cap: null, scanDepth: null, maxWatched: null, showStatusBar: true, showPorts: true };
+const GENERAL_INITIAL: GeneralBoardValues = { cap: null, scanDepth: null, maxWatched: null, showStatusBar: true, showPorts: true, restoreShellsOnLaunch: false };
 const AGENTS_INITIAL: AgentsBoardValues = { activityLog: true, agentChat: true };
 const NOTIFY_INITIAL: NotificationsBoardValues = { notifyNeedsInput: true, notifyFinished: true };
 
@@ -37,6 +38,7 @@ const GENERAL_FIELD: Readonly<Record<GeneralKey, keyof GeneralBoardValues>> = {
   max_watched_paths: 'maxWatched',
   show_status_bar: 'showStatusBar',
   show_status_bar_ports: 'showPorts',
+  restore_shells_on_launch: 'restoreShellsOnLaunch',
 };
 
 const NOTIFY_FIELD: Readonly<Record<NotifyKey, keyof NotificationsBoardValues>> = {
@@ -49,14 +51,15 @@ const save = <K extends keyof SettingsMap>(key: K, value: SettingsMap[K]): void 
   void api.invoke('settings:set', { key, value });
 };
 
-/** Loads the General tab's five settings keys in one batch. */
+/** Loads the General tab's six settings keys in one batch. */
 export async function loadBoard(): Promise<GeneralBoardValues> {
-  const [c, d, w, sp, sb] = await Promise.all([
+  const [c, d, w, sp, sb, rs] = await Promise.all([
     read('keep_alive_cap'),
     read('scan_depth'),
     read('max_watched_paths'),
     read('show_status_bar_ports'),
     read('show_status_bar'),
+    read('restore_shells_on_launch'),
   ]);
   return {
     cap: c.value as number,
@@ -64,6 +67,7 @@ export async function loadBoard(): Promise<GeneralBoardValues> {
     maxWatched: w.value as number,
     showPorts: (sp.value as boolean) ?? true,
     showStatusBar: (sb.value as boolean) ?? true,
+    restoreShellsOnLaunch: (rs.value as boolean) ?? false,
   };
 }
 

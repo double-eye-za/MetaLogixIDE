@@ -44,10 +44,11 @@ import { isClaudeTranscriptPath } from './claude-hooks/hook-event';
 import { installGroupChat, type InstalledGroupChat } from './group-chat/install';
 import { wireActivityLog } from './activity/wire';
 import { rescanRootsAtBoot } from './startup/boot-rescan';
+import { restoreShellsAtBoot } from './startup/restore-shells';
 import { wireRootWatcher } from './startup/wire-root-watcher';
 import { discoverProjects } from './domain/discovery';
 import { pruneMissingProjects } from './domain/prune-missing';
-import { emitProjectsChanged } from './ipc/register';
+import { emitAliveShellsChanged, emitProjectsChanged } from './ipc/register';
 import { startDoneNotifier } from './startup/done-notifier';
 import { startReceivers } from './startup/receivers';
 import { installCrashObservability } from './startup/crash-observability';
@@ -932,6 +933,23 @@ async function startApp(): Promise<void> {
   services.agentBus = (await installAgentBus(services)) ?? undefined;
   installLegacyBlockOffer({ services, broadcast });
   await openMainWindow(services);
+  // Opt-in: relaunch shells recorded as alive at last quit. Runs after
+  // the main window so renderers are already listening on
+  // `alive-shells:changed`. Failures are logged per-row and swallowed —
+  // startup must not hinge on a stale project path or a flaky agent CLI.
+  void restoreShellsAtBoot({
+    settings: services.settings,
+    projects: services.projects,
+    shells: services.shells,
+    ptyManager: services.ptyManager,
+    homeDir: services.homeDir,
+    inheritedEnv: process.env,
+    onRestored: () => emitAliveShellsChanged(),
+  }).then((summary) => {
+    if (summary.restored + summary.skipped + summary.pruned > 0) {
+      log.info('[metaide] shell restore', summary);
+    }
+  }, (err: unknown) => log.warn('[metaide] shell restore crashed', err));
   const donePoll = startCommandDoneNotifier(services);
   forwardPortChanges(services);
   stopOnQuit(services, donePoll, agentStatus, groupChat);

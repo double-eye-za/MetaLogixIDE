@@ -182,4 +182,6 @@ export type SettingsMap = {
   'agent_bus_shell_integration':   boolean;
   /** IDE-wide agent chat switch (default on). A project's `config.agentChat` overrides it; see shared/agent-chat.ts. */
   'agent_chat_enabled':            boolean;
+  /** When on, relaunches every shell recorded in the shells table at boot (bounded by keep_alive_cap). Scrollback does not survive — PTYs die with the parent process; this only replays the same argv in the same cwd. Default off. */
+  'restore_shells_on_launch':      boolean;
 };
