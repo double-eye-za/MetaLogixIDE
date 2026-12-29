@@ -269,6 +269,67 @@ describe('BranchesPanel', () => {
     expect(screen.queryByText('ash')).toBeNull();
   });
 
+  it('sorts channel rows: pinned first, then unread, then server order', async () => {
+    window.localStorage.clear();
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [
+      { id: 10, project_id: 42, name: 'alpha', is_private: false },
+      { id: 11, project_id: 42, name: 'bravo', is_private: false },
+      { id: 12, project_id: 42, name: 'charlie', is_private: false },
+    ];
+
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    // Baseline: server order.
+    await waitFor(() => expect(screen.getByText('alpha')).toBeTruthy());
+    const initial = screen.getAllByTitle(/^(alpha|bravo|charlie)$/).map((n) => n.textContent);
+    expect(initial).toEqual(['alpha', 'bravo', 'charlie']);
+
+    // Unread on charlie promotes it ahead of alpha and bravo.
+    act(() => {
+      emitChatEvent('channel_message', { channel_id: 12, message: { id: 1, channel_id: 12, user_id: 999 } });
+    });
+    await screen.findByLabelText(/^1 unread$/i);
+    const withUnread = screen.getAllByTitle(/^(alpha|bravo|charlie)$/).map((n) => n.textContent);
+    expect(withUnread).toEqual(['charlie', 'alpha', 'bravo']);
+
+    // Pinning bravo puts it at the top regardless of unread.
+    fireEvent.click(screen.getByLabelText(/^Pin bravo to top$/i));
+    await waitFor(() => {
+      const order = screen.getAllByTitle(/^(alpha|bravo|charlie)$/).map((n) => n.textContent);
+      expect(order).toEqual(['bravo', 'charlie', 'alpha']);
+    });
+    expect(window.localStorage.getItem('metaide.chat.pinned-channels.1')).toBe('[11]');
+
+    // Toggle off restores unread-first order.
+    fireEvent.click(screen.getByLabelText(/^Unpin bravo$/i));
+    await waitFor(() => {
+      const order = screen.getAllByTitle(/^(alpha|bravo|charlie)$/).map((n) => n.textContent);
+      expect(order).toEqual(['charlie', 'alpha', 'bravo']);
+    });
+    expect(window.localStorage.getItem('metaide.chat.pinned-channels.1')).toBe('[]');
+  });
+
+  it('reads existing pins from localStorage for the signed-in actor on mount', async () => {
+    window.localStorage.setItem('metaide.chat.pinned-channels.1', '[11,10]');
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    channelsResponse.channels = [
+      { id: 10, project_id: 42, name: 'alpha', is_private: false },
+      { id: 11, project_id: 42, name: 'bravo', is_private: false },
+      { id: 12, project_id: 42, name: 'charlie', is_private: false },
+    ];
+
+    render(<ChatUnreadProvider><BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} /></ChatUnreadProvider>);
+
+    await waitFor(() => expect(screen.getByText('alpha')).toBeTruthy());
+    // Pin order [11, 10] = bravo, alpha; then remaining: charlie.
+    const order = screen.getAllByTitle(/^(alpha|bravo|charlie)$/).map((n) => n.textContent);
+    expect(order).toEqual(['bravo', 'alpha', 'charlie']);
+    window.localStorage.clear();
+  });
+
   it('shows a sign-in hint for the channels section when the user is signed out', async () => {
     sessionPhase = 'signed-out';
     branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];

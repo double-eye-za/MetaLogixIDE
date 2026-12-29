@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@renderer/api';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 import { useChatUnread } from '@renderer/metaproject/chat-unread';
+import { useChatPins } from '@renderer/metaproject/chat-pins';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import type { BranchOption } from '@shared/worktree-types';
@@ -110,6 +111,7 @@ function BranchRow({ branch, status, youInitials, youLabel }: { branch: BranchOp
 function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: number | null; onOpenChannel: (channelId: number) => void }) {
   const session = useOptionalMetaprojectSession();
   const { unread, markRead } = useChatUnread();
+  const { pinned, order: pinOrder, toggle: togglePin } = useChatPins();
   const handlePick = (id: number) => { markRead(id); onOpenChannel(id); };
   const snapshot = session?.snapshot;
   const signedIn = snapshot?.phase === 'signed-in';
@@ -133,7 +135,10 @@ function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: 
     return () => { live = false; };
   }, [signedIn, epoch, generation]);
 
-  const groups = useMemo(() => groupChannels(channels, remoteProjectId), [channels, remoteProjectId]);
+  const groups = useMemo(() => {
+    const raw = groupChannels(channels, remoteProjectId);
+    return raw.map((g) => ({ label: g.label, channels: sortChannels(g.channels, pinned, pinOrder, unread) }));
+  }, [channels, remoteProjectId, pinned, pinOrder, unread]);
 
   return <div className="flex-1 min-h-0 flex flex-col">
     <div className="px-3 py-2 flex items-center justify-between gap-2">
@@ -144,29 +149,58 @@ function ChannelsSection({ remoteProjectId, onOpenChannel }: { remoteProjectId: 
     {signedIn && error && <div role="alert" className="mx-3 my-1 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {signedIn && !loading && !error && groups.every((g) => g.channels.length === 0) && <div className="px-3 py-2 text-[--text-muted] text-xs">No channels yet. Open Chat and press + to create one.</div>}
     <div className="flex-1 overflow-y-auto">
-      {groups.filter((g) => g.channels.length > 0).map((group) => <ChannelGroup key={group.label} label={group.label} channels={group.channels} onPick={handlePick} unread={unread} />)}
+      {groups.filter((g) => g.channels.length > 0).map((group) => <ChannelGroup key={group.label} label={group.label} channels={group.channels} onPick={handlePick} unread={unread} pinned={pinned} onTogglePin={togglePin} />)}
     </div>
   </div>;
 }
 
-function ChannelGroup({ label, channels, onPick, unread }: { label: string; channels: Channel[]; onPick: (id: number) => void; unread: Record<number, number> }) {
+function ChannelGroup({ label, channels, onPick, unread, pinned, onTogglePin }: { label: string; channels: Channel[]; onPick: (id: number) => void; unread: Record<number, number>; pinned: ReadonlySet<number>; onTogglePin: (id: number) => void }) {
   return <section className="py-1">
     <div className="px-3 py-1 text-[9px] uppercase tracking-wider text-[--text-muted]">{label}</div>
     <ul role="list">
       {channels.map((c) => {
         const count = unread[c.id] ?? 0;
-        return <li key={c.id}>
+        const isPinned = pinned.has(c.id);
+        return <li key={c.id} className="group relative flex items-center hover:bg-[--surface-hover]">
           <button type="button" onClick={() => onPick(c.id)}
-            className="w-full text-left px-3 py-1 flex items-center gap-2 hover:bg-[--surface-hover] focus-visible:ring-2 focus-visible:ring-[--accent] rounded-sm">
+            className="flex-1 text-left px-3 py-1 flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[--accent] rounded-sm">
             <span aria-hidden className="text-[--text-muted] text-xs w-3">{c.is_private ? '🔒' : c.project_id === null ? '🌐' : '#'}</span>
             <span className={`font-mono truncate flex-1 ${count > 0 ? 'text-[--text] font-semibold' : 'text-[--text]'}`} title={c.name}>{c.name}</span>
             {count > 0 && <span aria-label={`${count} unread`}
               className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[--accent] text-[--accent-contrast] text-[10px] font-semibold leading-none">{count > 99 ? '99+' : count}</span>}
           </button>
+          <button type="button"
+            onClick={(e) => { e.stopPropagation(); onTogglePin(c.id); }}
+            aria-label={isPinned ? `Unpin ${c.name}` : `Pin ${c.name} to top`}
+            aria-pressed={isPinned}
+            title={isPinned ? 'Unpin' : 'Pin to top'}
+            className={`mr-2 min-h-5 min-w-5 px-1 text-xs rounded hover:bg-[--surface-active] focus-visible:ring-2 focus-visible:ring-[--accent] ${isPinned ? 'text-[--accent] opacity-100' : 'text-[--text-muted] opacity-0 group-hover:opacity-70 focus-visible:opacity-100'}`}>
+            {isPinned ? '★' : '☆'}
+          </button>
         </li>;
       })}
     </ul>
   </section>;
+}
+
+/**
+ * Sort within a group: pinned first (in the user's pin order), then by unread count desc, then by
+ * the server-returned order. Promoting unread rows keeps the day's energy at the top of each
+ * group; pin overrides unread for the user's few chosen "always on top" rooms.
+ */
+function sortChannels(channels: Channel[], pinned: ReadonlySet<number>, pinOrder: readonly number[], unread: Record<number, number>): Channel[] {
+  const serverIndex = new Map(channels.map((c, i) => [c.id, i]));
+  const pinIndex = new Map(pinOrder.map((id, i) => [id, i]));
+  return [...channels].sort((a, b) => {
+    const aPinned = pinned.has(a.id);
+    const bPinned = pinned.has(b.id);
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    if (aPinned && bPinned) return (pinIndex.get(a.id) ?? 0) - (pinIndex.get(b.id) ?? 0);
+    const au = unread[a.id] ?? 0;
+    const bu = unread[b.id] ?? 0;
+    if (au !== bu) return bu - au;
+    return (serverIndex.get(a.id) ?? 0) - (serverIndex.get(b.id) ?? 0);
+  });
 }
 
 interface DmThread {
