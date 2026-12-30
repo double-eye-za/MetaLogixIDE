@@ -199,6 +199,14 @@ function MainApp() {
   const returnToWorkspace = useCallback(() => { closeBoard(); boardOpener.current?.focus(); }, [closeBoard]);
   const [selected, setSelected] = useState<Project | null>(null);
   const selectionRequestRef = useRef(0);
+  // Last-opened project id, persisted so a fresh boot reopens the project
+  // the user left on. Always on — matches the behavior other editors ship
+  // and pairs with the opt-in shells restore (`restore_shells_on_launch`).
+  const [lastProjectId, setLastProjectId] = usePersistedState<number | null>(
+    'metaide.lastProjectId',
+    null,
+    (v): v is number | null => v === null || (typeof v === 'number' && Number.isFinite(v)),
+  );
   // A project on a paired machine, shown in place of the local main body until a local project is picked.
   const [remotePane, setRemotePane] = useState<OpenPaneRequest | null>(null);
   const remotePaneRef = useRef(remotePane);
@@ -217,6 +225,8 @@ function MainApp() {
   // useEffect with an empty dep list) always reads the current project.
   const selectedRef = useRef<Project | null>(null);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
+  // Persist the current selection whenever it changes; next cold start reads it back.
+  useEffect(() => { setLastProjectId(selected?.id ?? null); }, [selected?.id, setLastProjectId]);
   const activeShellIndexRef = useRef<number>(0);
   const [fullscreen, toggleFullscreen] = useWindowFullscreen();
   const toggleFullscreenRef = useRef<() => void>(() => undefined);
@@ -678,6 +688,27 @@ function MainApp() {
   // Refresh the selected-project object when anything (link/unlink,
   // config update, name change) mutates it in the DB.
   //
+  // Mount-only: reopen the last project the user had selected. Guarded so a
+  // system event that already picked a project (fleet notice, "open with"
+  // from Finder, shell focus request) wins — those bump `selectionRequestRef`
+  // or set `selected` before we get here. A project that was deleted or
+  // whose root is gone falls through silently; the user picks from scratch.
+  useEffect(() => {
+    if (lastProjectId == null) return;
+    if (selectedRef.current != null) return;
+    if (selectionRequestRef.current > 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { project } = await api.invoke('projects:open', { id: lastProjectId });
+        if (cancelled || selectedRef.current != null || selectionRequestRef.current > 0) return;
+        setSelected(project);
+      } catch { /* project id no longer resolves; let the user pick */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // History: this used to blindly setSelected on every projects:changed
   // event. That was buggy — projects:open ALSO emits projects:changed, so
   // clicking project B would trigger the listener with cur=A (ref stale
