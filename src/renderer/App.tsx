@@ -434,8 +434,9 @@ function MainApp() {
   const [newProjectOpen, updateNewProjectOpen] = useState(false);
   const setNewProjectOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateNewProjectOpen(open)); else updateNewProjectOpen(false); }, [beforeOverlay]);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [transferBranch, setTransferBranch] = useState<string | null>(null);
   useEffect(() => {
-    const off = api.on('menu:send-project-to-peer', () => { beforeOverlay(() => setTransferOpen(true)); });
+    const off = api.on('menu:send-project-to-peer', () => { beforeOverlay(() => { setTransferBranch(null); setTransferOpen(true); }); });
     return () => { off(); };
   }, [beforeOverlay]);
   const [openInFiles, setOpenInFiles] = useState<{ relPath: string; line: number | null } | null>(null);
@@ -1227,7 +1228,7 @@ function MainApp() {
                         />
                       )}
                       {activeView === 'git' && <GitPanel projectId={selected?.id ?? null} onOpenInDiff={openInDiff} onOpenProject={pick} />}
-                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} />}
+                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} onHandOverBranch={(branchName) => { beforeOverlay(() => { setTransferBranch(branchName); setTransferOpen(true); }); }} />}
                       {activeView === 'tasks' && (
                         <TasksPanel
                           projectId={selected?.id ?? null}
@@ -1539,8 +1540,16 @@ function MainApp() {
       <ProjectTransferDialog
         open={transferOpen}
         defaultProjectId={selected?.id ?? null}
-        onClose={() => setTransferOpen(false)}
-        onSent={(summary) => { setTransferOpen(false); toast(`Sent "${summary.projectName}" to ${summary.deviceName}`, { kind: 'success' }); }}
+        onClose={() => { setTransferOpen(false); setTransferBranch(null); }}
+        onSent={(summary) => {
+          setTransferOpen(false);
+          const branch = transferBranch;
+          setTransferBranch(null);
+          const msg = branch
+            ? `Handed \`${branch}\` to ${summary.deviceName}`
+            : `Sent "${summary.projectName}" to ${summary.deviceName}`;
+          toast(msg, { kind: 'success' });
+        }}
       />
       <CommandPalette
         request={paletteRequest}

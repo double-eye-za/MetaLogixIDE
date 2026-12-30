@@ -12,6 +12,8 @@ interface Props {
   assignment: Load<MetaprojectAssignment>;
   /** Fired when the user clicks a channel row; the host switches to the Chat view and activates this channel. */
   onOpenChannel: (channelId: number) => void;
+  /** Phase B hand-over: host opens the project-transfer dialog with the current project selected and this branch name remembered for the success toast. */
+  onHandOverBranch?: (branchName: string) => void;
 }
 
 interface GitStatus { branch: string | null; ahead: number; behind: number; dirty: boolean }
@@ -24,14 +26,14 @@ interface Channel { id: number; project_id: number | null; name: string; is_priv
  * every chat channel visible to the signed-in user, grouped by scope. Click a channel to jump to
  * the Chat tab with that channel active.
  */
-export function BranchesPanel({ projectId, assignment, onOpenChannel }: Props) {
+export function BranchesPanel({ projectId, assignment, onOpenChannel, onHandOverBranch }: Props) {
   const linked = assignment.kind === 'loaded' && assignment.value.kind === 'linked' ? assignment.value : null;
   const session = useOptionalMetaprojectSession();
   const actor = session?.snapshot?.phase === 'signed-in' ? session.snapshot.actor : null;
   const youInitials = actor ? initialsOf(actor.display_name || actor.username) : '';
   const youLabel = actor ? (actor.display_name || actor.username) : 'You';
   return <div className="h-full flex flex-col text-sm overflow-hidden">
-    <BranchesSection projectId={projectId} youInitials={youInitials} youLabel={youLabel} />
+    <BranchesSection projectId={projectId} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} />
     <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
     <DmsSection remoteProjectId={linked?.remoteId ?? null} />
   </div>;
@@ -46,7 +48,7 @@ function initialsOf(name: string): string {
   return ((first[0] ?? '') + (last[0] ?? '')).toUpperCase();
 }
 
-function BranchesSection({ projectId, youInitials, youLabel }: { projectId: number | null; youInitials: string; youLabel: string }) {
+function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }: { projectId: number | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void }) {
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -88,7 +90,7 @@ function BranchesSection({ projectId, youInitials, youLabel }: { projectId: numb
     {error && <div role="alert" className="mx-3 my-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {!loading && !error && branches.length === 0 && <div className="px-3 py-3 text-[--text-muted]">No local branches yet.</div>}
     {!loading && !error && branches.length > 0 && <ul className="flex-1 overflow-y-auto py-1" role="list">
-      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} />)}
+      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} />)}
     </ul>}
     {!loading && !error && status && <div className="px-3 py-2 text-[11px] text-[--text-muted]">
       {status.branch ? <>On <span className="font-mono text-[--text]">{status.branch}</span>{status.dirty ? ' · uncommitted changes' : ''}{status.ahead > 0 ? ` · ${status.ahead} ahead` : ''}{status.behind > 0 ? ` · ${status.behind} behind` : ''}</> : 'Detached HEAD'}
@@ -96,15 +98,24 @@ function BranchesSection({ projectId, youInitials, youLabel }: { projectId: numb
   </div>;
 }
 
-function BranchRow({ branch, status, youInitials, youLabel }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string }) {
+function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void }) {
   const isCurrent = status?.branch === branch.name;
   const elsewhere = !isCurrent && branch.checkedOutAt !== null;
-  return <li className={`px-3 py-1.5 flex items-center gap-2 ${isCurrent ? 'bg-[--accent-soft]/30' : 'hover:bg-[--surface-hover]'}`}>
+  return <li className={`group px-3 py-1.5 flex items-center gap-2 ${isCurrent ? 'bg-[--accent-soft]/30' : 'hover:bg-[--surface-hover]'}`}>
     <span aria-hidden className={`inline-block w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-[--accent]' : elsewhere ? 'bg-amber-400' : 'bg-[--text-muted]/40'}`} />
     <span className={`font-mono truncate flex-1 ${isCurrent ? 'font-semibold text-[--text]' : 'text-[--text]'}`} title={branch.name}>{branch.name}</span>
     {isCurrent && <span aria-label="You" title={`You — ${youLabel}`}
       className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[--accent]/20 text-[--accent-soft-text] text-[10px] font-semibold leading-none">{youInitials}</span>}
     {elsewhere && <span className="text-[10px] text-[--text-muted]" title={`Checked out at ${branch.checkedOutAt}`}>in worktree</span>}
+    {onHandOverBranch && (
+      <button type="button"
+        aria-label={`Hand over branch ${branch.name}`}
+        title="Hand over this branch to a peer"
+        onClick={(e) => { e.stopPropagation(); onHandOverBranch(branch.name); }}
+        className="opacity-0 group-hover:opacity-70 hover:opacity-100 focus:opacity-100 min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface] text-[--text] text-[10px] px-1.5 leading-none focus-visible:ring-2 focus-visible:ring-[--accent]">
+        Hand over
+      </button>
+    )}
   </li>;
 }
 

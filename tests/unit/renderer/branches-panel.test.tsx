@@ -340,4 +340,30 @@ describe('BranchesPanel', () => {
     await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
     expect(screen.getByText(/Sign in to Metaproject/i)).toBeTruthy();
   });
+
+  it('fires onHandOverBranch when the per-row Hand over button is clicked', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+
+    const handOvers: string[] = [];
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} onHandOverBranch={(b) => handOvers.push(b)} />);
+
+    await waitFor(() => expect(screen.getByText('feature/x')).toBeTruthy());
+    const button = screen.getByRole('button', { name: /Hand over branch feature\/x/i });
+    fireEvent.click(button);
+    expect(handOvers).toEqual(['feature/x']);
+  });
+
+  it('does not render the Hand over button when no onHandOverBranch handler is supplied', async () => {
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('button', { name: /Hand over branch/i })).toBeNull();
+  });
 });
