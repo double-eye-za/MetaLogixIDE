@@ -21,6 +21,7 @@ import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject
 import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
 import { BranchesPanel } from './components/BranchesPanel';
+import { useHandedOverBranches } from './metaproject/handed-over-branches';
 import { ChannelJumper } from './components/ChannelJumper';
 import { GitPanel } from './components/GitPanel';
 import { Settings } from './components/Settings';
@@ -435,6 +436,7 @@ function MainApp() {
   const setNewProjectOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateNewProjectOpen(open)); else updateNewProjectOpen(false); }, [beforeOverlay]);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferBranch, setTransferBranch] = useState<string | null>(null);
+  const handedOver = useHandedOverBranches(selected?.id ?? null);
   useEffect(() => {
     const off = api.on('menu:send-project-to-peer', () => { beforeOverlay(() => { setTransferBranch(null); setTransferOpen(true); }); });
     return () => { off(); };
@@ -1545,6 +1547,7 @@ function MainApp() {
           setTransferOpen(false);
           const branch = transferBranch;
           setTransferBranch(null);
+          if (branch) handedOver.add({ branch, handedTo: summary.deviceName });
           const msg = branch
             ? `Handed \`${branch}\` to ${summary.deviceName}`
             : `Sent "${summary.projectName}" to ${summary.deviceName}`;

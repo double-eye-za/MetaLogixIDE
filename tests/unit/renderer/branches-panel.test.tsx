@@ -366,4 +366,26 @@ describe('BranchesPanel', () => {
     await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
     expect(screen.queryByRole('button', { name: /Hand over branch/i })).toBeNull();
   });
+
+  it('shows an observer badge on a branch row remembered in the handed-over store', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    window.localStorage.setItem(
+      'metaide.handed-over-branches.1',
+      JSON.stringify([{ branch: 'feature/x', handedTo: 'Thabo', handedAt: new Date('2026-12-28T10:00:00Z').toISOString() }]),
+    );
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} onHandOverBranch={() => {}} />);
+
+    await waitFor(() => expect(screen.getByText('feature/x')).toBeTruthy());
+    const badge = screen.getByLabelText(/Observer.*Thabo/i);
+    expect(badge).toBeTruthy();
+    expect(badge.textContent).toMatch(/Thabo/);
+    // The handed-over row hides the Hand over button so the user can't double-hand it.
+    expect(screen.queryByRole('button', { name: /Hand over branch feature\/x/i })).toBeNull();
+    window.localStorage.removeItem('metaide.handed-over-branches.1');
+  });
 });
