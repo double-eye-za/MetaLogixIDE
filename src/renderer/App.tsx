@@ -22,6 +22,7 @@ import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
 import { BranchesPanel } from './components/BranchesPanel';
 import { useHandedOverBranches } from './metaproject/handed-over-branches';
+import { announceHandOver } from './metaproject/hand-over-post';
 import { ChannelJumper } from './components/ChannelJumper';
 import { GitPanel } from './components/GitPanel';
 import { Settings } from './components/Settings';
@@ -1552,6 +1553,19 @@ function MainApp() {
             ? `Handed \`${branch}\` to ${summary.deviceName}`
             : `Sent "${summary.projectName}" to ${summary.deviceName}`;
           toast(msg, { kind: 'success' });
+          const signedIn = account && account.phase === 'signed-in' ? account : null;
+          const linked = assignment.state.kind === 'loaded' && assignment.state.value.kind === 'linked' ? assignment.state.value : null;
+          if (branch && signedIn && linked) {
+            const epochNow = signedIn.epoch;
+            const remoteProjectId = linked.remoteId;
+            const self = signedIn.actor.display_name || signedIn.actor.username;
+            void (async () => {
+              try {
+                const { channels } = await api.invoke('metaproject:list-all-channels', { scope: remoteProjectId, epoch: epochNow });
+                await announceHandOver({ invoke: api.invoke }, { epoch: epochNow, remoteProjectId, channels, branch, self, peer: summary.deviceName });
+              } catch { /* announcement is best-effort; the transfer already succeeded */ }
+            })();
+          }
         }}
       />
       <CommandPalette
