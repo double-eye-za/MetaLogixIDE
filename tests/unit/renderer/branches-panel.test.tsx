@@ -388,4 +388,29 @@ describe('BranchesPanel', () => {
     expect(screen.queryByRole('button', { name: /Hand over branch feature\/x/i })).toBeNull();
     window.localStorage.removeItem('metaide.handed-over-branches.1');
   });
+
+  it('clears observer mode when the Resume button on an observer row is clicked', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    window.localStorage.setItem(
+      'metaide.handed-over-branches.1',
+      JSON.stringify([{ branch: 'feature/x', handedTo: 'Thabo', handedAt: new Date('2026-12-28T10:00:00Z').toISOString() }]),
+    );
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} onHandOverBranch={() => {}} />);
+
+    await waitFor(() => expect(screen.getByLabelText(/Observer.*Thabo/i)).toBeTruthy());
+    const resume = screen.getByRole('button', { name: /Resume ownership of branch feature\/x/i });
+    act(() => { fireEvent.click(resume); });
+
+    await waitFor(() => expect(screen.queryByLabelText(/Observer.*Thabo/i)).toBeNull());
+    // Hand over button comes back once the row is no longer in observer mode.
+    expect(screen.getByRole('button', { name: /Hand over branch feature\/x/i })).toBeTruthy();
+    // Store is cleared on disk too.
+    expect(JSON.parse(window.localStorage.getItem('metaide.handed-over-branches.1') ?? '[]')).toEqual([]);
+    window.localStorage.removeItem('metaide.handed-over-branches.1');
+  });
 });

@@ -51,6 +51,7 @@ function initialsOf(name: string): string {
 
 function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }: { projectId: number | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void }) {
   const handedOver = useHandedOverBranches(projectId);
+  const resumeOwnership = handedOver.remove;
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +93,7 @@ function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }:
     {error && <div role="alert" className="mx-3 my-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {!loading && !error && branches.length === 0 && <div className="px-3 py-3 text-[--text-muted]">No local branches yet.</div>}
     {!loading && !error && branches.length > 0 && <ul className="flex-1 overflow-y-auto py-1" role="list">
-      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} handedOver={handedOver.byBranch.get(b.name) ?? null} />)}
+      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} handedOver={handedOver.byBranch.get(b.name) ?? null} onResumeOwnership={resumeOwnership} />)}
     </ul>}
     {!loading && !error && status && <div className="px-3 py-2 text-[11px] text-[--text-muted]">
       {status.branch ? <>On <span className="font-mono text-[--text]">{status.branch}</span>{status.dirty ? ' · uncommitted changes' : ''}{status.ahead > 0 ? ` · ${status.ahead} ahead` : ''}{status.behind > 0 ? ` · ${status.behind} behind` : ''}</> : 'Detached HEAD'}
@@ -100,7 +101,7 @@ function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }:
   </div>;
 }
 
-function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, handedOver }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void; handedOver: HandedOverBranch | null }) {
+function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, handedOver, onResumeOwnership }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void; handedOver: HandedOverBranch | null; onResumeOwnership: (branchName: string) => void }) {
   const isCurrent = status?.branch === branch.name;
   const elsewhere = !isCurrent && branch.checkedOutAt !== null;
   const observer = handedOver !== null;
@@ -123,6 +124,15 @@ function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, ha
         onClick={(e) => { e.stopPropagation(); onHandOverBranch(branch.name); }}
         className="opacity-0 group-hover:opacity-70 hover:opacity-100 focus:opacity-100 min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface] text-[--text] text-[10px] px-1.5 leading-none focus-visible:ring-2 focus-visible:ring-[--accent]">
         Hand over
+      </button>
+    )}
+    {observer && (
+      <button type="button"
+        aria-label={`Resume ownership of branch ${branch.name}`}
+        title="Clear observer mode — your copy is active again"
+        onClick={(e) => { e.stopPropagation(); onResumeOwnership(branch.name); }}
+        className="opacity-0 group-hover:opacity-80 hover:opacity-100 focus:opacity-100 min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface] text-[--text] text-[10px] px-1.5 leading-none focus-visible:ring-2 focus-visible:ring-[--accent]">
+        Resume
       </button>
     )}
   </li>;
