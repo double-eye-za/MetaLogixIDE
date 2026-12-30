@@ -564,6 +564,7 @@ function wireMetaproject(services: Services): MetaprojectLifecycle {
     owner: () => mainWindow,
     authorize: (event) => metaprojectOwner(event, mainWindow, mainRendererEntry),
     send: sendMetaprojectEvent,
+    chat: () => services.chat ?? null,
     ...platform,
   });
 }

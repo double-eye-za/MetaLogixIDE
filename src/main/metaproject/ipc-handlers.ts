@@ -16,6 +16,8 @@ import { MetaprojectClient } from './client';
 import { RememberedAccount } from './remembered-account';
 import { failure, failureReason, SessionService, type SessionTransport } from './session-service';
 import { authenticateWeb, chromiumRequest, createPartition, WebFailure } from './web-session';
+import { bridgeMetaprojectMessageToAgentBus } from './chat-bridge';
+import type { ChatService } from '@main/chat/service';
 
 export interface MetaprojectKeyring {
   getPassword(service: string, account: string): Promise<string | null>;
@@ -34,6 +36,10 @@ export interface MetaprojectIpcOptions {
   readonly authorize: (event: IpcMainInvokeEvent) => BrowserWindow | null;
   readonly send: <E extends IpcEventName>(channel: E, payload: IpcEvents[E]) => void;
   readonly openExternal: (url: string) => Promise<void>;
+  /** Phase B: metaproject → local agent bus bridge. Optional so tests and
+   *  startup paths that have no ChatService yet still compose; when absent
+   *  @agent mentions in metaproject messages are not routed to the PTY. */
+  readonly chat?: () => ChatService | null;
 }
 
 export interface MetaprojectLifecycle {
@@ -97,7 +103,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
   registerSessionHandlers(bound, session);
   registerAssignmentHandlers(bound, assignment);
   registerBoardHandlers(bound, board);
-  registerChatHandlers(bound, session);
+  registerChatHandlers(bound, session, options.chat ?? (() => null));
   assignment.captureLegacy();
   return {
     start: () => session.start(),
@@ -188,7 +194,7 @@ function chatHandlers({ raw }: Binder, session: SessionService) {
   };
 }
 
-function registerChatHandlers(binder: Binder, session: SessionService): void {
+function registerChatHandlers(binder: Binder, session: SessionService, chatBus: () => ChatService | null): void {
   const chat = chatHandlers(binder, session);
   chat('metaproject:list-channels', z.strictObject({ epoch, projectId: positive }), async (client, input) => ({ channels: await client.listChannels(input.projectId) }));
   chat('metaproject:list-all-channels', z.strictObject({ epoch, scope: z.union([z.enum(['all', 'global']), positive]) }), async (client, input) => ({ channels: await client.listAllChannels(input.scope) }));
@@ -198,11 +204,11 @@ function registerChatHandlers(binder: Binder, session: SessionService): void {
     const channel = await client.createChannel({ projectId: input.projectId, name: input.name, description: input.description, isPrivate: input.isPrivate });
     return { channel: { id: channel.id, project_id: channel.project_id, name: channel.name, is_private: channel.is_private } };
   });
-  registerAttachmentHandler(chat);
-  registerChatMutations(chat);
+  registerAttachmentHandler(chat, chatBus);
+  registerChatMutations(chat, chatBus);
 }
 
-function registerAttachmentHandler(chat: ReturnType<typeof chatHandlers>): void {
+function registerAttachmentHandler(chat: ReturnType<typeof chatHandlers>, chatBus: () => ChatService | null): void {
   chat('metaproject:download-attachment', z.strictObject({ epoch, projectId: positive, attachmentId: positive, filename: attachmentName }), async (client, input, current) => {
     const bytes = await client.fetchAttachment(input.projectId, input.attachmentId);
     if (!current()) throw new WebFailure('stale');
@@ -232,8 +238,15 @@ function registerAttachmentHandler(chat: ReturnType<typeof chatHandlers>): void 
       await client.uploadAttachment({ projectId: input.projectId, channelId: input.channelId, messageId, filename: att.filename, mimeType: att.mimeType, bytes });
       uploaded += 1;
     }
+    await bridgeIfAgent(chatBus(), { projectId: input.projectId, body: input.message });
     return { messageId, uploaded };
   });
+}
+
+async function bridgeIfAgent(bus: ChatService | null, input: { projectId: number; body: string }): Promise<void> {
+  if (!bus) return;
+  try { await bridgeMetaprojectMessageToAgentBus({ chat: bus }, input); }
+  catch { /* bus failures must never fail the metaproject post */ }
 }
 
 const attachmentUploadCap = 25 * 1024 * 1024;
@@ -250,9 +263,13 @@ function readLocalAttachment(path: string): Buffer {
   catch { throw new WebFailure('unavailable'); }
 }
 
-function registerChatMutations(chat: ReturnType<typeof chatHandlers>): void {
+function registerChatMutations(chat: ReturnType<typeof chatHandlers>, chatBus: () => ChatService | null): void {
   chat('metaproject:join-channel', z.strictObject(chatChannel), (client, input) => client.joinChannel(input.channelId));
-  chat('metaproject:send-message', z.strictObject({ ...chatProject, message: chatMessage, parentMessageId: positive.nullish() }), (client, input) => client.mutateChat({ ...input, kind: 'send' }));
+  chat('metaproject:send-message', z.strictObject({ ...chatProject, message: chatMessage, parentMessageId: positive.nullish() }), async (client, input) => {
+    const result = await client.mutateChat({ ...input, kind: 'send' });
+    await bridgeIfAgent(chatBus(), { projectId: input.projectId, body: input.message });
+    return result;
+  });
   chat('metaproject:send-global-message', z.strictObject({ ...chatChannel, message: chatMessage, parentMessageId: positive.nullish() }), (client, input, current) => client.sendGlobalMessage(input, current));
   chat('metaproject:mark-read', z.strictObject({ ...chatProject, lastMessageId: positive }), (client, input) => client.mutateChat({ ...input, kind: 'mark-read' }));
   chat('metaproject:edit-message', z.strictObject({ ...chatWithMessage, message: chatMessage }), (client, input) => client.mutateChat({ ...input, kind: 'edit' }));
