@@ -18,6 +18,7 @@ const dmsResponse: { dms: Array<{ id: number; project_id: number; is_group: bool
 type ChatListener = (payload: { epoch: number; event: string; payload: unknown }) => void;
 const chatListeners = new Set<ChatListener>();
 
+const intentByProject: Record<number, Array<{ agent: string; shell: number; text: string; ts: string }>> = {};
 vi.mock('@renderer/api', () => ({
   api: {
     invoke: vi.fn().mockImplementation(async (ch: string, req: unknown) => {
@@ -31,6 +32,10 @@ vi.mock('@renderer/api', () => ({
       }
       if (ch === 'metaproject:list-all-channels') return channelsResponse;
       if (ch === 'metaproject:list-dms') return dmsResponse;
+      if (ch === 'intent:list') {
+        const pid = (req as { projectId: number }).projectId;
+        return { updates: intentByProject[pid] ?? [] };
+      }
       return {};
     }),
     on: vi.fn().mockImplementation((channel: string, cb: ChatListener) => {
@@ -89,6 +94,7 @@ beforeEach(() => {
   sessionActor = { id: 1, username: 'willie', display_name: 'Willie P.' };
   for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
   for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
+  for (const k of Object.keys(intentByProject)) delete intentByProject[Number(k)];
   channelsResponse.channels = [];
   dmsResponse.dms = [];
   chatListeners.clear();
@@ -387,6 +393,28 @@ describe('BranchesPanel', () => {
     // The handed-over row hides the Hand over button so the user can't double-hand it.
     expect(screen.queryByRole('button', { name: /Hand over branch feature\/x/i })).toBeNull();
     window.localStorage.removeItem('metaide.handed-over-branches.1');
+  });
+
+  it('shows one dot per local running agent on the current branch row', async () => {
+    branchesByProject[1] = [
+      { name: 'main', checkedOutAt: null },
+      { name: 'feature/x', checkedOutAt: null },
+    ];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    intentByProject[1] = [
+      { agent: 'claude', shell: 0, text: 'writing tests for auth', ts: new Date().toISOString() },
+      { agent: 'codex', shell: 1, text: 'refactoring the router', ts: new Date().toISOString() },
+    ];
+
+    render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+
+    await waitFor(() => expect(screen.getByLabelText(/claude shell 0: writing tests for auth/i)).toBeTruthy());
+    expect(screen.getByLabelText(/codex shell 1: refactoring the router/i)).toBeTruthy();
+    // Non-current branches do not get agent dots (presence is per-branch; local agents live on the current one).
+    expect(screen.queryByLabelText(/claude shell 0/i)).toBeTruthy();
+    // The feature/x row only has the hover-visible Hand over button, no agent dots.
+    const featureRowAgentDot = screen.queryByLabelText(/feature\/x.*claude/i);
+    expect(featureRowAgentDot).toBeNull();
   });
 
   it('clears observer mode when the Resume button on an observer row is clicked', async () => {

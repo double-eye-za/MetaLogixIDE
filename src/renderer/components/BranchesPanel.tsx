@@ -4,6 +4,7 @@ import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 import { useChatUnread } from '@renderer/metaproject/chat-unread';
 import { useChatPins } from '@renderer/metaproject/chat-pins';
 import { useHandedOverBranches, type HandedOverBranch } from '@renderer/metaproject/handed-over-branches';
+import { useAgentIntent, type IntentView } from '@renderer/hooks/useAgentIntent';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import type { BranchOption } from '@shared/worktree-types';
@@ -40,6 +41,21 @@ export function BranchesPanel({ projectId, assignment, onOpenChannel, onHandOver
   </div>;
 }
 
+function sortAgentIntents(map: Map<string, IntentView>): IntentView[] {
+  const list = Array.from(map.values());
+  list.sort((a, b) => {
+    if (a.update.agent !== b.update.agent) return a.update.agent.localeCompare(b.update.agent);
+    return a.update.shell - b.update.shell;
+  });
+  return list;
+}
+
+function agentDotClass(kind: IntentView['kind']): string {
+  if (kind === 'fresh') return 'bg-emerald-400';
+  if (kind === 'dim') return 'bg-amber-400';
+  return 'bg-[--text-muted]/50';
+}
+
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter((p) => /[A-Za-z]/.test(p));
   const first = parts[0];
@@ -52,6 +68,7 @@ function initialsOf(name: string): string {
 function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }: { projectId: number | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void }) {
   const handedOver = useHandedOverBranches(projectId);
   const resumeOwnership = handedOver.remove;
+  const intents = useAgentIntent(projectId ?? -1);
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,7 +110,7 @@ function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }:
     {error && <div role="alert" className="mx-3 my-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}
     {!loading && !error && branches.length === 0 && <div className="px-3 py-3 text-[--text-muted]">No local branches yet.</div>}
     {!loading && !error && branches.length > 0 && <ul className="flex-1 overflow-y-auto py-1" role="list">
-      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} handedOver={handedOver.byBranch.get(b.name) ?? null} onResumeOwnership={resumeOwnership} />)}
+      {branches.map((b) => <BranchRow key={b.name} branch={b} status={status} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} handedOver={handedOver.byBranch.get(b.name) ?? null} onResumeOwnership={resumeOwnership} agentIntents={intents} />)}
     </ul>}
     {!loading && !error && status && <div className="px-3 py-2 text-[11px] text-[--text-muted]">
       {status.branch ? <>On <span className="font-mono text-[--text]">{status.branch}</span>{status.dirty ? ' · uncommitted changes' : ''}{status.ahead > 0 ? ` · ${status.ahead} ahead` : ''}{status.behind > 0 ? ` · ${status.behind} behind` : ''}</> : 'Detached HEAD'}
@@ -101,10 +118,11 @@ function BranchesSection({ projectId, youInitials, youLabel, onHandOverBranch }:
   </div>;
 }
 
-function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, handedOver, onResumeOwnership }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void; handedOver: HandedOverBranch | null; onResumeOwnership: (branchName: string) => void }) {
+function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, handedOver, onResumeOwnership, agentIntents }: { branch: BranchOption; status: GitStatus | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void; handedOver: HandedOverBranch | null; onResumeOwnership: (branchName: string) => void; agentIntents: Map<string, IntentView> }) {
   const isCurrent = status?.branch === branch.name;
   const elsewhere = !isCurrent && branch.checkedOutAt !== null;
   const observer = handedOver !== null;
+  const liveAgents = isCurrent ? sortAgentIntents(agentIntents) : [];
   return <li className={`group px-3 py-1.5 flex items-center gap-2 ${isCurrent ? 'bg-[--accent-soft]/30' : 'hover:bg-[--surface-hover]'}`}>
     <span aria-hidden className={`inline-block w-1.5 h-1.5 rounded-full ${observer ? 'bg-[--text-muted]/60' : isCurrent ? 'bg-[--accent]' : elsewhere ? 'bg-amber-400' : 'bg-[--text-muted]/40'}`} />
     <span className={`font-mono truncate flex-1 ${isCurrent && !observer ? 'font-semibold text-[--text]' : observer ? 'text-[--text-muted]' : 'text-[--text]'}`} title={branch.name}>{branch.name}</span>
@@ -116,6 +134,13 @@ function BranchRow({ branch, status, youInitials, youLabel, onHandOverBranch, ha
     </span>}
     {isCurrent && !observer && <span aria-label="You" title={`You — ${youLabel}`}
       className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[--accent]/20 text-[--accent-soft-text] text-[10px] font-semibold leading-none">{youInitials}</span>}
+    {isCurrent && liveAgents.map((intent) => (
+      <span key={intent.update.agent + '#' + intent.update.shell}
+        aria-label={`${intent.update.agent} shell ${intent.update.shell}: ${intent.display}`}
+        title={`${intent.update.agent} shell ${intent.update.shell} — ${intent.display}`}
+        className={`inline-block w-1.5 h-1.5 rounded-full ${agentDotClass(intent.kind)}`}
+      />
+    ))}
     {elsewhere && !observer && <span className="text-[10px] text-[--text-muted]" title={`Checked out at ${branch.checkedOutAt}`}>in worktree</span>}
     {onHandOverBranch && !observer && (
       <button type="button"
