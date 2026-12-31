@@ -21,6 +21,8 @@ export interface ProjectClient {
   companies?(): Promise<MetaprojectCompany[]>;
   /** Tickets, on a server that lets the IDE work with them. */
   readonly tickets?: TicketClient;
+  /** Says so where the server has no Chat, so that nothing in the IDE offers it. */
+  readonly chat?: false;
   /** How the board page of this server behaves, unless it is today's. */
   readonly board?: BoardRules;
 }

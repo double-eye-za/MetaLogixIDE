@@ -105,7 +105,8 @@ type SessionScope = { readonly epoch: number; readonly configuredOrigin: string;
 export type MetaprojectSessionSnapshot = SessionScope & (
   | { readonly phase: 'signed-out'; readonly reason?: MetaprojectFailure; readonly detail?: MetaprojectDetail; readonly retryRestore?: boolean; readonly warning?: PersistenceWarning }
   | { readonly phase: 'restoring' | 'signing-in' | 'needs-code'; readonly attemptId: string }
-  | { readonly phase: 'signed-in'; readonly actor: MetaprojectActor; readonly connected: boolean; readonly remembered: boolean; readonly warning?: PersistenceWarning }
+  /** `chat` is there only as `false`, on a server that has none. */
+  | { readonly phase: 'signed-in'; readonly actor: MetaprojectActor; readonly connected: boolean; readonly remembered: boolean; readonly chat?: false; readonly warning?: PersistenceWarning }
 );
 
 type AssignmentTarget = { readonly projectId: number; readonly localName: string; readonly localPath: string };

@@ -115,6 +115,7 @@ it('works with the current server as before, after one question it has no answer
   expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /auth/login', 'POST /auth/login', 'GET /api/projects']);
   expect(ide.asked[2]?.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': 'token', Referer: `${origin}/auth/login`, Origin: origin });
   await vi.waitFor(() => expect(socket.io).toHaveBeenCalledOnce());
+  expect(await ide.status()).not.toHaveProperty('chat');
   const { epoch } = await ide.status();
   await expect(ide.call('metaproject:assignment-companies', { epoch })).resolves.toEqual({ ok: true, value: { epoch, companies: [] } });
   await expect(ide.call('metaproject:list-all-channels', { epoch, scope: 'all' })).resolves.toEqual({ channels: [] });
@@ -132,6 +133,7 @@ it('works with the current server as before, after one question it has no answer
 it('works with the new server and leaves chat alone there', async () => {
   const ide = setup(next());
   await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', connected: false, remembered: true, actor: { id: null, uid: 'p-1' } } });
+  expect(await ide.status()).toMatchObject({ chat: false });
   const { epoch } = await ide.status();
   await expect(ide.call('metaproject:assignment-list', { epoch })).resolves.toEqual({ ok: true, value: { epoch, projects: [{ uid, name: 'Billing', identifier: 'BIL' }] } });
   await expect(ide.call('metaproject:assignment-companies', { epoch })).resolves.toEqual({ ok: true, value: { epoch, companies: [{ id: 'c-1', name: 'North' }] } });

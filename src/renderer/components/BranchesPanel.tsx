@@ -5,7 +5,7 @@ import { useChatUnread } from '@renderer/metaproject/chat-unread';
 import { useChatPins } from '@renderer/metaproject/chat-pins';
 import { useHandedOverBranches, type HandedOverBranch } from '@renderer/metaproject/handed-over-branches';
 import { useAgentIntent, type IntentView } from '@renderer/hooks/useAgentIntent';
-import type { MetaprojectAssignment } from '@shared/metaproject-contract';
+import type { MetaprojectAssignment, MetaprojectSessionSnapshot } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import { TicketBranchStart } from '@renderer/metaproject/TicketBranchStart';
 import { linkedFolder, ticketKeyOf, useTickets, type LinkedFolder } from '@renderer/metaproject/useTickets';
@@ -31,19 +31,26 @@ interface Channel { id: number; project_id: number | null; name: string; is_priv
  * (`docs/superpowers/specs/2026-12-25-ide-chat-collab-design.md`). Shows every local branch in
  * the selected project (current branch highlighted, in-worktree branches flagged), followed by
  * every chat channel visible to the signed-in user, grouped by scope. Click a channel to jump to
- * the Chat tab with that channel active.
+ * the Chat tab with that channel active. On a server without chat the branches have the panel to
+ * themselves.
  */
 export function BranchesPanel({ projectId, assignment, onOpenChannel, onOpenProject, onHandOverBranch }: Props) {
   const linked = linkedFolder(assignment);
   const session = useOptionalMetaprojectSession();
   const actor = session?.snapshot?.phase === 'signed-in' ? session.snapshot.actor : null;
+  const chat = hasChat(session?.snapshot, linked);
   const youInitials = actor ? initialsOf(actor.display_name || actor.username) : '';
   const youLabel = actor ? (actor.display_name || actor.username) : 'You';
   return <div className="h-full flex flex-col text-sm overflow-hidden">
-    <BranchesSection key={projectId} projectId={projectId} folder={linked} youInitials={youInitials} youLabel={youLabel} onOpenProject={onOpenProject} onHandOverBranch={onHandOverBranch} />
-    <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
-    <DmsSection remoteProjectId={linked?.remoteId ?? null} />
+    <BranchesSection key={projectId} projectId={projectId} folder={linked} alone={!chat} youInitials={youInitials} youLabel={youLabel} onOpenProject={onOpenProject} onHandOverBranch={onHandOverBranch} />
+    {chat && <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />}
+    {chat && <DmsSection remoteProjectId={linked?.remoteId ?? null} />}
   </div>;
+}
+
+/** The signed-in server says whether it has chat. Before that, a text id gives away the server that has none. */
+function hasChat(snapshot: MetaprojectSessionSnapshot | null | undefined, folder: LinkedFolder | null): boolean {
+  return snapshot?.phase === 'signed-in' ? snapshot.chat !== false : !folder?.remoteUid;
 }
 
 function sortAgentIntents(map: Map<string, IntentView>): IntentView[] {
@@ -70,7 +77,7 @@ function initialsOf(name: string): string {
   return ((first[0] ?? '') + (last[0] ?? '')).toUpperCase();
 }
 
-function BranchesSection({ projectId, folder, youInitials, youLabel, onOpenProject, onHandOverBranch }: { projectId: number | null; folder: LinkedFolder | null; youInitials: string; youLabel: string; onOpenProject?: (project: Project) => unknown; onHandOverBranch?: (branchName: string) => void }) {
+function BranchesSection({ projectId, folder, alone, youInitials, youLabel, onOpenProject, onHandOverBranch }: { projectId: number | null; folder: LinkedFolder | null; alone: boolean; youInitials: string; youLabel: string; onOpenProject?: (project: Project) => unknown; onHandOverBranch?: (branchName: string) => void }) {
   const handedOver = useHandedOverBranches(projectId);
   const resumeOwnership = handedOver.remove;
   const intents = useAgentIntent(projectId ?? -1);
@@ -109,7 +116,7 @@ function BranchesSection({ projectId, folder, youInitials, youLabel, onOpenProje
   if (projectId == null) return <div className="h-full flex items-center justify-center p-6 text-sm text-[--text-muted] text-center">Open a project to see its branches.</div>;
   const reload = () => setRefreshToken((n) => n + 1);
 
-  return <div className="flex flex-col shrink-0 max-h-[55%] border-b border-[--border]">
+  return <div className={`flex flex-col ${alone ? 'flex-1 min-h-0' : 'shrink-0 max-h-[55%] border-b border-[--border]'}`}>
     <div className="px-3 py-2 flex items-center justify-between gap-2">
       <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Branches</span>
       <div className="flex items-center gap-1">

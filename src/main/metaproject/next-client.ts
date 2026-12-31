@@ -20,6 +20,7 @@ const created = z.object({ project: nextProject });
 
 export class NextClient implements ProjectClient {
   readonly board = nextBoard;
+  readonly chat = false;
   readonly tickets: TicketClient;
   private readonly uids = new Map<number, RemoteProjectUid>();
 

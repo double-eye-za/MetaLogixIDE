@@ -281,7 +281,7 @@ export class SessionService {
     this.attempt = null;
     this.renewedAt = this.renewing ? Date.now() : 0;
     this.renewing = false;
-    this.set({ ...this.scope(), phase: 'signed-in', actor, remembered, connected: false, ...(warning ? { warning } : {}) });
+    this.set({ ...this.scope(), phase: 'signed-in', actor, remembered, connected: false, ...(client.chat === false ? { chat: false } : {}), ...(warning ? { warning } : {}) });
     client.start();
     return ok(this.state);
   }

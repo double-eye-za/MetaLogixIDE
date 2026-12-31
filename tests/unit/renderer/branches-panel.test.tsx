@@ -50,11 +50,13 @@ function emitChatEvent(event: string, payload: unknown) {
 }
 
 let sessionPhase: 'signed-out' | 'signed-in' = 'signed-in';
+/** Only the new server says this. */
+let withoutChat: { chat?: false } = {};
 let sessionActor: { id: number; username: string; display_name?: string | null } = { id: 1, username: 'willie', display_name: 'Willie P.' };
 vi.mock('@renderer/metaproject/session', () => {
   const session = () => ({
     snapshot: sessionPhase === 'signed-in'
-      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: sessionActor }
+      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: sessionActor, ...withoutChat }
       : { phase: 'signed-out' },
     chatGeneration: 0,
     current: () => ({ epoch: 1 }),
@@ -67,6 +69,7 @@ vi.mock('@renderer/metaproject/session', () => {
   };
 });
 
+const { api } = await import('@renderer/api');
 const { BranchesPanel } = await import('@renderer/components/BranchesPanel');
 const { ChatUnreadProvider } = await import('@renderer/metaproject/chat-unread');
 
@@ -85,12 +88,21 @@ function linked(remoteId: number): Load<MetaprojectAssignment> {
   };
 }
 
+/** A folder whose project has a text id, which only the new server gives out. */
+function linkedByText(): Load<MetaprojectAssignment> {
+  return { kind: 'loaded', value: { kind: 'linked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE', remoteUid: '0192f0c1-7a10-7000-8000-00000000002a', origin: 'https://projects.metalogix.solutions', revision: '1' } as unknown as MetaprojectAssignment };
+}
+
+const chatRequests = () => vi.mocked(api.invoke).mock.calls.map(([channel]) => channel).filter((channel) => /list-(all-channels|dms)$/.test(channel));
+
 function unlinked(): Load<MetaprojectAssignment> {
   return { kind: 'loaded', value: { kind: 'unlinked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE', revision: '1' } as unknown as MetaprojectAssignment };
 }
 
 beforeEach(() => {
+  vi.mocked(api.invoke).mockClear();
   sessionPhase = 'signed-in';
+  withoutChat = {};
   sessionActor = { id: 1, username: 'willie', display_name: 'Willie P.' };
   for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
   for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
@@ -415,6 +427,41 @@ describe('BranchesPanel', () => {
     // The feature/x row only has the hover-visible Hand over button, no agent dots.
     const featureRowAgentDot = screen.queryByLabelText(/feature\/x.*claude/i);
     expect(featureRowAgentDot).toBeNull();
+  });
+
+  it.each([
+    ['a former link', () => linked(42)],
+    ['a link by text id', linkedByText],
+    ['no link', unlinked],
+  ])('shows no channels and asks for none on a server without chat, with %s', async (_, assignment) => {
+    withoutChat = { chat: false };
+    branchesByProject[1] = [{ name: 'main', checkedOutAt: null }];
+    statusByProject[1] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, dirty: false };
+    render(<BranchesPanel projectId={1} assignment={assignment()} onOpenChannel={() => {}} />);
+    await waitFor(() => expect(screen.getAllByText('main').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Channels')).toBeNull();
+    expect(screen.queryByText('Direct messages')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(chatRequests()).toEqual([]);
+  });
+
+  it('does not invite to channels that a signed-out folder of the new server never had', async () => {
+    sessionPhase = 'signed-out';
+    const { rerender } = render(<BranchesPanel projectId={1} assignment={linkedByText()} onOpenChannel={() => {}} />);
+    await waitFor(() => expect(screen.getByText('No local branches yet.')).toBeTruthy());
+    expect(screen.queryByText('Channels')).toBeNull();
+    rerender(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+    expect(screen.getByText('Sign in to Metaproject to see channels.')).toBeTruthy();
+    expect(chatRequests()).toEqual([]);
+  });
+
+  it('keeps the channels of today’s server for every folder', async () => {
+    const { rerender } = render(<BranchesPanel projectId={1} assignment={linked(42)} onOpenChannel={() => {}} />);
+    await waitFor(() => expect(screen.getByText('No DMs yet.')).toBeTruthy());
+    expect(screen.getByText('Channels')).toBeTruthy();
+    expect(chatRequests()).toEqual(['metaproject:list-all-channels', 'metaproject:list-dms']);
+    rerender(<BranchesPanel projectId={1} assignment={linkedByText()} onOpenChannel={() => {}} />);
+    expect(screen.getByText('Channels')).toBeTruthy();
   });
 
   it('clears observer mode when the Resume button on an observer row is clicked', async () => {
