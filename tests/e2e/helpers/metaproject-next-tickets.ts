@@ -46,6 +46,7 @@ const TWINS = {
 const twin = (project: keyof typeof TWINS, title: string) =>
   ticket('BIL-30', title, { id: TWINS[project], project, address: `/ticket/${TWINS[project]}` });
 
+const NUMBER = /^[A-Z]{2,10}-[1-9]\d{0,5}$/;
 const startShape = z.strictObject({ ticket: z.string().min(1) });
 const refused = (status: number, refusal?: string): Answer => ({
   status,
@@ -73,15 +74,24 @@ export function fixtureTickets(projects: Record<string, string>) {
   const started: string[] = [];
 
   function read(query: URLSearchParams): Answer {
-    const { key, mine, q, project, ...unknown } = Object.fromEntries(query);
+    const { key, keys, mine, q, project, ...unknown } = Object.fromEntries(query);
     const name = project === undefined ? undefined : projects[project];
     if (Object.keys(unknown).length || (project !== undefined && !name)) return refused(400);
-    if (key !== undefined) {
-      if (!/^[A-Z]{2,10}-[1-9]\d{0,5}$/.test(key) || mine !== undefined || q !== undefined)
+    if ([key, keys, mine, q].filter((question) => question !== undefined).length !== 1)
+      return refused(400);
+    const numbers = (keys ?? key)?.split(',');
+    if (numbers) {
+      if (numbers.length > (keys ? 100 : 1) || !numbers.every((number) => NUMBER.test(number)))
         return refused(400);
-      const same = tickets.filter((candidate) => candidate.key === (moved[key] ?? key));
-      const found = same.find((candidate) => candidate.project === name) ?? same[0];
-      return found ? { status: 200, body: { ticket: found } } : { status: 404, body: {} };
+      const found = numbers.flatMap((asked) => {
+        const same = tickets.filter((candidate) => candidate.key === (moved[asked] ?? asked));
+        const hit = same.find((candidate) => candidate.project === name) ?? same[0];
+        return hit ? [{ asked, ticket: hit }] : [];
+      });
+      if (keys) return { status: 200, body: { found } };
+      return found[0]
+        ? { status: 200, body: { ticket: found[0].ticket } }
+        : { status: 404, body: {} };
     }
     if (mine !== '1' && q === undefined) return refused(400);
     const words = q?.toLowerCase();

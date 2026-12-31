@@ -80,7 +80,7 @@ async function start(
 const chip = (win: Page) => win.getByTestId('ticket-chip');
 const comeBack = (win: Page) => win.evaluate(() => window.dispatchEvent(new Event('focus')));
 const lookups = (server: NextFixture) =>
-  server.asked.filter((entry) => entry.startsWith('GET /api/tickets?key='));
+  server.asked.filter((entry) => entry.startsWith('GET /api/tickets?keys='));
 
 test('the status bar follows the branch to its ticket, which opens in the IDE', async ({
   profile,
@@ -163,6 +163,7 @@ test('a branch starts from a ticket and leaves uncommitted changes where they ar
     await win.getByRole('button', { name: /^Branches/ }).click();
     const row = win.getByRole('listitem').filter({ hasText: BRANCH });
     await expect(row).toContainText('Show the due date on every invoice');
+    expect(server.asked.filter((entry) => /[?&](?:key|mine)=/.test(entry))).toEqual([]);
 
     await win.getByRole('button', { name: 'From a ticket' }).click();
     const dialog = win.getByRole('dialog', { name: 'New branch from a ticket' });
@@ -235,7 +236,7 @@ test('a server without tickets is asked once and shows none of this', async ({ p
     await expect(chip(win)).toHaveCount(0);
     await expect(win.getByRole('button', { name: 'From a ticket' })).toHaveCount(0);
     expect(server.asked.filter((entry) => entry.includes('/api/tickets'))).toEqual([
-      'GET /api/tickets?mine=1',
+      `GET /api/tickets?keys=BIL-7&project=${PROJECT_UID}`,
     ]);
   } finally {
     await server.close();

@@ -1,4 +1,4 @@
-/** Tickets on the new server. A server from before it had them is asked once per sign-in and then left alone. */
+/** Tickets on the new server. One from before it had them is left alone for the session once it has shown that. */
 import { z } from 'zod';
 import { ticketAddress, ticketColumnKind, ticketKey, type FoundTicket, type MetaprojectDetail, type MetaprojectOrigin, type MetaprojectTicket, type RemoteProjectRef, type RemoteProjectUid, type TicketChoices } from '@shared/metaproject-contract';
 import { refusalOf } from './next-refusal';
@@ -26,8 +26,6 @@ interface Connection {
 }
 
 const path = '/api/tickets';
-/** A folder can hold many branches. Their tickets are asked for a few at a time. */
-const AT_ONCE = 4;
 
 const text = z.string().max(4096);
 // Only what the IDE shows. The server also sends dates, steps and more, and may add to it.
@@ -39,31 +37,31 @@ const ticket = z.object({
 });
 const one = z.object({ ticket });
 const several = z.object({ tickets: readable(ticket) });
+const byNumber = z.object({ found: readable(z.object({ asked: ticketKey, ticket })) });
 
 export class NextTickets implements TicketClient {
-  private offered: Promise<boolean> | undefined;
+  /** Known from the first answer on. */
+  private offered: boolean | undefined;
 
   constructor(private readonly connection: Connection) {}
 
   find(keys: readonly string[], project: RemoteProjectRef): Promise<FoundTicket[]> {
     return this.connection.live(async () => {
-      await this.mustBeOffered();
-      const uid = await this.connection.uid(project);
-      const found: FoundTicket[] = [];
-      for (let next = 0; next < keys.length; next += AT_ONCE) {
-        const answers = await Promise.all(keys.slice(next, next + AT_ONCE).map(async asked => ({ asked, ticket: await this.byKey(asked, uid) })));
-        for (const { asked, ticket } of answers) if (ticket) found.push({ asked, ticket });
+      if (!keys.length) {
+        // No branch names a ticket, yet one may be started from a ticket. The person's own list tells whether there are any.
+        if (!this.offered) await this.ask({ mine: '1' }, several);
+        return [];
       }
-      return found;
+      const { found } = await this.ask({ keys: keys.join(','), project: await this.connection.uid(project) }, byNumber);
+      return found.filter(({ asked }) => keys.includes(asked));
     });
   }
 
   list(project: RemoteProjectRef, words?: string): Promise<TicketChoices> {
     return this.connection.live(async () => {
-      await this.mustBeOffered();
       const uid = await this.connection.uid(project);
       const what: Record<string, string> = words ? { q: words } : { mine: '1' };
-      const [here, everywhere] = await Promise.all([this.read({ ...what, project: uid }, several), this.read(what, several)]);
+      const [here, everywhere] = await Promise.all([this.ask({ ...what, project: uid }, several), this.ask(what, several)]);
       const known = new Set(here.tickets.map(({ id }) => id));
       return { here: here.tickets, elsewhere: everywhere.tickets.filter(({ id }) => !known.has(id)) };
     });
@@ -81,34 +79,22 @@ export class NextTickets implements TicketClient {
 
   page(key: string, project: RemoteProjectRef): Promise<string> {
     return this.connection.live(async () => {
-      await this.mustBeOffered();
-      const found = await this.byKey(key, await this.connection.uid(project));
-      if (!found) throw new WebFailure('not-found');
-      return found.address;
+      if (this.offered === false) throw new WebFailure('unavailable');
+      return (await this.read({ key, project: await this.connection.uid(project) }, one)).ticket.address;
     });
   }
 
-  /** A missing ticket and a server without tickets both answer 404. My own list is never missing, so it tells them apart. */
-  private async mustBeOffered(): Promise<void> {
-    this.offered ??= this.isOffered();
-    if (!await this.offered) throw new WebFailure('unavailable');
-  }
-
-  private async isOffered(): Promise<boolean> {
-    try { await this.read({ mine: '1' }, several); return true; }
-    catch (error) {
-      if (isMissing(error)) return false;
-      // Nothing was learned about the server, so the next question may ask again.
-      this.offered = undefined;
-      throw error;
-    }
-  }
-
-  private async byKey(key: string, project: string): Promise<MetaprojectTicket | null> {
-    try { return (await this.read({ key, project }, one)).ticket; }
-    catch (error) {
-      if (isMissing(error)) return null;
-      throw error;
+  /** For questions a server with tickets always answers, be it with an empty list. A 404 then means that it has none. */
+  private async ask<T>(query: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
+    if (this.offered === false) throw new WebFailure('unavailable');
+    try {
+      const answer = await this.read(query, schema);
+      this.offered = true;
+      return answer;
+    } catch (error) {
+      if (!(error instanceof WebFailure) || error.reason !== 'not-found') throw error;
+      this.offered = false;
+      throw new WebFailure('unavailable');
     }
   }
 
@@ -125,8 +111,6 @@ function whyNotStarted(reply: WebReply): MetaprojectDetail | undefined {
   if (reply.status === 409) return word === 'paused' ? 'work-paused' : 'not-started';
   return undefined;
 }
-
-function isMissing(error: unknown): boolean { return error instanceof WebFailure && error.reason === 'not-found'; }
 
 /** One entry that can't be read must not take the rest of the list with it. */
 function readable<T>(entry: z.ZodType<T>) {

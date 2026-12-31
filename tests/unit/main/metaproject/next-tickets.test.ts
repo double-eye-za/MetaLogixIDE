@@ -29,6 +29,8 @@ const json = (status: number, value: unknown): WebReply => ({ status, contentTyp
 const missing = json(404, { error: 'missing' });
 const mine = 'GET /api/tickets?mine=1';
 const byKey = (key: string) => `GET /api/tickets?key=${key}&project=${uid}`;
+const byKeys = (...keys: string[]) => `GET /api/tickets?keys=${keys.join('%2C')}&project=${uid}`;
+const found = (...entries: [asked: string, ticket: unknown][]) => json(200, { found: entries.map(([asked, ticket]) => ({ asked, ticket })) });
 
 function setup(answers: Record<string, WebReply>) {
   const all: Record<string, WebReply> = { 'GET /api/projects': json(200, overview), [mine]: json(200, { tickets: [] }), ...answers };
@@ -39,20 +41,23 @@ function setup(answers: Record<string, WebReply>) {
   return { tickets: client.tickets, request, rejected, asked, answers: all };
 }
 
-it('finds tickets by number in the linked project and leaves out what it may not see', async () => {
-  const { tickets, asked } = setup({ [byKey('BIL-7')]: json(200, { ticket: ticket('BIL-7') }) });
-  await expect(tickets.find(['BIL-7', 'SEC-1'], uid)).resolves.toEqual([{ asked: 'BIL-7', ticket: seen('BIL-7') }]);
-  expect(asked()).toEqual([mine, byKey('BIL-7'), byKey('SEC-1')]);
+it('finds all tickets of a folder with one question about the linked project', async () => {
+  const { tickets, asked } = setup({ [byKeys('BIL-7', 'SEC-1', 'OLD-4')]: found(['BIL-7', ticket('BIL-7')], ['OLD-4', ticket('BIL-9')]) });
+  await expect(tickets.find(['BIL-7', 'SEC-1', 'OLD-4'], uid)).resolves.toEqual([{ asked: 'BIL-7', ticket: seen('BIL-7') }, { asked: 'OLD-4', ticket: seen('BIL-9') }]);
+  expect(asked()).toEqual([byKeys('BIL-7', 'SEC-1', 'OLD-4')]);
 });
 
-it('keeps the number that was asked for when the ticket has a new one', async () => {
-  const { tickets } = setup({ [byKey('OLD-4')]: json(200, { ticket: ticket('BIL-9') }) });
-  await expect(tickets.find(['OLD-4'], uid)).resolves.toMatchObject([{ asked: 'OLD-4', ticket: { key: 'BIL-9' } }]);
-  await expect(tickets.page('OLD-4', uid)).resolves.toBe('/ticket/BIL-9');
+it('takes an answer without tickets as one, and leaves out what it cannot read or did not ask for', async () => {
+  const { tickets, answers } = setup({ [byKeys('BIL-7')]: found() });
+  await expect(tickets.find(['BIL-7'], uid)).resolves.toEqual([]);
+  answers[byKeys('BIL-7')] = found(['BIL-8', ticket('BIL-8')], ['BIL-7', ticket('BIL-7', { address: '/bil/board' })], ['BIL-7', ticket('BIL-7')]);
+  await expect(tickets.find(['BIL-7'], uid)).resolves.toEqual([{ asked: 'BIL-7', ticket: seen('BIL-7') }]);
+  answers[byKeys('BIL-7')] = json(200, { ticket: ticket('BIL-7') });
+  await expect(tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'protocol' });
 });
 
 it('asks for the project behind a number from before the move, once', async () => {
-  const { tickets, asked } = setup({ [byKey('BIL-7')]: json(200, { ticket: ticket('BIL-7') }) });
+  const { tickets, asked } = setup({ [byKeys('BIL-7')]: found(['BIL-7', ticket('BIL-7')]) });
   const former = remoteProjectId.parse(27);
   await expect(tickets.find(['BIL-7'], former)).resolves.toHaveLength(1);
   await expect(tickets.find(['BIL-7'], former)).resolves.toHaveLength(1);
@@ -60,38 +65,43 @@ it('asks for the project behind a number from before the move, once', async () =
   await expect(tickets.find(['BIL-7'], remoteProjectId.parse(28))).rejects.toMatchObject({ reason: 'not-found' });
 });
 
-it('asks for many tickets a few at a time', async () => {
-  const keys = Array.from({ length: 10 }, (_, index) => `BIL-${index + 1}`);
-  const { tickets, request } = setup({});
-  let open = 0;
-  let most = 0;
-  request.mockImplementation(async ({ path }) => {
-    most = Math.max(most, ++open);
-    await new Promise(resolve => setTimeout(resolve, 1));
-    open--;
-    const key = new URL(path, origin).searchParams.get('key');
-    return json(200, key ? { ticket: ticket(key) } : { tickets: [] });
-  });
-  const found = await tickets.find(keys, uid);
-  expect(found.map(({ asked }) => asked)).toEqual(keys);
-  expect(most).toBe(4);
-});
-
-it('asks a server without tickets once and never again', async () => {
+it('leaves a server without tickets alone once it has shown that', async () => {
   const { tickets, asked, rejected } = setup({ [mine]: missing });
-  await Promise.all([1, 2].map(() => expect(tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'unavailable' })));
-  await expect(tickets.find([], uid)).rejects.toMatchObject({ reason: 'unavailable' });
-  await expect(tickets.list(uid)).rejects.toMatchObject({ reason: 'unavailable' });
-  await expect(tickets.page('BIL-7', uid)).rejects.toMatchObject({ reason: 'unavailable' });
-  expect(asked()).toEqual([mine]);
+  await expect(tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'unavailable' });
+  for (const again of [() => tickets.find(['BIL-8'], uid), () => tickets.find([], uid), () => tickets.list(uid), () => tickets.page('BIL-7', uid)]) {
+    await expect(again()).rejects.toMatchObject({ reason: 'unavailable' });
+  }
+  expect(asked()).toEqual([byKeys('BIL-7')]);
   expect(rejected).not.toHaveBeenCalled();
 });
 
-it('does not take a server that is out of reach for one without tickets', async () => {
-  const { tickets, answers } = setup({ [mine]: json(503, {}) });
-  await expect(tickets.find([], uid)).rejects.toMatchObject({ reason: 'network' });
-  answers[mine] = json(200, { tickets: [] });
+it('tells from the own list whether there are tickets when no branch names one, and asks for that once', async () => {
+  const { tickets, asked } = setup({ [byKeys('BIL-7')]: found() });
   await expect(tickets.find([], uid)).resolves.toEqual([]);
+  await expect(tickets.find([], uid)).resolves.toEqual([]);
+  expect(asked()).toEqual([mine]);
+  const other = setup({ [byKeys('BIL-7')]: found() });
+  await other.tickets.find(['BIL-7'], uid);
+  await expect(other.tickets.find([], uid)).resolves.toEqual([]);
+  expect(other.asked()).toEqual([byKeys('BIL-7')]);
+  const without = setup({ [mine]: missing });
+  await expect(without.tickets.find([], uid)).rejects.toMatchObject({ reason: 'unavailable' });
+  await expect(without.tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'unavailable' });
+  expect(without.asked()).toEqual([mine]);
+});
+
+it('knows a missing ticket from a server without tickets when it opens one', async () => {
+  const { tickets } = setup({ [byKey('OLD-4')]: json(200, { ticket: ticket('BIL-9') }) });
+  await expect(tickets.page('OLD-4', uid)).resolves.toBe('/ticket/BIL-9');
+  await expect(tickets.page('BIL-8', uid)).rejects.toMatchObject({ reason: 'not-found' });
+  await expect(tickets.list(uid)).rejects.toMatchObject({ reason: 'unavailable' });
+});
+
+it('does not take a server that is out of reach for one without tickets', async () => {
+  const { tickets, answers } = setup({ [mine]: json(503, {}), [byKeys('BIL-7')]: json(503, {}) });
+  for (const keys of [[], ['BIL-7']]) await expect(tickets.find(keys, uid)).rejects.toMatchObject({ reason: 'network' });
+  answers[byKeys('BIL-7')] = found(['BIL-7', ticket('BIL-7')]);
+  await expect(tickets.find(['BIL-7'], uid)).resolves.toHaveLength(1);
 });
 
 it('lists my tickets of this project first and every other one once', async () => {
@@ -129,7 +139,7 @@ it('searches everything the person may work on, whatever they type', async () =>
     'GET /api/tickets?q=pay+%26+go%3F': json(200, { tickets: [ticket('OPS-1', { mine: false, who: 'Jonas' })] }),
   });
   await expect(tickets.list(uid, 'pay & go?')).resolves.toEqual({ here: [], elsewhere: [seen('OPS-1', { mine: false, who: 'Jonas' })] });
-  expect(asked().filter(entry => entry.includes('mine'))).toEqual([mine]);
+  expect(asked().filter(entry => entry.includes('mine'))).toEqual([]);
 });
 
 it('starts a ticket with one write from its own origin', async () => {
@@ -163,14 +173,14 @@ it.each<[string, object]>([
   ['a number of another form', { key: 'BIL-7/../../api' }], ['no title', { title: undefined }],
 ])('does not believe a ticket with %s', async (_name, more) => {
   const { tickets } = setup({ [byKey('BIL-7')]: json(200, { ticket: ticket('BIL-7', more) }) });
-  await expect(tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'protocol' });
+  await expect(tickets.page('BIL-7', uid)).rejects.toMatchObject({ reason: 'protocol' });
 });
 
 it('reports an ended session, also when a ticket is started', async () => {
   const start = setup({ 'POST /api/tickets/start': json(401, { code: 'REFUSED' }) });
   await expect(start.tickets.start('id-BIL-7')).rejects.toMatchObject({ reason: 'expired' });
   expect(start.rejected).toHaveBeenCalledOnce();
-  const { tickets, rejected } = setup({ [mine]: json(401, { code: 'REFUSED' }) });
+  const { tickets, rejected } = setup({ [byKeys('BIL-7')]: json(401, { code: 'REFUSED' }) });
   await expect(tickets.find(['BIL-7'], uid)).rejects.toMatchObject({ reason: 'expired' });
   expect(rejected).toHaveBeenCalledOnce();
 });
