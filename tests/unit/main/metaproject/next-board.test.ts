@@ -50,12 +50,13 @@ function setup() {
   return { guest, contents, events, blocked, reply, redirect, land: (path: string) => { url = new URL(path, origin).href; } };
 }
 
-it('opens the address the server gives for the number in an old link', async () => {
-  const context = metaprojectRequests['metaproject:board-open'].parse({ projectId: 7, revision: 'a'.repeat(64), viewId: 'c6a1f0a4-6a3e-4f0e-9d6b-2f0c7f0d5a11', epoch: 1 });
+const place = { projectId: 7, revision: 'a'.repeat(64), viewId: 'c6a1f0a4-6a3e-4f0e-9d6b-2f0c7f0d5a11', epoch: 1 };
+
+function boardOf(client: object) {
+  const context = metaprojectRequests['metaproject:board-open'].parse(place);
   const remoteId = remoteProjectId.parse(27);
-  const checkProject = vi.fn(async () => '/bil/board');
   const load = vi.fn(async () => ({ ok: true as const, value: undefined }));
-  const live = { client: { checkProject } } as never;
+  const live = { client } as never;
   const openExternal = vi.fn(async () => undefined);
   const controller = new BoardController({
     assignments: { get: () => ({ ok: true, value: { kind: 'linked', projectId: 7, localName: 'seven', localPath: '/seven', revision: context.revision, origin, remoteId } }) },
@@ -63,11 +64,44 @@ it('opens the address the server gives for the number in an old link', async () 
     guest: () => ({ load, layout: () => true, focus: () => true, close: vi.fn() }),
     openExternal, state: vi.fn(), candidate: vi.fn(), returnFocus: vi.fn(),
   });
+  return { context, controller, load, openExternal };
+}
+
+it('opens the address the server gives for the number in an old link', async () => {
+  const checkProject = vi.fn(async () => '/bil/board');
+  const { context, controller, load, openExternal } = boardOf({ checkProject });
   await expect(controller.open(context, 1)).resolves.toMatchObject({ ok: true, value: { phase: 'ready' } });
   expect(checkProject).toHaveBeenCalledWith(27);
   expect(load).toHaveBeenCalledWith(board);
   await controller.browser(context);
   expect(openExternal).toHaveBeenCalledWith(`${origin}/projects/27`);
+});
+
+it('opens a ticket where the server shows it, in the IDE and in the browser', async () => {
+  const page = vi.fn(async () => '/ticket/BIL-9');
+  const checkProject = vi.fn();
+  const { controller, load, openExternal } = boardOf({ checkProject, tickets: { page } });
+  const context = metaprojectRequests['metaproject:board-open'].parse({ ...place, ticket: 'OLD-4' });
+  await expect(controller.open(context, 1)).resolves.toMatchObject({ ok: true, value: { phase: 'ready', ticket: 'OLD-4' } });
+  expect(page).toHaveBeenCalledWith('OLD-4', 27);
+  expect(load).toHaveBeenCalledWith(`${origin}/ticket/BIL-9`);
+  expect(checkProject).not.toHaveBeenCalled();
+  await controller.browser(context);
+  expect(openExternal).toHaveBeenCalledWith(`${origin}/ticket/OLD-4`);
+});
+
+it('has no ticket to open on a server without them', async () => {
+  const checkProject = vi.fn();
+  const { controller, load } = boardOf({ checkProject });
+  const context = metaprojectRequests['metaproject:board-open'].parse({ ...place, ticket: 'BIL-7' });
+  await expect(controller.open(context, 1)).resolves.toMatchObject({ ok: true, value: { phase: 'error', reason: 'unavailable' } });
+  expect(load).not.toHaveBeenCalled();
+  expect(checkProject).not.toHaveBeenCalled();
+});
+
+it.each(['bil-7', 'BIL-7/edit', '../auth/login', 'BIL-7?x=1', ''])('takes no ticket called %j', ticket => {
+  expect(metaprojectRequests['metaproject:board-open'].safeParse({ ...place, ticket }).success).toBe(false);
+  expect(metaprojectRequests['metaproject:board-browser'].safeParse({ projectId: 7, revision: place.revision, ticket }).success).toBe(false);
 });
 
 it('loads a board and follows it to other pages of the same project only', async () => {

@@ -112,7 +112,7 @@ export type MetaprojectAssignment =
   | (VersionedAssignment & RemoteLink & { readonly kind: 'unconfirmed' })
   | (AssignmentTarget & { readonly kind: 'invalid' | 'unavailable' });
 
-type BoardContext = { readonly projectId: number; readonly revision: string; readonly viewId: string; readonly epoch: number };
+type BoardContext = { readonly projectId: number; readonly revision: string; readonly viewId: string; readonly epoch: number; readonly ticket?: string };
 export type MetaprojectBoardState = BoardContext & (
   | { readonly phase: 'loading' | 'ready' }
   | { readonly phase: 'error'; readonly reason: MetaprojectFailure }
@@ -124,6 +124,8 @@ const assignmentMutation = { ...context, operationId: token };
 const projectType = z.enum(['kanban', 'sprint', 'dcad']);
 const createRemote = { name: z.string().trim().min(1).max(255), description: z.string().max(32768).optional(), projectType: projectType.optional(), company: z.string().min(1).max(1024).optional() };
 const boardLease = { viewId: token };
+/** The board, or one ticket of it where the server has a page for that. */
+const boardPage = { ...context, ticket: ticketKey.optional() };
 const ticketFolder = { projectId: localProjectId, epoch };
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() });
 export const metaprojectRequests = {
@@ -144,11 +146,11 @@ export const metaprojectRequests = {
   'metaproject:tickets-find': z.strictObject({ ...ticketFolder, keys: z.array(ticketKey).max(100) }),
   'metaproject:tickets-list': z.strictObject({ ...ticketFolder, words: z.string().trim().max(200).optional() }),
   'metaproject:tickets-start': z.strictObject({ ...ticketFolder, ticket: z.string().min(1).max(128) }),
-  'metaproject:board-open': z.strictObject({ ...context, ...boardLease, epoch }),
+  'metaproject:board-open': z.strictObject({ ...boardPage, ...boardLease, epoch }),
   'metaproject:board-layout': z.strictObject({ ...boardLease, bounds: rect.nullable() }),
   'metaproject:board-focus': z.strictObject(boardLease),
   'metaproject:board-close': z.strictObject(boardLease),
-  'metaproject:board-browser': z.strictObject(context),
+  'metaproject:board-browser': z.strictObject(boardPage),
   'metaproject:board-external': z.strictObject({ ...boardLease, candidateId: token }),
   'metaproject:board-dismiss-external': z.strictObject({ ...boardLease, candidateId: token }),
 };

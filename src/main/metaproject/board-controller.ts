@@ -1,10 +1,11 @@
 /** Owns the Board context lease and main-derived destinations. */
 import { randomUUID } from 'node:crypto';
 import type { MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectOrigin, MetaprojectResult, RemoteLink, RemoteProjectRef, ValidMetaprojectRequest } from '@shared/metaproject-contract';
-import { remoteRef } from '@shared/metaproject-ref';
+import { remoteRef, ticketUrl } from '@shared/metaproject-ref';
 import type { AssignmentService } from './assignment-service';
 import { failure, failureReason, ok, type SessionService } from './session-service';
 import type { BoardGuest, GuestEvents } from './board-view';
+import { WebFailure } from './web-session';
 
 type Open = ValidMetaprojectRequest<'metaproject:board-open'>;
 type Target = ValidMetaprojectRequest<'metaproject:board-browser'>;
@@ -83,7 +84,7 @@ export class BoardController {
     this.lease = lease;
     this.options.state(this.state(lease));
     try {
-      const path = await live.client.checkProject(remoteRef(target.value));
+      const path = await this.page(live, context, remoteRef(target.value));
       if (!this.current(lease, live)) return this.superseded(lease);
       const checked = this.target(context);
       if (!checked.ok) return ok(this.update(lease, { phase: 'error', reason: checked.reason }));
@@ -120,10 +121,12 @@ export class BoardController {
     return ok(undefined);
   }
 
-  /** Open the canonical linked project in the separate default browser, including while signed out. */
+  /** Open the canonical linked project or its ticket in the separate default browser, including while signed out. */
   async browser(context: Target): Promise<MetaprojectResult<undefined>> {
     const target = this.target(context);
-    return target.ok ? this.launch(this.url(target.value.origin, remoteRef(target.value))) : target;
+    if (!target.ok) return target;
+    const { origin } = target.value;
+    return this.launch(context.ticket ? ticketUrl(origin, context.ticket) : this.url(origin, remoteRef(target.value)));
   }
 
   /** Consume a fresh, main-issued external candidate once, with no renderer-supplied URL. */
@@ -142,6 +145,13 @@ export class BoardController {
     if (!lease || lease.candidate?.id !== candidateId) return failure('stale');
     lease.candidate = null;
     return ok(undefined);
+  }
+
+  /** Confirms current access to what is about to be shown. */
+  private page({ client }: Live, { ticket }: Open, project: RemoteProjectRef): Promise<void> | Promise<string> {
+    if (!ticket) return client.checkProject(project);
+    if (!client.tickets) throw new WebFailure('unavailable');
+    return client.tickets.page(ticket, project);
   }
 
   private current(lease: Lease, live: Live): boolean {
