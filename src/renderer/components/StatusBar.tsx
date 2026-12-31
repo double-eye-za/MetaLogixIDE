@@ -52,6 +52,20 @@ interface StatusBarProps {
   readonly onReportFeedback?: (() => void) | null;
 }
 
+/**
+ * The bar is one line high at every width. What gives way first is decided by shrink factors that lie far
+ * apart: the hints on the right, then ports and the title of the ticket, then the names of the project and
+ * the branch. A smaller distance would take a part of a pixel from the next in line as well, which is enough
+ * to put an ellipsis on a name that fits. The number of the ticket never gives way.
+ */
+const GIVES_WAY_FIRST = 'shrink-[9999999999]';
+const GIVES_WAY_SOON = 'shrink-[99999]';
+/**
+ * Drops whole items that have no room, instead of cutting through them: they wrap to a line nobody sees. The
+ * empty first item is there because the first one of a line never wraps.
+ */
+const WHOLE_ITEMS = "min-w-0 h-5 flex flex-wrap items-center overflow-hidden whitespace-nowrap [&>*]:h-5 before:h-5 before:content-['']";
+
 /** The window's bottom bar: project, metaproject binding, ticket of the branch, active agent, git branch, shells chip, port chips, the ⌘K palette hint and the app version. */
 export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activeAgent, activeAgentState, activeShellIndex = 0, onOpenProjectSettings, onOpenTicket, onReportFeedback }: StatusBarProps): React.JSX.Element {
   const { status: localGit } = useGitStatus(project?.id ?? null);
@@ -70,29 +84,29 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
     void api.invoke('app:get-version', undefined as never).then(({ version }) => setVersion(version)).catch(() => {});
   }, []);
   return (
-    <div className="h-[34px] shrink-0 px-3 text-xs text-[--text-muted] flex items-center gap-4 tabular-nums" data-testid="status-bar">
-      <span className="flex items-center gap-1.5">
-        <span className={`inline-block w-1.5 h-1.5 rounded-full ${label ? 'bg-[color:var(--accent-mark,var(--accent))]' : 'bg-[--text-muted]/50'}`} />
-        {label ?? 'no project'}
+    <div className="h-[34px] shrink-0 px-3 text-xs text-[--text-muted] flex items-center gap-x-[min(1rem,2%)] tabular-nums" data-testid="status-bar">
+      <span className="flex min-w-0 items-center gap-1.5" title={label ?? undefined}>
+        <span className={`inline-block shrink-0 w-1.5 h-1.5 rounded-full ${label ? 'bg-[color:var(--accent-mark,var(--accent))]' : 'bg-[--text-muted]/50'}`} />
+        <span className="truncate">{label ?? 'no project'}</span>
       </span>
       <MetaprojectChip projectId={project?.id ?? null} onOpenAssignment={onOpenProjectSettings ?? null} />
       {onOpenTicket && <TicketChip projectId={project?.id ?? null} branch={localGit.branch} onOpen={onOpenTicket} />}
       {activeAgent && (
-        <span className="flex items-center gap-1.5" title={activeAgentState ? `${activeAgent} — ${activeAgentState}` : activeAgent}>
+        <span className="flex shrink-0 items-center gap-1.5" title={activeAgentState ? `${activeAgent} — ${activeAgentState}` : activeAgent}>
           <AgentStateDot state={activeAgentState} />
-          <span className="text-[--text]">{activeAgent}</span>
+          <span className="max-w-[16ch] truncate text-[--text]">{activeAgent}</span>
         </span>
       )}
       {promptCache && <PromptCacheChip view={promptCache} />}
       {git.isRepo && (
-        <span className="flex items-center gap-1" title={
+        <span className="flex min-w-0 shrink-[1.4] items-center gap-1" title={
           `${git.branch ?? 'detached'}${git.ahead ? ` · ahead ${git.ahead}` : ''}${git.behind ? ` · behind ${git.behind}` : ''}${git.dirty ? ` · ${git.changedCount} changed` : ''}`
         }>
-          <span className="text-[--hue-pink] flex"><BranchIcon /></span>
-          <span className="text-[--text]">{git.branch ?? 'HEAD'}</span>
-          {git.dirty && <span className="text-[--hue-yellow]">●</span>}
-          {git.ahead > 0 && <span className="text-[--hue-cyan]">↑{git.ahead}</span>}
-          {git.behind > 0 && <span className="text-[--hue-pink]">↓{git.behind}</span>}
+          <span className="shrink-0 text-[--hue-pink] flex"><BranchIcon /></span>
+          <span className="truncate text-[--text]">{git.branch ?? 'HEAD'}</span>
+          {git.dirty && <span className="shrink-0 text-[--hue-yellow]">●</span>}
+          {git.ahead > 0 && <span className="shrink-0 text-[--hue-cyan]">↑{git.ahead}</span>}
+          {git.behind > 0 && <span className="shrink-0 text-[--hue-pink]">↓{git.behind}</span>}
         </span>
       )}
       <ShellsChip aliveCount={aliveCount} />
@@ -104,8 +118,8 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
         />
       )}
       {ports.length > 0 && (
-        <span className="flex items-center gap-1" title="Ports opened by this project's shells — click to open in your browser">
-          <span className="text-[9px] uppercase opacity-70">ports</span>
+        <span className={`${WHOLE_ITEMS} ${GIVES_WAY_SOON} gap-x-1`} title="Ports opened by this project's shells — click to open in your browser">
+          <span className="flex items-center text-[9px] uppercase opacity-70">ports</span>
           {ports.map((p) => (
             <button
               key={p}
@@ -119,7 +133,7 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
           ))}
         </span>
       )}
-      <span className="ml-auto min-w-0 overflow-hidden flex items-center gap-3 opacity-70 whitespace-nowrap">
+      <span className={`ml-auto justify-end gap-x-3 opacity-70 ${WHOLE_ITEMS} ${GIVES_WAY_FIRST}`}>
         {onReportFeedback && (
           <button
             type="button"
@@ -134,10 +148,10 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
         )}
         <PaletteHint onOpen={onOpenPalette} platform={platform} />
         {version && (
-          <>
+          <span className="flex items-center gap-3">
             <span className="opacity-40">·</span>
             <span className="opacity-80" title={`MetaLogix IDE ${version}`}>v{version}</span>
-          </>
+          </span>
         )}
       </span>
     </div>
@@ -205,10 +219,10 @@ function ShellsChip({ aliveCount }: { aliveCount: number }) {
   }
 
   return (
-    <div ref={anchorRef} className="relative">
+    <div ref={anchorRef} className="relative shrink-0">
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-1.5 px-1.5 py-0 rounded-md ${
+        className={`flex items-center gap-1.5 whitespace-nowrap px-1.5 py-0 rounded-md ${
           anyHanging ? 'bg-[--danger]/15 text-[--danger]'
           : anyHot ? 'bg-[--hue-yellow]/15 text-[--hue-yellow]'
           : 'text-[--text-muted] hover:text-[--text] hover:bg-[--surface-hover]'
@@ -295,7 +309,7 @@ export function PromptCacheChip({ view }: { view: PromptCacheView }): React.JSX.
   const cold = view.kind === 'cold';
   return (
     <span
-      className={`flex items-center gap-1 ${cold ? 'text-[--hue-yellow]' : 'text-[--text-muted]'}`}
+      className={`flex shrink-0 items-center gap-1 whitespace-nowrap ${cold ? 'text-[--hue-yellow]' : 'text-[--text-muted]'}`}
       title={tooltip}
       aria-label={tooltip}
       role="status"
@@ -336,7 +350,7 @@ function AgentStateDot({ state }: { state?: string | null }) {
     state === 'thinking'    ? 'bg-[--accent] animate-pulse' :
     state === 'finished'    ? 'bg-green-500'   :
     'bg-[--text-muted]/60';
-  return <span className={`inline-block w-1.5 h-1.5 rounded-full ${color}`} />;
+  return <span className={`inline-block shrink-0 w-1.5 h-1.5 rounded-full ${color}`} />;
 }
 
 function BranchIcon() {

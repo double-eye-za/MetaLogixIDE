@@ -59,15 +59,17 @@ function Chip({ folder, found, onOpen }: { folder: LinkedFolder; found: FoundTic
     setMenu({ x: left, y: top });
   };
   return <>
-    {/* The ticket gives way first when the bar gets narrow, first its title, then its state. The factor is that
-        high because a neighbour that lost even a part of a pixel would break its text into two lines. */}
-    <Tooltip label={COPY.chipTip(ticket, asked)} side="top" focusable wrapClassName="min-w-24 shrink-[99999]">
+    {/* In a narrow bar the title gives way first, then the name of the column, down to its dot, and the number never.
+        StatusBar.tsx explains the factor. */}
+    <Tooltip label={COPY.chipTip(ticket, asked)} side="top" focusable wrapClassName="shrink-[99999]">
       <button type="button" data-testid={IDS.chip} data-ticket={key} aria-haspopup="menu" aria-expanded={menu !== null} aria-label={COPY.chipLabel(ticket)}
         onClick={() => onOpen(found)} onContextMenu={openMenu} onKeyDown={openMenuByKey}
-        className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[--accent]">
-        <span className="shrink-0 font-medium">{key}</span>
-        <span className="min-w-0 max-w-[24ch] shrink-[99999] truncate">{title}</span>
-        <TicketStatus column={column} />
+        className="grid grid-cols-[auto_minmax(0.75rem,auto)] items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[--accent]">
+        <span className="font-medium">{key}</span>
+        <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+          <span className="min-w-0 max-w-[24ch] shrink-[99999] truncate">{title}</span>
+          <TicketStatus column={column} />
+        </span>
       </button>
     </Tooltip>
     {menu && <span data-over-board hidden />}

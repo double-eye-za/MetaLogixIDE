@@ -53,7 +53,7 @@ function MountedChip({ projectId, onOpenAssignment }: { projectId: number; onOpe
     const number = projectNumber(remoteRef(assignment));
     const label = number ?? 'Linked';
     return (
-      <Tooltip label={`Linked to ${number ? `project ${number}` : 'a project'} at ${assignment.origin} — click to open the board`}>
+      <Tooltip label={`Linked to ${number ? `project ${number}` : 'a project'} at ${assignment.origin} — click to open the board`} wrapClassName="shrink-0">
         <button
           type="button"
           onClick={() => { void api.invoke('app:open-external', { url }); }}
@@ -86,7 +86,7 @@ function MountedChip({ projectId, onOpenAssignment }: { projectId: number; onOpe
   if (!onOpenAssignment) return null;
 
   return (
-    <Tooltip label={tooltip}>
+    <Tooltip label={tooltip} wrapClassName="shrink-0">
       <button
         type="button"
         onClick={onOpenAssignment}

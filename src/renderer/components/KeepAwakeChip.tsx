@@ -84,7 +84,7 @@ function EyeIcon(): React.JSX.Element {
 export function KeepAwakeChipView({ endsAt, now, open, onToggle, onStop, onDarkenNow, anchorRef, chipRef }: ViewProps): React.JSX.Element {
   const remaining = formatRemaining(endsAt, now);
   return (
-    <div ref={anchorRef} className="relative">
+    <div ref={anchorRef} className="relative shrink-0">
       <button
         ref={chipRef}
         type="button"
@@ -94,7 +94,7 @@ export function KeepAwakeChipView({ endsAt, now, open, onToggle, onStop, onDarke
         aria-label={KEEP_AWAKE_COPY.chip.aria(remaining)}
         title={KEEP_AWAKE_COPY.chip.tooltip(formatEndTime(endsAt, now))}
         data-testid={KEEP_AWAKE_TESTIDS.chip}
-        className="flex items-center gap-1.5 px-1.5 py-0 rounded-md text-[--text-muted] hover:text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]"
+        className="flex items-center gap-1.5 whitespace-nowrap px-1.5 py-0 rounded-md text-[--text-muted] hover:text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]"
       >
         <EyeIcon />
         <span>{KEEP_AWAKE_COPY.chip.label(remaining)}</span>

@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -78,6 +78,38 @@ async function start(
 }
 
 const chip = (win: Page) => win.getByTestId('ticket-chip');
+
+async function resize(app: ElectronApplication, width: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, to) => {
+    const [window] = BrowserWindow.getAllWindows();
+    window?.setMinimumSize(400, 400);
+    window?.setContentSize(to, 860);
+  }, width);
+}
+
+/** What of the status bar can be seen, and what of that stands on more than one line or beside the bar. */
+const lookAtBar = (win: Page) =>
+  win.getByTestId('status-bar').evaluate((bar) => {
+    const frame = bar.getBoundingClientRect();
+    const texts: string[] = [];
+    const broken: string[] = [];
+    const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode.textContent ?? '';
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
+      const seen = lines.filter(({ top, bottom }) => bottom > frame.top && top < frame.bottom);
+      if (!seen.length) continue;
+      texts.push(text);
+      if (new Set(lines.map(({ top }) => Math.round(top))).size > 1) broken.push(text);
+    }
+    const cut = [...bar.querySelectorAll('span')]
+      .filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)
+      .filter((span) => getComputedStyle(span).textOverflow === 'ellipsis')
+      .map(({ textContent }) => textContent);
+    return { width: innerWidth, texts, broken, cut, fits: bar.scrollWidth <= bar.clientWidth };
+  });
 const comeBack = (win: Page) => win.evaluate(() => window.dispatchEvent(new Event('focus')));
 const lookups = (server: NextFixture) =>
   server.asked.filter((entry) => entry.startsWith('GET /api/tickets?keys='));
@@ -119,6 +151,33 @@ test('the status bar follows the branch to its ticket, which opens in the IDE', 
     git('switch', '--quiet', '-c', 'feat/sec-1-not-for-me');
     await expect(chip(win)).toHaveCount(0);
     await expect(win.getByRole('alert')).toHaveCount(0);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a narrow window keeps the status bar on one line and the number of the ticket in sight', async ({
+  profile,
+}) => {
+  const server = await startNextFixture();
+  try {
+    const { app, win, git } = await start(profile, server);
+    const branch = 'feat/bil-7-show-the-due-date-on-every-invoice-and-every-reminder';
+    git('switch', '--quiet', '-c', branch);
+    await comeBack(win);
+    await expect(win.getByTestId('status-bar').getByTitle(branch)).toContainText(branch);
+    await win.getByRole('button', { name: /^Branches/ }).click();
+    await expect(win.getByRole('button', { name: 'From a ticket' })).toBeVisible();
+    await expect(win.getByText('Channels')).toHaveCount(0);
+    for (const width of [1400, 900, 640]) {
+      await resize(app, width);
+      await expect.poll(async () => (await lookAtBar(win)).width).toBe(width);
+      const bar = await lookAtBar(win);
+      expect(bar, `${width} px`).toMatchObject({ broken: [], fits: true });
+      expect(bar.texts).toContain('BIL-7');
+      expect(bar.cut).not.toContain('BIL-7');
+      if (width === 900) expect(bar.cut).toContain(branch);
+    }
   } finally {
     await server.close();
   }
