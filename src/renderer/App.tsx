@@ -189,6 +189,7 @@ function MainApp() {
   useFrostedGlassAttributes();
   const { snapshot: account, current: currentAccount, promptOpen } = useMetaprojectSession();
   const [boardProject, setBoardProject] = useState<number | null>(null);
+  const [boardTicket, setBoardTicket] = useState<string | undefined>(undefined);
   const boardControls = useRef<BoardLeaseControl | null>(null);
   const boardOpener = useRef<HTMLButtonElement>(null);
   const beforeOverlay = useCallback((show: () => void) => {
@@ -1011,6 +1012,14 @@ function MainApp() {
     if (boardVisible && selected && assignment.state.kind === 'loaded' && assignment.state.value.kind !== 'linked') openProjectSettings(selected);
   }, [assignment.state, boardVisible, selected, openProjectSettings]);
 
+  /** Shows a project's board over the workspace, or one ticket in its place. */
+  function showBoard(projectId: number, ticket?: string): void {
+    if (activeView === 'fleet') setActiveView('projects');
+    terminalFocus.cancelRequest();
+    setBoardTicket(ticket);
+    setBoardProject(projectId);
+  }
+
   /** The main tab always targets the selected project rather than a previous sidebar override. */
   function openSelectedProjectSettings(): void {
     setEnvFocusRequest(0);
@@ -1346,10 +1355,7 @@ function MainApp() {
                         data-testid="metaproject-board" aria-label="Board" aria-pressed={boardVisible} onClick={() => {
                           if (boardVisible) returnToWorkspace();
                           else if (assignment.state.kind === 'loaded' && assignment.state.value.kind !== 'linked') openProjectSettings(selected);
-                          else {
-                            if (activeView === 'fleet') setActiveView('projects');
-                            terminalFocus.cancelRequest(); setBoardProject(selected.id);
-                          }
+                          else showBoard(selected.id);
                         }}>
                         <span aria-hidden="true"><BoardIcon /></span>
                       </button>
@@ -1460,7 +1466,7 @@ function MainApp() {
                     </section>
                 : selected ? mainBody(selected) : <EmptyState sidebarOpen={sidebarOpen} onOpenSidebar={() => toggleSidebar(true)} />}
               </div>
-              {boardVisible && selected && <BoardPanel key={selected.id} projectId={selected.id} name={selected.name}
+              {boardVisible && selected && <BoardPanel key={selected.id} projectId={selected.id} name={selected.name} ticket={boardTicket}
                 assignment={assignment.state} covered={overlayOpen} controls={boardControls} onReload={assignment.reload}
                 onClose={returnToWorkspace} onSettings={() => openProjectSettings(selected)} />}
             </div>
@@ -1488,6 +1494,7 @@ function MainApp() {
                     onOpenPalette={() => openPalette('')}
                     keepAwake={keepAwake}
                     onOpenProjectSettings={selected ? () => openProjectSettings(selected) : null}
+                    onOpenTicket={selected ? (key) => showBoard(selected.id, key) : undefined}
                     onReportFeedback={() => setFeedbackOpen(true)}
                   />
                 </div>
