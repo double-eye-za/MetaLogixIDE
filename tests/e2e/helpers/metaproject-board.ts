@@ -185,7 +185,10 @@ export async function showServiceSettings(win: Page): Promise<Locator> {
   return settings;
 }
 
-export async function switchOrigin(settings: Locator, fixture: MetaprojectFixture): Promise<void> {
+export async function switchOrigin(
+  settings: Locator,
+  fixture: Pick<MetaprojectFixture, 'origin'>,
+): Promise<void> {
   const url = new URL(fixture.origin);
   expect(url.hostname, 'fixture is the only permitted service').toBe(HOST);
   await settings.getByRole('textbox', { name: 'Service origin' }).fill(fixture.origin);
@@ -200,7 +203,7 @@ export async function switchOrigin(settings: Locator, fixture: MetaprojectFixtur
 
 export async function signIn(
   win: Page,
-  fixture: MetaprojectFixture,
+  fixture: Pick<MetaprojectFixture, 'credentials'>,
   remember = false,
 ): Promise<void> {
   const prompt = win.getByRole('dialog', { name: 'Sign in to Metaproject' });
