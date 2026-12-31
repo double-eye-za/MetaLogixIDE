@@ -181,7 +181,7 @@ export async function authenticateWeb(origin: MetaprojectOrigin, request: WebReq
   }
 }
 
-function authenticationFailure(error: unknown): AuthenticationResult {
+export function authenticationFailure(error: unknown): FinalAuthentication {
   const reason = error instanceof WebFailure ? error.reason : 'network';
   if (reason === 'throttled' && error instanceof WebFailure && error.retryAfterMs !== undefined) return { ok: false, reason, retryAfterMs: error.retryAfterMs };
   return { ok: false, reason: reason === 'expired' ? 'rejected' : reason };

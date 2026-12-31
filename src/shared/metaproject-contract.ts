@@ -64,6 +64,7 @@ export type MetaprojectActor =
 export type MetaprojectRemoteProject =
   | (z.output<typeof metaprojectRemoteProject> & { readonly uid?: undefined; readonly company?: undefined })
   | { readonly id?: undefined; readonly uid: RemoteProjectUid; readonly name: string; readonly identifier?: string; readonly company?: string };
+export interface MetaprojectCompany { readonly id: string; readonly name: string }
 export type RemoteLink =
   | { readonly remoteId: RemoteProjectId; readonly remoteUid?: undefined }
   | { readonly remoteId?: undefined; readonly remoteUid: RemoteProjectUid };
@@ -74,7 +75,7 @@ export type MetaprojectFailure =
   | 'conflict' | 'invalid-file' | 'unavailable' | 'origin-mismatch';
 export type PersistenceWarning = 'not-remembered' | 'keychain-not-cleared' | 'forget-incomplete';
 /** What a person can do about a failure whose reason alone is too broad. */
-export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code';
+export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code' | 'paused' | 'not-created';
 
 export type MetaprojectResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -105,7 +106,7 @@ export type MetaprojectExternalCandidate = BoardContext & { readonly candidateId
 const context = { projectId: localProjectId, revision };
 const assignmentMutation = { ...context, operationId: token };
 const projectType = z.enum(['kanban', 'sprint', 'dcad']);
-const createRemote = { name: z.string().trim().min(1).max(255), description: z.string().max(32768).optional(), projectType: projectType.optional() };
+const createRemote = { name: z.string().trim().min(1).max(255), description: z.string().max(32768).optional(), projectType: projectType.optional(), company: z.string().min(1).max(1024).optional() };
 const boardLease = { viewId: token };
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() });
 export const metaprojectRequests = {
@@ -118,6 +119,7 @@ export const metaprojectRequests = {
   'metaproject:session-origin': z.strictObject({ epoch, origin: originInput }),
   'metaproject:assignment-get': z.strictObject({ projectId: localProjectId }),
   'metaproject:assignment-list': z.strictObject({ epoch }),
+  'metaproject:assignment-companies': z.strictObject({ epoch }),
   'metaproject:assignment-save': z.strictObject({ ...assignmentMutation, epoch, remoteId: remoteProjectRef }),
   'metaproject:assignment-remove': z.strictObject(assignmentMutation),
   'metaproject:assignment-create': z.strictObject({ ...assignmentMutation, epoch, ...createRemote }),
@@ -149,6 +151,7 @@ interface Responses {
   'metaproject:session-origin': MetaprojectResult<MetaprojectSessionSnapshot>;
   'metaproject:assignment-get': MetaprojectResult<MetaprojectAssignment>;
   'metaproject:assignment-list': MetaprojectResult<{ epoch: number; projects: MetaprojectRemoteProject[] }>;
+  'metaproject:assignment-companies': MetaprojectResult<{ epoch: number; companies: MetaprojectCompany[] }>;
   'metaproject:assignment-save': MetaprojectResult<AssignmentMutationOutcome>;
   'metaproject:assignment-remove': MetaprojectResult<AssignmentMutationOutcome>;
   'metaproject:assignment-create': MetaprojectResult<AssignmentCreateOutcome>;

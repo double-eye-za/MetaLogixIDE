@@ -1,13 +1,13 @@
 /** Owns shared session publication, durable transitions and epoch fences. */
 import { randomUUID } from 'node:crypto';
 import { parseMetaprojectOrigin, type MetaprojectActor, type MetaprojectDetail, type MetaprojectFailure, type MetaprojectOrigin, type MetaprojectResult, type MetaprojectSessionSnapshot, type PersistenceWarning, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
-import type { MetaprojectClient } from './client';
 import type { RememberedAccount, RememberedGrant } from './remembered-account';
+import type { ProjectClient } from './server';
 import { WebFailure, type AuthenticationResult, type CodeRequest, type Credentials, type FinalAuthentication } from './web-session';
 
 export interface SessionTransport {
   authenticate(credentials: Credentials, signal: AbortSignal): Promise<AuthenticationResult>;
-  client(input: { actor: MetaprojectActor; signal: AbortSignal; changed(connected: boolean): void; rejected(): void; forward(event: string, payload: unknown): void }): MetaprojectClient;
+  client(input: { actor: MetaprojectActor; signal: AbortSignal; changed(connected: boolean): void; rejected(): void; forward(event: string, payload: unknown): void }): ProjectClient;
   retire(logout: boolean): Promise<void>;
 }
 
@@ -34,7 +34,7 @@ interface CodeStep {
   readonly remembered: boolean;
   checking: boolean;
 }
-interface LiveSession extends Attempt { client: MetaprojectClient }
+interface LiveSession extends Attempt { client: ProjectClient }
 type Login = ValidMetaprojectRequest<'metaproject:session-login'>;
 type SnapshotResult = MetaprojectResult<MetaprojectSessionSnapshot>;
 type Settled = SnapshotResult | Promise<SnapshotResult>;
@@ -50,6 +50,9 @@ export function failureReason(error: unknown): MetaprojectFailure { return error
 
 /** The one name a server gives this person: a number today, a text on the new server. */
 function actorRef(actor: MetaprojectActor): RememberedGrant['actorId'] { return actor.id ?? actor.uid; }
+
+/** A failure with what the person can do about it, where the server said so. */
+export function failureFrom<T = never>(error: unknown): MetaprojectResult<T> { return failure(failureReason(error), error instanceof WebFailure ? error.detail : undefined); }
 
 /** Makes one verified jar and one Chat client available at a time. */
 export class SessionService {

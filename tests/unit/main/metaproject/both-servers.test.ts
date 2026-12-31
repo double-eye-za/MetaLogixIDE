@@ -1,0 +1,190 @@
+import { EventEmitter } from 'node:events';
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
+import { expect, it, vi } from 'vitest';
+import { registerMetaprojectIpc, type MetaprojectIpcOptions } from '@main/metaproject/ipc-handlers';
+
+const electron = vi.hoisted(() => ({ request: vi.fn(), partition: vi.fn() }));
+vi.mock('electron', () => ({ app: {}, net: { request: electron.request }, session: { fromPartition: electron.partition } }));
+const socket = vi.hoisted(() => ({ io: vi.fn() }));
+vi.mock('socket.io-client', () => ({ io: socket.io, NodeWebSocket: vi.fn() }));
+
+const origin = 'https://example.test';
+const uid = '0192f0c1-7a10-7000-8000-00000000002a';
+const credentials = { username: 'nora@example.test', password: 'fixture-only', remember: true };
+const attemptId = 'c6a1f0a4-6a3e-4f0e-9d6b-2f0c7f0d5a11';
+
+interface Asked { method: string; path: string; headers: Record<string, string>; body: string; jar: object }
+interface Answer { status: number; type?: string; body?: unknown; location?: string }
+type Server = (asked: Asked) => Answer | 'offline';
+
+/** Today's server: a token on the sign-in page, numbers, and a redirect for everybody it doesn't know. */
+function classic(): Server {
+  const known = new WeakSet<object>();
+  return ({ method, path, headers, jar }) => {
+    if (path === '/auth/login' && method === 'GET') return { status: 200, type: 'text/html', body: '<meta name="csrf-token" content="token">' };
+    if (path === '/auth/login') {
+      if (headers['X-CSRFToken'] !== 'token') return { status: 400, body: {} };
+      known.add(jar);
+      return { status: 200, body: { success: true, user: { id: 3, username: 'nora' } } };
+    }
+    if (!known.has(jar)) return { status: 302, location: `/auth/login?next=${encodeURIComponent(path)}` };
+    if (path === '/auth/logout') { known.delete(jar); return { status: 302, location: '/' }; }
+    if (path === '/api/projects') return { status: 200, body: { success: true, projects: [{ id: 27, name: 'Billing' }] } };
+    if (path.startsWith('/api/chat/channels/')) return { status: 200, body: { success: true, channels: [] } };
+    return { status: 404, body: { success: false } };
+  };
+}
+
+/** The new server: announces itself, checks the origin of every write and knows people by address. */
+function next(): Server {
+  const known = new WeakSet<object>();
+  return ({ method, path, headers, body, jar }) => {
+    if (path === '/api/agents/mcp.json') return { status: 200, body: { mcpServers: { metaproject: { type: 'http', url: `${origin}/mcp` } } } };
+    if (!path.startsWith('/api/')) return { status: 200, type: 'text/html', body: '<div id="root"></div>' };
+    if (method !== 'GET' && (headers.Origin !== origin || headers['Content-Type'] !== 'application/json')) return { status: 403, body: { code: 'REFUSED' } };
+    if (path === '/api/auth/sign-in/email') {
+      const { email, password } = JSON.parse(body) as { email: string; password: string };
+      if (email !== credentials.username || password !== credentials.password) return { status: 401, body: { code: 'INVALID_EMAIL_OR_PASSWORD' } };
+      known.add(jar);
+      return { status: 200, body: { user: {} } };
+    }
+    if (path === '/api/auth/sign-out') { known.delete(jar); return { status: 200, body: { success: true } }; }
+    if (!known.has(jar)) return { status: 401, body: { code: 'REFUSED' } };
+    if (path === '/api/projects') return { status: 200, body: { person: { id: 'p-1', name: 'Nora', mail: credentials.username }, companies: [{ id: 'c-1', name: 'North', create: true }], projects: [{ id: uid, key: 'BIL', name: 'Billing', company: 'c-1', address: '/bil/board', former: [27] }] } };
+    return { status: 404, body: { error: 'missing' } };
+  };
+}
+
+function setup(first: Server) {
+  let server = first;
+  const asked: Asked[] = [];
+  electron.request.mockReset();
+  socket.io.mockReset();
+  socket.io.mockImplementation(() => Object.assign(new EventEmitter(), { connect: vi.fn(), disconnect: vi.fn(), connected: false }));
+  electron.partition.mockImplementation(() => ({
+    setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), setDevicePermissionHandler: vi.fn(), setDisplayMediaRequestHandler: vi.fn(),
+    on: vi.fn(), webRequest: { onBeforeRequest: vi.fn() }, getUserAgent: () => 'fixture',
+    cookies: { get: async () => [{ value: 'cookie', httpOnly: true }] },
+    clearStorageData: vi.fn(async () => undefined), clearCache: vi.fn(async () => undefined), closeAllConnections: vi.fn(async () => undefined),
+  }));
+  electron.request.mockImplementation(({ url, method, session }: { url: string; method: string; session: object }) => {
+    const bus = new EventEmitter();
+    const headers: Record<string, string> = {};
+    return {
+      on: bus.on.bind(bus), abort: vi.fn(), setHeader: (name: string, value: string) => { headers[name] = value; },
+      end: (body = '') => {
+        const { pathname, search } = new URL(url);
+        const entry = { method, path: pathname + search, headers, body, jar: session };
+        asked.push(entry);
+        queueMicrotask(() => {
+          const answer = server(entry);
+          if (answer === 'offline') { bus.emit('error', new Error('offline')); return; }
+          if (answer.location) { bus.emit('redirect', answer.status, method, answer.location); return; }
+          const response = Object.assign(new EventEmitter(), { statusCode: answer.status, headers: { 'content-type': answer.type ?? 'application/json' } });
+          bus.emit('response', response);
+          response.emit('data', Buffer.from(typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body)));
+          response.emit('end');
+        });
+      },
+    };
+  });
+  const channels = new Map<string, (event: IpcMainInvokeEvent, input?: unknown) => Promise<unknown>>();
+  const owner = { id: 1 } as BrowserWindow;
+  const trusted = { sender: owner, senderFrame: {} } as unknown as IpcMainInvokeEvent;
+  const secrets = new Map<string, string>();
+  const stored: Record<string, unknown> = { metaproject_base_url: origin };
+  const lifecycle = registerMetaprojectIpc({
+    ipcMain: { handle: (channel: string, handler: (event: IpcMainInvokeEvent, input?: unknown) => unknown) => { channels.set(channel, async (event, input) => handler(event, input)); }, removeHandler: vi.fn() },
+    settings: { get: (key: string) => stored[key] ?? '', readMetaprojectPrivate: (key: string) => stored[key], writeMetaprojectPrivate: (changes: object) => { Object.assign(stored, changes); } },
+    keyring: {
+      getPassword: async (_service: string, account: string) => secrets.get(account) ?? null,
+      setPassword: async (_service: string, account: string, value: string) => { secrets.set(account, value); },
+      deletePassword: async (_service: string, account: string) => secrets.delete(account),
+    },
+    projects: {}, roots: { list: () => [] }, allowLoopbackHttp: false, owner: () => owner, authorize: () => owner, send: vi.fn(), openExternal: vi.fn(),
+  } as unknown as MetaprojectIpcOptions);
+  const call = async (channel: string, input?: unknown) => channels.get(channel)?.(trusted, input);
+  const status = async () => await call('metaproject:session-status') as { epoch: number; phase: string };
+  const login = async (values: object = {}) => call('metaproject:session-login', { ...credentials, attemptId, epoch: (await status()).epoch, ...values });
+  return { asked, call, status, login, lifecycle, secrets, stored, paths: () => asked.map(entry => `${entry.method} ${entry.path}`), use: (following: Server) => { server = following; } };
+}
+
+it('works with the current server as before, after one question it has no answer to', async () => {
+  const ide = setup(classic());
+  await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', actor: { id: 3, username: 'nora' } } });
+  expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /auth/login', 'POST /auth/login', 'GET /api/projects']);
+  expect(ide.asked[2]?.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': 'token', Referer: `${origin}/auth/login`, Origin: origin });
+  await vi.waitFor(() => expect(socket.io).toHaveBeenCalledOnce());
+  const { epoch } = await ide.status();
+  await expect(ide.call('metaproject:assignment-companies', { epoch })).resolves.toEqual({ ok: true, value: { epoch, companies: [] } });
+  await expect(ide.call('metaproject:list-all-channels', { epoch, scope: 'all' })).resolves.toEqual({ channels: [] });
+  await ide.call('metaproject:session-logout', { epoch });
+  expect(ide.paths().at(-1)).toBe('GET /auth/logout');
+  ide.lifecycle.dispose();
+});
+
+it('works with the new server and leaves chat alone there', async () => {
+  const ide = setup(next());
+  await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', connected: false, remembered: true, actor: { id: null, uid: 'p-1' } } });
+  const { epoch } = await ide.status();
+  await expect(ide.call('metaproject:assignment-list', { epoch })).resolves.toEqual({ ok: true, value: { epoch, projects: [{ uid, name: 'Billing', identifier: 'BIL' }] } });
+  await expect(ide.call('metaproject:assignment-companies', { epoch })).resolves.toEqual({ ok: true, value: { epoch, companies: [{ id: 'c-1', name: 'North' }] } });
+  const before = ide.asked.length;
+  for (const [channel, input] of [['list-all-channels', { scope: 'all' }], ['list-users', {}], ['list-dms', { projectId: 27 }], ['join-channel', { channelId: 8 }], ['send-global-message', { channelId: 8, message: 'hello' }]] as const) {
+    await expect(ide.call(`metaproject:${channel}`, { epoch, ...input })).rejects.toThrow('unavailable');
+  }
+  expect(ide.asked).toHaveLength(before);
+  expect(socket.io).not.toHaveBeenCalled();
+  await ide.call('metaproject:session-logout', { epoch });
+  expect(ide.asked.at(-1)).toMatchObject({ method: 'POST', path: '/api/auth/sign-out', body: '{}', headers: { Origin: origin } });
+  expect(ide.secrets.size).toBe(0);
+  ide.lifecycle.dispose();
+});
+
+it('keeps a remembered person signed in when the new server takes over, and when it is taken back', async () => {
+  const ide = setup(classic());
+  await ide.login();
+  // Two renewals within a minute count as a loop, so let time pass between the two moves.
+  let now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    for (const [server, actorId, actor] of [[next(), 'p-1', { uid: 'p-1' }], [classic(), 3, { id: 3 }]] as const) {
+      now += 120_000;
+      ide.use(server);
+      const { epoch } = await ide.status();
+      await expect(ide.call('metaproject:assignment-list', { epoch })).resolves.toEqual({ ok: false, reason: 'expired' });
+      await vi.waitFor(async () => expect(await ide.status()).toMatchObject({ phase: 'signed-in', actor, remembered: true }));
+      expect(ide.secrets.size).toBe(1);
+      expect(ide.stored.metaproject_restore_grant_v1).toMatchObject({ origin, actorId });
+    }
+  } finally { clock.mockRestore(); ide.lifecycle.dispose(); }
+});
+
+it('restores the account at the next start whichever server answers then', async () => {
+  const first = setup(classic());
+  await first.login();
+  first.lifecycle.dispose();
+  const { secrets, stored } = first;
+  for (const [server, actor] of [[next(), { uid: 'p-1' }], [classic(), { id: 3 }]] as const) {
+    const ide = setup(server);
+    Object.assign(ide.stored, stored);
+    for (const [name, secret] of secrets) ide.secrets.set(name, secret);
+    ide.lifecycle.start();
+    await vi.waitFor(async () => expect(await ide.status()).toMatchObject({ phase: 'signed-in', actor, remembered: true }));
+    Object.assign(stored, ide.stored);
+    secrets.clear();
+    for (const [name, secret] of ide.secrets) secrets.set(name, secret);
+    expect(secrets.size).toBe(1);
+    ide.lifecycle.dispose();
+  }
+});
+
+it('sends no password while nothing clear answers', async () => {
+  const ide = setup(() => 'offline');
+  await expect(ide.login()).resolves.toEqual({ ok: false, reason: 'network' });
+  ide.use(() => ({ status: 503, body: {} }));
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await expect(ide.login()).resolves.toEqual({ ok: false, reason: 'network' });
+  expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /api/agents/mcp.json']);
+  ide.lifecycle.dispose();
+});

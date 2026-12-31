@@ -25,7 +25,7 @@ const channelJoined = z.object({ channel_id: id });
 type Join = { result: Promise<{ ok: true }>; finish(error?: WebFailure): void };
 type GlobalSend = { readonly channelId: number; readonly message: string; readonly parentMessageId?: number | null };
 const globalSendEvent = 'send_channel_message';
-export interface CreateRemote { name: string; description?: string; projectType?: 'kanban' | 'sprint' | 'dcad' }
+export interface CreateRemote { name: string; description?: string; projectType?: 'kanban' | 'sprint' | 'dcad'; company?: string }
 interface ClientOptions {
   origin: MetaprojectOrigin;
   jar: Pick<Session, 'getUserAgent'> & { cookies: Pick<Session['cookies'], 'get'> };

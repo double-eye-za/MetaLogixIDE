@@ -83,11 +83,12 @@ export class BoardController {
     this.lease = lease;
     this.options.state(this.state(lease));
     try {
-      await live.client.checkProject(remoteRef(target.value));
+      const path = await live.client.checkProject(remoteRef(target.value));
       if (!this.current(lease, live)) return this.superseded(lease);
       const checked = this.target(context);
       if (!checked.ok) return ok(this.update(lease, { phase: 'error', reason: checked.reason }));
-      return await this.loadGuest(lease, live, checked.value);
+      const { origin } = checked.value;
+      return await this.loadGuest(lease, live, typeof path === 'string' ? `${origin}${path}` : this.url(origin, remoteRef(checked.value)));
     } catch (error) {
       return this.failOpen(lease, error);
     }
@@ -157,9 +158,9 @@ export class BoardController {
     return ok(this.update(lease, { phase: 'error', reason }));
   }
 
-  private async loadGuest(lease: Lease, live: Live, target: LinkedProject): Promise<MetaprojectResult<MetaprojectBoardState>> {
+  private async loadGuest(lease: Lease, live: Live, address: string): Promise<MetaprojectResult<MetaprojectBoardState>> {
     lease.guest = this.options.guest(lease.ownerId, live, this.events(lease));
-    const loaded = await lease.guest.load(this.url(target.origin, remoteRef(target)));
+    const loaded = await lease.guest.load(address);
     if (!this.current(lease, live)) return this.superseded(lease);
     const checked = loaded.ok ? this.target(lease.context) : loaded;
     return ok(this.update(lease, checked.ok ? { phase: 'ready' } : { phase: 'error', reason: checked.reason }));

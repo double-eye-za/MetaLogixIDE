@@ -3,12 +3,12 @@ import { z } from 'zod';
 import type { Project } from '@shared/types';
 import { parseRemoteProjectId } from '@shared/parse-metaproject';
 import { assignmentLink, projectRef, remoteRef } from '@shared/metaproject-ref';
-import { parseMetaprojectOrigin, remoteProjectId, type AssignmentCreateOutcome, type AssignmentMutationOutcome, type MetaprojectAssignment, type MetaprojectOrigin, type MetaprojectRemoteProject, type MetaprojectResult, type RemoteLink, type RemoteProjectId, type RemoteProjectRef, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
+import { parseMetaprojectOrigin, remoteProjectId, type AssignmentCreateOutcome, type AssignmentMutationOutcome, type MetaprojectAssignment, type MetaprojectCompany, type MetaprojectOrigin, type MetaprojectRemoteProject, type MetaprojectResult, type RemoteLink, type RemoteProjectId, type RemoteProjectRef, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
 import type { ProjectsRepo } from '@main/repos/projects-repo';
 import type { RootsRepo } from '@main/repos/roots-repo';
 import type { SettingsRepo } from '@main/repos/settings-repo';
 import { commitAssignmentFile, readAssignmentFile } from './assignment-file';
-import { failure, failureReason, ok, type SessionService } from './session-service';
+import { failure, failureFrom, failureReason, ok, type SessionService } from './session-service';
 
 const provenance = z.object({ origin: z.string().nullable(), entries: z.record(z.string(), z.object({ revision: z.string().regex(/^[0-9a-f]{64}$/), remoteId: remoteProjectId, kind: z.enum(['yaml', 'db']) })) });
 type Evidence = z.output<typeof provenance>;
@@ -120,6 +120,16 @@ export class AssignmentService {
     } catch (error) { return failure(failureReason(error)); }
   }
 
+  /** Return the companies to choose from for a new project; none where the server has no companies. */
+  async companies(epoch: number): Promise<MetaprojectResult<{ epoch: number; companies: MetaprojectCompany[] }>> {
+    const live = this.live(epoch);
+    if (!live.ok) return live;
+    try {
+      const companies = await live.value.client.companies?.() ?? [];
+      return this.options.session.client(epoch) === live.value ? ok({ epoch, companies }) : failure('stale');
+    } catch (error) { return failureFrom(error); }
+  }
+
   /** Save only after current membership and project-detail access both succeed. */
   async save(input: ValidMetaprojectRequest<'metaproject:assignment-save'>, owns: () => boolean): Promise<MetaprojectResult<AssignmentMutationOutcome>> {
     if (!owns()) return failure('stale');
@@ -154,7 +164,7 @@ export class AssignmentService {
     if (!owns()) return failure('stale');
     let created: MetaprojectRemoteProject;
     try { created = await live.value.client.createProject(input); }
-    catch (error) { return failure(failureReason(error)); }
+    catch (error) { return failureFrom(error); }
     try {
       const assignment = await this.save({ ...input, remoteId: projectRef(created) }, owns);
       return assignment.ok ? assignment : ok({ kind: 'created-not-assigned', project: created, reason: assignment.reason });

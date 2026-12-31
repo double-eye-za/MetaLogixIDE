@@ -15,7 +15,8 @@ import { createBoardGuest } from './board-view';
 import { MetaprojectClient } from './client';
 import { RememberedAccount } from './remembered-account';
 import { failure, failureReason, SessionService, type SessionTransport } from './session-service';
-import { authenticateWeb, chromiumRequest, createPartition, WebFailure } from './web-session';
+import { authenticationFailure, chromiumRequest, createPartition, WebFailure } from './web-session';
+import { recognizeServer, type MetaprojectServer } from './server';
 import { bridgeMetaprojectMessageToAgentBus } from './chat-bridge';
 import type { ChatService } from '@main/chat/service';
 
@@ -56,14 +57,19 @@ type HandlerResult<T> = Promise<T> | T;
 function sessionTransport(origin: MetaprojectOrigin, jars: WeakMap<SessionTransport, Session>): SessionTransport {
   const jar = createPartition(origin);
   const request = chromiumRequest(jar, origin);
+  let server: MetaprojectServer | undefined;
   const transport: SessionTransport = {
-    authenticate: (credentials, signal) => authenticateWeb(origin, request, credentials, signal),
-    client: ({ actor, ...options }) => {
-      if (actor.id === null) throw new WebFailure('protocol');
-      return new MetaprojectClient({ ...options, origin, request, jar, userId: actor.id });
+    async authenticate(credentials, signal) {
+      try { server = await recognizeServer({ origin, jar, request }, signal); }
+      catch (error) { return authenticationFailure(error); }
+      return server.authenticate(credentials, signal);
+    },
+    client(options) {
+      if (!server) throw new WebFailure('stale');
+      return server.client(options);
     },
     async retire(logout) {
-      try { if (logout) await request({ path: '/auth/logout', signal: AbortSignal.timeout(2500) }); }
+      try { if (logout) await server?.logout(AbortSignal.timeout(2500)); }
       finally { await Promise.allSettled([jar.clearStorageData(), jar.clearCache(), jar.closeAllConnections()]); }
     },
   };
@@ -159,6 +165,7 @@ function registerAssignmentHandlers({ result }: Binder, assignment: AssignmentSe
   const operations = new AssignmentOperations();
   result('metaproject:assignment-get', requests['metaproject:assignment-get'], input => assignment.get(input.projectId));
   result('metaproject:assignment-list', requests['metaproject:assignment-list'], input => assignment.list(input.epoch));
+  result('metaproject:assignment-companies', requests['metaproject:assignment-companies'], input => assignment.companies(input.epoch));
   result('metaproject:assignment-save', requests['metaproject:assignment-save'], (input, scope) => operations.run(input, scope, owns => assignment.save(input, owns)));
   result('metaproject:assignment-remove', requests['metaproject:assignment-remove'], (input, scope) => operations.run(input, scope, owns => assignment.remove(input, owns)));
   result('metaproject:assignment-create', requests['metaproject:assignment-create'], (input, scope) => operations.run(input, scope, owns => assignment.create(input, owns)));
@@ -189,8 +196,10 @@ function chatHandlers({ raw }: Binder, session: SessionService) {
       const live = session.client(input.epoch);
       if (!live) throw new WebFailure(session.snapshot().epoch === input.epoch ? 'signed-out' : 'stale');
       const current = (): boolean => scope.owns() && session.client(input.epoch) === live;
+      const { client } = live;
+      if (!(client instanceof MetaprojectClient)) throw new WebFailure('unavailable');
       try {
-        const value = await act(live.client, input, current);
+        const value = await act(client, input, current);
         if (!current()) throw new WebFailure('stale');
         return value;
       } catch (error) { throw new WebFailure(failureReason(error)); }
