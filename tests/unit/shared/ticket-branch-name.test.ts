@@ -18,8 +18,8 @@ it.each([
 
 it('cuts a long title between two words', () => {
   const name = named('Show the ticket somebody works on in the status bar of the window');
-  expect(name).toBe('feat/mpe-633-show-the-ticket-somebody-works-on-in-the');
-  expect(named('x'.repeat(200))).toBe(`feat/mpe-633-${'x'.repeat(40)}`);
+  expect(name).toBe('feat/mpe-633-show-the-ticket-somebody-works');
+  expect(named('x'.repeat(200))).toBe(`feat/mpe-633-${'x'.repeat(32)}`);
 });
 
 it('suggests names git accepts and the ticket is found in again', () => {

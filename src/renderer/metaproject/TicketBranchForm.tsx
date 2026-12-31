@@ -79,7 +79,7 @@ function NameFields({ form, pending }: { form: CreateForm; pending: boolean }): 
   return <>
     <div className="space-y-1">
       <div className="flex gap-3">
-        <div className="w-32 shrink-0 space-y-1">
+        <div className="w-28 shrink-0 space-y-1">
           <label htmlFor={`${id}-type`} className="block">{COPY.typeLabel}</label>
           <select id={`${id}-type`} data-testid={IDS.branchType} className={FIELD} value={branchType(name)} disabled={pending}
             onChange={(event) => form.setName(withBranchType(name, event.target.value as BranchType))}>

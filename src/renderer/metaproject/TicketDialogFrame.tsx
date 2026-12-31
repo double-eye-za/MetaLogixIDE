@@ -28,7 +28,7 @@ export function TicketDialogFrame({ title, busy = false, onClose, children }: Pr
   return createPortal(
     <ModalFrame testId={IDS.dialog} tier="modal" motion="none" layerClassName="flex items-center justify-center p-4" onDismiss={busy ? undefined : onClose}>
       <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1} onKeyDown={onKeyDown}
-        className="modal-sheet w-full min-w-0 max-w-lg max-h-full overflow-y-auto outline-none p-5 space-y-4 text-base text-[--text]">
+        className="modal-sheet w-full min-w-0 max-w-xl max-h-full overflow-y-auto outline-none p-5 space-y-4 text-base text-[--text]">
         <h2 id={titleId} className="font-semibold">{title}</h2>
         {children}
       </section>

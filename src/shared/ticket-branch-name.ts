@@ -5,7 +5,7 @@ export const BRANCH_TYPES = ['feat', 'fix', 'perf', 'refactor', 'docs', 'test', 
 export type BranchType = (typeof BRANCH_TYPES)[number] | '';
 
 /** Long enough to tell branches apart, short enough for a status bar and for a folder on Windows. */
-const MAX_TITLE = 40;
+const MAX_TITLE = 32;
 
 /** `feat/mpe-633-short-title` */
 export function suggestBranchName(type: BranchType, { key, title }: { readonly key: string; readonly title: string }): string {
