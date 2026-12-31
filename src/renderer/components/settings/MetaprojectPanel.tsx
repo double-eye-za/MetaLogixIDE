@@ -29,7 +29,7 @@ function AccountControls({ snapshot }: { snapshot: MetaprojectSessionSnapshot })
   const text = draft?.from === origin ? draft.value : origin;
   const pending = confirm?.epoch === snapshot.epoch ? confirm : undefined;
   const maySignOut = snapshot.phase === 'signed-in' || (snapshot.phase === 'signed-out' && !!snapshot.warning);
-  const transitioning = snapshot.phase === 'restoring' || snapshot.phase === 'signing-in';
+  const transitioning = snapshot.phase === 'restoring' || snapshot.phase === 'signing-in' || snapshot.phase === 'needs-code';
 
   async function save(newOrigin: string, epoch: number) {
     if (current()?.epoch !== epoch) return;
