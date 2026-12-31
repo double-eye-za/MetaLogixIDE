@@ -12,8 +12,8 @@ const dot: Record<MetaprojectTicket['column']['kind'], string> = {
 };
 
 export function TicketStatus({ column }: Pick<MetaprojectTicket, 'column'>): React.JSX.Element {
-  return <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[--text-muted]">
-    <span aria-hidden className={`inline-block h-1.5 w-1.5 rounded-full ${dot[column.kind]}`} />
-    {column.name}
+  return <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[--text-muted]">
+    <span aria-hidden className={`inline-block shrink-0 h-1.5 w-1.5 rounded-full ${dot[column.kind]}`} />
+    <span className="truncate">{column.name}</span>
   </span>;
 }

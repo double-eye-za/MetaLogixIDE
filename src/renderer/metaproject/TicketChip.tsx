@@ -59,12 +59,14 @@ function Chip({ folder, ticket, asked, onOpen }: { folder: LinkedFolder; ticket:
     setMenu({ x: left, y: top });
   };
   return <>
-    <Tooltip label={COPY.chipTip(ticket, asked)} focusable>
+    {/* The ticket gives way first when the bar gets narrow, first its title, then its state. The factor is that
+        high because a neighbour that lost even a part of a pixel would break its text into two lines. */}
+    <Tooltip label={COPY.chipTip(ticket, asked)} side="top" focusable wrapClassName="min-w-24 shrink-[99999]">
       <button type="button" data-testid={IDS.chip} data-ticket={key} aria-haspopup="menu" aria-expanded={menu !== null} aria-label={COPY.chipLabel(ticket)}
         onClick={() => onOpen(key)} onContextMenu={openMenu} onKeyDown={openMenuByKey}
-        className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--accent]">
-        <span className="font-medium">{key}</span>
-        <span className="max-w-[24ch] truncate">{title}</span>
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[--accent]">
+        <span className="shrink-0 font-medium">{key}</span>
+        <span className="min-w-0 max-w-[24ch] shrink-[99999] truncate">{title}</span>
         <TicketStatus column={column} />
       </button>
     </Tooltip>

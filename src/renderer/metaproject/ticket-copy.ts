@@ -2,10 +2,12 @@
 import type { MetaprojectDetail, MetaprojectFailure, MetaprojectTicket } from '@shared/metaproject-contract';
 import { failureText } from './failure-text';
 
+const MAX_TIP = 80;
+
 export const TICKET_COPY = {
   chipLabel: ({ key, title, column }: MetaprojectTicket) => `Open ticket ${key}: ${title}, ${column.name}`,
   chipTip: ({ key, title }: MetaprojectTicket, asked: string) =>
-    `${key} · ${title}${key === asked ? '' : ` · called ${asked} in the branch name`} — click to open, right-click for more`,
+    `${shortened(title)}${key === asked ? '' : ` · called ${asked} in the branch name`} — click to open, right-click for more`,
   openHere: 'Open in the IDE',
   openInBrowser: 'Open in the browser',
   copyNumber: 'Copy number',
@@ -55,6 +57,9 @@ export const TICKET_TESTIDS = {
   move: 'ticket-branch-move',
   branchSubmit: 'ticket-branch-submit',
 } as const;
+
+/** A tooltip stands on one line, which a long title would push out of the window. */
+function shortened(title: string): string { return title.length > MAX_TIP ? `${title.slice(0, MAX_TIP).trimEnd()}…` : title; }
 
 /** The general texts speak of projects and of signing in, which would be wrong for a ticket. */
 const ticketFailures: Partial<Record<MetaprojectFailure, string>> = {
