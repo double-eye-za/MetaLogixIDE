@@ -12,6 +12,7 @@ import {
   YAML_ORIGINAL,
   type BoardProfile,
 } from './helpers/metaproject-board';
+import { REMOTE_ID, startMetaprojectFixture } from './helpers/metaproject-fixture';
 import {
   boardText,
   NEXT_CREDENTIALS,
@@ -47,11 +48,15 @@ function gitIn(folder: string): (...args: string[]) => string {
 }
 
 /** Signed in, in a linked repository that stands on the branch of a ticket. */
-async function start(profile: BoardProfile, server: NextFixture) {
+async function start(
+  profile: BoardProfile,
+  server: { origin: string },
+  account = { credentials: NEXT_CREDENTIALS, project: PROJECT_UID, name: 'Nora' },
+) {
   const git = gitIn(dirname(profile.yaml));
   await writeFile(
     profile.yaml,
-    `${YAML_ORIGINAL}project_id: ${PROJECT_UID}\r\nmetaproject_origin: ${server.origin}\r\n`,
+    `${YAML_ORIGINAL}project_id: ${account.project}\r\nmetaproject_origin: ${server.origin}\r\n`,
   );
   git('init', '--quiet', '--initial-branch=main');
   git('add', '.');
@@ -65,8 +70,8 @@ async function start(profile: BoardProfile, server: NextFixture) {
   const settings = await showServiceSettings(win);
   await switchOrigin(settings, server);
   await settings.getByRole('button', { name: 'Sign in to Metaproject' }).click();
-  await signIn(win, { credentials: NEXT_CREDENTIALS });
-  await expect(settings.getByRole('status')).toHaveText('Signed in as Nora');
+  await signIn(win, account);
+  await expect(settings.getByRole('status')).toHaveText(`Signed in as ${account.name}`);
   await settings.getByRole('button', { name: 'Close settings' }).click();
   await openProject(win);
   return { app, win, git };
@@ -203,6 +208,28 @@ test('a server without tickets is asked once and shows none of this', async ({ p
     expect(server.asked.filter((entry) => entry.includes('/api/tickets'))).toEqual([
       'GET /api/tickets?mine=1',
     ]);
+  } finally {
+    await server.close();
+  }
+});
+
+test("today's server shows none of this and is asked nothing new", async ({ profile }) => {
+  const server = await startMetaprojectFixture('A');
+  try {
+    const { credentials } = server;
+    const { win } = await start(profile, server, {
+      credentials,
+      project: String(REMOTE_ID),
+      name: `${server.name} Member`,
+    });
+    await win.getByRole('button', { name: /^Branches/ }).click();
+    await expect(win.getByRole('listitem').filter({ hasText: BRANCH })).toBeVisible();
+    await comeBack(win);
+    await win.getByRole('button', { name: 'Refresh branches' }).click();
+    await expect(win.getByRole('listitem').filter({ hasText: BRANCH })).toBeVisible();
+    await expect(chip(win)).toHaveCount(0);
+    await expect(win.getByRole('button', { name: 'From a ticket' })).toHaveCount(0);
+    expect(server.requests.filter(({ path }) => path.includes('ticket'))).toEqual([]);
   } finally {
     await server.close();
   }
