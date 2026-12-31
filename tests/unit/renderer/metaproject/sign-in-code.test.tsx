@@ -89,6 +89,20 @@ it('opens by itself for a remembered account and stays closed once put off', asy
   expect(field('code')).not.toBeNull();
 });
 
+it('does not come back while the cancellation is still on its way', async () => {
+  await render(<Entry resume={vi.fn()} />);
+  await press('Not now');
+  await press('Board');
+  await submit(password);
+  let cancelled: (snapshot: object) => void = () => { throw new Error('not cancelled'); };
+  answers['metaproject:session-cancel'] = new Promise(resolve => { cancelled = resolve; });
+  await press('Not now');
+  expect(dialog()).toBeNull();
+  await act(async () => cancelled({ ...out, epoch: 3 }));
+  expect(dialog()).toBeNull();
+  expect(calls('metaproject:session-cancel')).toEqual([{ attemptId }]);
+});
+
 it('goes back to the password when the attempt is over', async () => {
   await render(<Entry resume={vi.fn()} />);
   await submit(password);

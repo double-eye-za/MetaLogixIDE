@@ -58,6 +58,7 @@ function useSnapshot() {
 function useSignInPrompt(account: ReturnType<typeof useSnapshot>) {
   const { current, accept, version, refresh } = account;
   const active = useRef<Prompt | null>(null);
+  const cancelled = useRef<string | undefined>(undefined);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,7 @@ function useSignInPrompt(account: ReturnType<typeof useSnapshot>) {
     const now = current();
     const attemptId = entry.attemptId ?? (now?.phase === 'needs-code' ? now.attemptId : undefined);
     if (cancel && attemptId) {
+      cancelled.current = attemptId;
       const before = version.current;
       void api.invoke('metaproject:session-cancel', { attemptId }).then((next) => {
         if (version.current === before) accept(next);
@@ -96,10 +98,16 @@ function useSignInPrompt(account: ReturnType<typeof useSnapshot>) {
   const request = useCallback((label: string, resume?: Resume, onCancel?: () => void) => open('user')(label, resume, onCancel), [open]);
   const requestStartup = useCallback((onCancel?: () => void) => open('startup')('Metaproject sign-in', undefined, onCancel), [open]);
 
+  /** The account state still names an attempt that was just put off until main has confirmed it. */
+  const requestCode = useCallback((onCancel?: () => void) => {
+    const now = current();
+    if (now?.phase === 'needs-code' && now.attemptId !== cancelled.current) requestStartup(onCancel);
+  }, [current, requestStartup]);
+
   const submit = (form: HTMLFormElement) => (current()?.phase === 'needs-code' ? submitCode : submitSignIn)(form, { current, accept, version }, {
     active, dismiss, setBusy, setError,
   });
-  return { prompt, request, requestStartup, dismiss, submit, busy, error };
+  return { prompt, request, requestStartup, requestCode, dismiss, submit, busy, error };
 }
 
 type PromptActions = {
@@ -175,7 +183,7 @@ function loginFromForm(form: HTMLFormElement, attemptId: string, epoch: number) 
 export function MetaprojectSessionProvider({ children }: { children: ReactNode }) {
   const account = useSnapshot();
   const { accept, current, version, snapshot, refresh, statusError, chatGeneration } = account;
-  const { prompt, request, requestStartup, dismiss, submit, busy, error } = useSignInPrompt(account);
+  const { prompt, request, requestStartup, requestCode, dismiss, submit, busy, error } = useSignInPrompt(account);
   // Dismissed once in this launch: the auto-prompt on startup should not come back on its own after the user says "Not now".
   // Reset on next app launch — the user explicitly chose a per-launch dismiss scope.
   const startupPromptDismissed = useRef(false);
@@ -193,8 +201,8 @@ export function MetaprojectSessionProvider({ children }: { children: ReactNode }
   }, [snapshot, prompt, requestStartup]);
   // A remembered account can need a code at any time. Only main starts such an attempt, and "Not now" ends it.
   useEffect(() => {
-    if (prompt === null && snapshot?.phase === 'needs-code') requestStartup(() => { startupPromptDismissed.current = true; });
-  }, [snapshot, prompt, requestStartup]);
+    if (prompt === null && snapshot?.phase === 'needs-code') requestCode(() => { startupPromptDismissed.current = true; });
+  }, [snapshot, prompt, requestCode]);
   const command: SessionContext['command'] = async (channel, input) => {
     const before = version.current;
     try {
