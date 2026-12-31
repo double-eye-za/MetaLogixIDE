@@ -72,6 +72,12 @@ projects, tap a project to open its terminal, and dictate into it by voice.
 1. Open **Project Settings** for the local folder. Under **Metaproject assignment**, select a project and save the link.
 2. Select **Board** to open the Metaproject web Board in the IDE. Use **Open in Browser** for the same project in your default browser. The browser has its own sign-in.
 
+On the new Metaproject server the IDE also knows your tickets:
+
+- When the current branch names a ticket, as in `feat/mpe-633-short-title`, the status bar shows its number, title and status. Click it to open the ticket in the Board panel. Right-click it to open the ticket in your browser or to copy its number or link.
+- **Branches** shows the title of the ticket under each local branch that names one.
+- **From a ticket** in **Branches** lists your open tickets and finds others by number or title. It suggests a branch name, creates the branch in its own worktree folder and, if you leave the box ticked, moves the ticket to In progress. Changes you have not committed stay in the folder you have open.
+
 Board, Chat, and the assignment picker use one IDE sign-in. Select **Remember me** to restore it on restart through the OS credential store. Without it, access ends when you quit the IDE. The new Metaproject server signs people in by email address and asks for a code if you turned on the second step; company sign-in and passkeys work in the browser only. Old saved passwords require re-entry. **Sign out and forget** in Metaproject settings clears local access even when the service is offline.
 
 If startup cannot reach the service, choose **Retry remembered sign-in** once you are back online. If the IDE cannot remove the saved sign-in, it still signs you out locally and reports the storage problem. Retry forgetting before relying on the next restart to stay signed out.
