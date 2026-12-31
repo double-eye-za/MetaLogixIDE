@@ -75,7 +75,7 @@ export type MetaprojectFailure =
   | 'conflict' | 'invalid-file' | 'unavailable' | 'origin-mismatch';
 export type PersistenceWarning = 'not-remembered' | 'keychain-not-cleared' | 'forget-incomplete';
 /** What a person can do about a failure whose reason alone is too broad. */
-export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code' | 'paused' | 'not-created';
+export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code' | 'paused' | 'not-created' | 'moved';
 
 export type MetaprojectResult<T> =
   | { readonly ok: true; readonly value: T }

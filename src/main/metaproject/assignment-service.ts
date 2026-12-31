@@ -33,6 +33,11 @@ export function classifyAssignment(remote: RemoteProjectRef, origin: Metaproject
   return { kind: current === origin ? 'linked' : 'origin-mismatch', ...link, origin };
 }
 
+/** Addresses this server had before. Files that still name one of them mean the current one. */
+export function movedOrigins(settings: Pick<AssignmentOptions['settings'], 'readMetaprojectPrivate'>): Record<string, string> {
+  return z.record(z.string(), z.string()).safeParse(settings.readMetaprojectPrivate('metaproject_moved_origins_v1')).data ?? {};
+}
+
 function legacyHint(project: Project): RemoteProjectId | null {
   const raw = project.config.linkedMetaprojectProjectId ?? project.metaprojectProjectId;
   return typeof raw === 'string' ? parseRemoteProjectId(raw) : null;
@@ -97,7 +102,9 @@ export class AssignmentService {
       : { ...versioned, kind: 'unlinked' };
     const origin = this.assignmentOrigin(document.origin, matching);
     if (document.origin && (!origin || !/^https?:\/\//i.test(document.origin))) return { ...target, kind: 'invalid' };
-    return { ...versioned, ...classifyAssignment(document.projectId, origin, this.options.session.snapshot().origin) };
+    const { origin: current } = this.options.session.snapshot();
+    const moved = origin && current && origin !== current && movedOrigins(this.options.settings)[origin] === current;
+    return { ...versioned, ...classifyAssignment(document.projectId, moved ? current : origin, current) };
   }
 
   private matchingEvidence(project: Project, revision: string): EvidenceEntry | undefined {

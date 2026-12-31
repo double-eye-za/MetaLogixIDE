@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'restore_shells_on_launch':      false,
 };
 
-type MetaprojectPrivateKey = 'metaproject_restore_grant_v1' | 'metaproject_legacy_assignments_v1';
+type MetaprojectPrivateKey = 'metaproject_restore_grant_v1' | 'metaproject_legacy_assignments_v1' | 'metaproject_moved_origins_v1';
 type MetaprojectPrivateChanges = Partial<Record<MetaprojectPrivateKey, unknown>> & {
   readonly metaproject_base_url?: string;
 };

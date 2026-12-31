@@ -8,7 +8,7 @@ import { epoch, metaprojectRequests as requests, type MetaprojectOrigin, type Me
 import type { ProjectsRepo } from '@main/repos/projects-repo';
 import type { RootsRepo } from '@main/repos/roots-repo';
 import type { SettingsRepo } from '@main/repos/settings-repo';
-import { AssignmentService } from './assignment-service';
+import { AssignmentService, movedOrigins } from './assignment-service';
 import { AssignmentOperations } from './assignment-operations';
 import { BoardController } from './board-controller';
 import { createBoardGuest } from './board-view';
@@ -91,6 +91,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
     transport: origin => sessionTransport(origin, jars),
     publish: state => { board.invalidate(state.epoch); send('metaproject:session-changed', state); },
     chat: (epoch, event, payload) => send('metaproject:chat-event', { epoch, event, payload }),
+    moved: (from, to) => settings.writeMetaprojectPrivate({ metaproject_moved_origins_v1: { ...movedOrigins(settings), [from]: to } }),
   });
   const assignment = new AssignmentService({
     projects: options.projects, roots: options.roots, settings, session, allowLoopback: options.allowLoopbackHttp,

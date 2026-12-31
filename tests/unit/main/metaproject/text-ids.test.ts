@@ -16,7 +16,7 @@ const selected = parseMetaprojectOrigin('https://example.test', false);
 if (!selected) throw new Error('invalid fixture');
 const origin = selected;
 
-function setup(text: string) {
+function setup(text: string, stored: unknown = undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'text-ids-'));
   const path = join(dir, '.metaproject.yaml');
   writeFileSync(path, text);
@@ -29,7 +29,7 @@ function setup(text: string) {
   const assignments = new AssignmentService({
     projects: { get: () => project, listByRoot: () => [project], clearLegacyMetaprojectLink: vi.fn() },
     roots: { list: () => [{ id: 2, path: dir, addedAt: '', sortOrder: 0 }] },
-    settings: { readMetaprojectPrivate: vi.fn(), writeMetaprojectPrivate: vi.fn() }, session, allowLoopback: false, changed: vi.fn(),
+    settings: { readMetaprojectPrivate: key => key === 'metaproject_moved_origins_v1' ? stored : undefined, writeMetaprojectPrivate: vi.fn() }, session, allowLoopback: false, changed: vi.fn(),
   });
   const openExternal = vi.fn(async () => undefined);
   const guest = vi.fn();
@@ -70,6 +70,15 @@ it('opens the page of a text id in the browser', async () => {
     const target = metaprojectRequests['metaproject:board-browser'].parse({ projectId: 1, revision: assignment.revision });
     await expect(board.browser(target)).resolves.toEqual({ ok: true, value: undefined });
     expect(openExternal).toHaveBeenCalledWith(`${origin}/${uid}/board`);
+  } finally { remove(); }
+});
+
+it.each([[{ 'https://before.test': origin }, 'linked'], [{ 'https://before.test': 'https://other.test' }, 'origin-mismatch'], [null, 'origin-mismatch']])('reads a link to an earlier address with the known moves %j', (moves, kind) => {
+  const old = 'project_id: 27\nmetaproject_origin: https://before.test\n';
+  const { assignment, text, remove } = setup(old, moves);
+  try {
+    expect(assignment).toMatchObject({ kind, remoteId: 27, origin: kind === 'linked' ? origin : 'https://before.test' });
+    expect(text()).toBe(old);
   } finally { remove(); }
 });
 

@@ -159,7 +159,9 @@ export interface CodeRequest {
   readonly problem?: Extract<MetaprojectResult<never>, { ok: false }>;
   confirm(code: string, signal: AbortSignal): Promise<AuthenticationResult>;
 }
-export type AuthenticationResult = FinalAuthentication | CodeRequest;
+/** Another address answers for this server now. Nothing was sent there yet. */
+export interface ServerMoved { readonly ok: false; readonly reason: 'moved'; readonly origin: MetaprojectOrigin }
+export type AuthenticationResult = FinalAuthentication | CodeRequest | ServerMoved;
 
 /** Verify the Flask principal response and prove the same jar can reach a protected route. */
 export async function authenticateWeb(origin: MetaprojectOrigin, request: WebRequest, credentials: Credentials, signal: AbortSignal): Promise<AuthenticationResult> {

@@ -13,7 +13,7 @@ const uid = '0192f0c1-7a10-7000-8000-00000000002a';
 const credentials = { username: 'nora@example.test', password: 'fixture-only', remember: true };
 const attemptId = 'c6a1f0a4-6a3e-4f0e-9d6b-2f0c7f0d5a11';
 
-interface Asked { method: string; path: string; headers: Record<string, string>; body: string; jar: object }
+interface Asked { origin: string; method: string; path: string; headers: Record<string, string>; body: string; jar: object }
 interface Answer { status: number; type?: string; body?: unknown; location?: string }
 type Server = (asked: Asked) => Answer | 'offline';
 
@@ -36,12 +36,12 @@ function classic(): Server {
 }
 
 /** The new server: announces itself, checks the origin of every write and knows people by address. */
-function next(): Server {
+function next(at = origin): Server {
   const known = new WeakSet<object>();
   return ({ method, path, headers, body, jar }) => {
-    if (path === '/api/agents/mcp.json') return { status: 200, body: { mcpServers: { metaproject: { type: 'http', url: `${origin}/mcp` } } } };
+    if (path === '/api/agents/mcp.json') return { status: 200, body: { mcpServers: { metaproject: { type: 'http', url: `${at}/mcp` } } } };
     if (!path.startsWith('/api/')) return { status: 200, type: 'text/html', body: '<div id="root"></div>' };
-    if (method !== 'GET' && (headers.Origin !== origin || headers['Content-Type'] !== 'application/json')) return { status: 403, body: { code: 'REFUSED' } };
+    if (method !== 'GET' && (headers.Origin !== at || headers['Content-Type'] !== 'application/json')) return { status: 403, body: { code: 'REFUSED' } };
     if (path === '/api/auth/sign-in/email') {
       const { email, password } = JSON.parse(body) as { email: string; password: string };
       if (email !== credentials.username || password !== credentials.password) return { status: 401, body: { code: 'INVALID_EMAIL_OR_PASSWORD' } };
@@ -73,8 +73,8 @@ function setup(first: Server) {
     return {
       on: bus.on.bind(bus), abort: vi.fn(), setHeader: (name: string, value: string) => { headers[name] = value; },
       end: (body = '') => {
-        const { pathname, search } = new URL(url);
-        const entry = { method, path: pathname + search, headers, body, jar: session };
+        const { pathname, search, origin: at } = new URL(url);
+        const entry = { origin: at, method, path: pathname + search, headers, body, jar: session };
         asked.push(entry);
         queueMicrotask(() => {
           const answer = server(entry);
@@ -177,6 +177,45 @@ it('restores the account at the next start whichever server answers then', async
     expect(secrets.size).toBe(1);
     ide.lifecycle.dispose();
   }
+});
+
+const moved = 'https://moved.test';
+const page = '/api/agents/mcp.json';
+
+it.each([307, 308])('follows a server to an address that answers for itself, without taking the password along (%i)', async status => {
+  const there = next(moved);
+  const ide = setup(classic());
+  await ide.login();
+  ide.lifecycle.dispose();
+  const later = setup(asked => asked.origin === moved ? there(asked) : { status, location: `${moved}${asked.path}` });
+  Object.assign(later.stored, ide.stored);
+  for (const [name, secret] of ide.secrets) later.secrets.set(name, secret);
+  later.lifecycle.start();
+  await vi.waitFor(async () => expect(await later.status()).toMatchObject({ phase: 'signed-out', origin: moved, configuredOrigin: moved, detail: 'moved' }));
+  expect(later.asked.map(entry => `${entry.method} ${entry.origin}${entry.path}`)).toEqual([`GET ${origin}${page}`, `GET ${moved}${page}`]);
+  expect(later.asked[0]?.jar).not.toBe(later.asked[1]?.jar);
+  expect(later.secrets.size).toBe(0);
+  expect(later.stored).toMatchObject({ metaproject_base_url: moved, metaproject_moved_origins_v1: { [origin]: moved } });
+  await expect(later.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', origin: moved } });
+  later.lifecycle.dispose();
+});
+
+it.each<[string, Answer, Answer | 'offline', string]>([
+  ['a temporary redirect', { status: 302, location: `${moved}${page}` }, { status: 200 }, 'protocol'],
+  ['another page', { status: 308, location: `${moved}/` }, { status: 200 }, 'protocol'],
+  ['an address without encryption', { status: 308, location: `http://moved.test${page}` }, { status: 200 }, 'protocol'],
+  ['an address with a query', { status: 308, location: `${moved}${page}?a=1` }, { status: 200 }, 'protocol'],
+  ['an address that says nothing', { status: 308, location: `${moved}${page}` }, { status: 404, body: {} }, 'protocol'],
+  ['an address that names another', { status: 308, location: `${moved}${page}` }, { status: 200, body: { mcpServers: { metaproject: { type: 'http', url: 'https://third.test/mcp' } } } }, 'protocol'],
+  ['an address that moves on', { status: 308, location: `${moved}${page}` }, { status: 308, location: `https://third.test${page}` }, 'protocol'],
+  ['an address that is down', { status: 308, location: `${moved}${page}` }, 'offline', 'network'],
+])('stays where it is for %s', async (_name, here, there, reason) => {
+  const ide = setup(asked => asked.origin === origin ? here : there);
+  await expect(ide.login()).resolves.toEqual({ ok: false, reason });
+  expect(await ide.status()).toMatchObject({ origin, configuredOrigin: origin });
+  expect(ide.asked.every(entry => entry.method === 'GET')).toBe(true);
+  expect(ide.stored).not.toHaveProperty('metaproject_moved_origins_v1');
+  ide.lifecycle.dispose();
 });
 
 it('sends no password while nothing clear answers', async () => {

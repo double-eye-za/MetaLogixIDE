@@ -7,7 +7,7 @@ import { NextClient } from './next-client';
 import { authenticateNext } from './next-sign-in';
 import { detectServer } from './server-detection';
 import type { SessionTransport } from './session-service';
-import { authenticateWeb, WebFailure, type WebRequest } from './web-session';
+import { authenticateWeb, chromiumRequest, createPartition, WebFailure, type AuthenticationResult, type WebRequest } from './web-session';
 
 /** What the rest of metaIDE needs from a signed-in account. */
 export interface ProjectClient {
@@ -31,7 +31,20 @@ interface Connection { readonly origin: MetaprojectOrigin; readonly jar: Session
 /** Ask on every sign-in: another server can answer at the same address from one moment to the next. */
 export async function recognizeServer(connection: Connection, signal: AbortSignal): Promise<MetaprojectServer> {
   const kind = await detectServer(connection.origin, connection.request, signal);
+  if (typeof kind === 'object' && await answersForItself(kind.movedTo, signal)) return movedServer(kind.movedTo);
   return kind === 'next' ? nextServer(connection) : classicServer(connection);
+}
+
+/** Asked over its own connection, which knows neither cookies nor the password. */
+async function answersForItself(origin: MetaprojectOrigin, signal: AbortSignal): Promise<boolean> {
+  const jar = createPartition(origin);
+  try { return await detectServer(origin, chromiumRequest(jar, origin), signal) === 'next'; }
+  finally { void Promise.allSettled([jar.clearStorageData(), jar.closeAllConnections()]); }
+}
+
+function movedServer(origin: MetaprojectOrigin): MetaprojectServer {
+  const moved: AuthenticationResult = { ok: false, reason: 'moved', origin };
+  return { authenticate: async () => moved, client: () => { throw new WebFailure('stale'); }, logout: async () => undefined };
 }
 
 function classicServer({ origin, jar, request }: Connection): MetaprojectServer {

@@ -18,6 +18,8 @@ interface SessionOptions {
   transport(origin: MetaprojectOrigin): SessionTransport;
   publish(snapshot: MetaprojectSessionSnapshot): void;
   chat(epoch: number, event: string, payload: unknown): void;
+  /** Remembers that one address stands for another, before the new one is used. */
+  moved?(from: MetaprojectOrigin, to: MetaprojectOrigin): void;
 }
 
 interface Attempt {
@@ -123,12 +125,23 @@ export class SessionService {
     step.checking = false;
     if (!this.owns(attempt)) return failure('stale');
     if (result === 'timeout') return failure('network');
+    if (!result.ok && result.reason === 'moved') return this.follow(attempt, result.origin);
     if (result.ok || result.reason !== 'code-required') return step.finish(result);
     step.confirm = result.confirm;
     return result.problem ?? failure('rejected');
   }
 
+  /** Use the new address like one typed in Settings: the remembered account stays behind, so no password follows a redirect. */
+  private async follow(attempt: Attempt, to: MetaprojectOrigin): Promise<SnapshotResult> {
+    if (!this.owns(attempt)) return failure('stale');
+    try { this.options.moved?.(attempt.origin, to); }
+    catch { return this.abortAttempt('unavailable', true); }
+    const result = await this.forgetSession('expired', to, 'moved');
+    return result.ok ? failure('expired', 'moved') : result;
+  }
+
   private settle(attempt: Attempt, result: AuthenticationResult, finish: CodeStep['finish'], remembered = false): Settled {
+    if (!result.ok && result.reason === 'moved') return this.follow(attempt, result.origin);
     if (result.ok || result.reason !== 'code-required') return finish(result);
     if (!this.owns(attempt) || !('attemptId' in this.state)) return failure('stale');
     attempt.code = { confirm: result.confirm, finish, remembered, checking: false };
