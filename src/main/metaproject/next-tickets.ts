@@ -1,7 +1,6 @@
 /** Tickets on the new server. A server from before it had them is asked once per sign-in and then left alone. */
 import { z } from 'zod';
-import { ticketColumnKind, ticketKey, type FoundTicket, type MetaprojectDetail, type MetaprojectOrigin, type MetaprojectTicket, type RemoteProjectRef, type RemoteProjectUid, type TicketChoices } from '@shared/metaproject-contract';
-import { isTicketPage } from './board-rules';
+import { ticketAddress, ticketColumnKind, ticketKey, type FoundTicket, type MetaprojectDetail, type MetaprojectOrigin, type MetaprojectTicket, type RemoteProjectRef, type RemoteProjectUid, type TicketChoices } from '@shared/metaproject-contract';
 import { refusalOf } from './next-refusal';
 import { projectListCap, webJson, WebFailure, type WebReply, type WebRequest } from './web-session';
 
@@ -36,11 +35,10 @@ const ticket = z.object({
   id: z.string().min(1).max(128), key: ticketKey, title: text, project: text,
   column: z.object({ name: text, kind: ticketColumnKind }),
   who: text.nullable(), mine: z.boolean(),
-  address: z.string().refine(isTicketPage),
+  address: ticketAddress,
 });
 const one = z.object({ ticket });
-const several = z.object({ tickets: z.array(ticket) });
-type Ticket = z.output<typeof ticket>;
+const several = z.object({ tickets: readable(ticket) });
 
 export class NextTickets implements TicketClient {
   private offered: Promise<boolean> | undefined;
@@ -54,7 +52,7 @@ export class NextTickets implements TicketClient {
       const found: FoundTicket[] = [];
       for (let next = 0; next < keys.length; next += AT_ONCE) {
         const answers = await Promise.all(keys.slice(next, next + AT_ONCE).map(async asked => ({ asked, ticket: await this.byKey(asked, uid) })));
-        for (const { asked, ticket } of answers) if (ticket) found.push({ asked, ticket: shown(ticket) });
+        for (const { asked, ticket } of answers) if (ticket) found.push({ asked, ticket });
       }
       return found;
     });
@@ -67,7 +65,7 @@ export class NextTickets implements TicketClient {
       const what: Record<string, string> = words ? { q: words } : { mine: '1' };
       const [here, everywhere] = await Promise.all([this.read({ ...what, project: uid }, several), this.read(what, several)]);
       const known = new Set(here.tickets.map(({ id }) => id));
-      return { here: here.tickets.map(shown), elsewhere: everywhere.tickets.filter(({ id }) => !known.has(id)).map(shown) };
+      return { here: here.tickets, elsewhere: everywhere.tickets.filter(({ id }) => !known.has(id)) };
     });
   }
 
@@ -77,7 +75,7 @@ export class NextTickets implements TicketClient {
       const reply = await request({ path: `${path}/start`, method: 'POST', json: { ticket: id }, sameOrigin: true, signal });
       const refused = whyNotStarted(reply);
       if (refused) throw new WebFailure('denied', undefined, refused);
-      return shown(webJson(reply, origin, one).ticket);
+      return webJson(reply, origin, one).ticket;
     });
   }
 
@@ -106,7 +104,7 @@ export class NextTickets implements TicketClient {
     }
   }
 
-  private async byKey(key: string, project: string): Promise<Ticket | null> {
+  private async byKey(key: string, project: string): Promise<MetaprojectTicket | null> {
     try { return (await this.read({ key, project }, one)).ticket; }
     catch (error) {
       if (isMissing(error)) return null;
@@ -130,7 +128,10 @@ function whyNotStarted(reply: WebReply): MetaprojectDetail | undefined {
 
 function isMissing(error: unknown): boolean { return error instanceof WebFailure && error.reason === 'not-found'; }
 
-/** The address stays in main, which alone decides what the board view loads. */
-function shown({ id, key, title, project, column, who, mine }: Ticket): MetaprojectTicket {
-  return { id, key, title, project, column, who, mine };
+/** One entry that can't be read must not take the rest of the list with it. */
+function readable<T>(entry: z.ZodType<T>) {
+  return z.array(z.unknown()).transform(entries => entries.flatMap(raw => {
+    const read = entry.safeParse(raw);
+    return read.success ? [read.data] : [];
+  }));
 }

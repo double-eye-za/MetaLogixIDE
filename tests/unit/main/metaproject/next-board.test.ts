@@ -50,6 +50,8 @@ function setup() {
   return { guest, contents, events, blocked, reply, redirect, land: (path: string) => { url = new URL(path, origin).href; } };
 }
 
+/** Where a ticket stands whose number another company uses too. */
+const byId = '/ticket/0192f0c1-7a10-7000-8000-000000000301';
 const place = { projectId: 7, revision: 'a'.repeat(64), viewId: 'c6a1f0a4-6a3e-4f0e-9d6b-2f0c7f0d5a11', epoch: 1 };
 
 function boardOf(client: object) {
@@ -80,14 +82,16 @@ it('opens the address the server gives for the number in an old link', async () 
 it('opens a ticket where the server shows it, in the IDE and in the browser', async () => {
   const page = vi.fn(async () => '/ticket/BIL-9');
   const checkProject = vi.fn();
-  const { controller, load, openExternal } = boardOf({ checkProject, tickets: { page } });
+  const { context: board, controller, load, openExternal } = boardOf({ checkProject, tickets: { page } });
   const context = metaprojectRequests['metaproject:board-open'].parse({ ...place, ticket: 'OLD-4' });
   await expect(controller.open(context, 1)).resolves.toMatchObject({ ok: true, value: { phase: 'ready', ticket: 'OLD-4' } });
   expect(page).toHaveBeenCalledWith('OLD-4', 27);
   expect(load).toHaveBeenCalledWith(`${origin}/ticket/BIL-9`);
   expect(checkProject).not.toHaveBeenCalled();
-  await controller.browser(context);
-  expect(openExternal).toHaveBeenCalledWith(`${origin}/ticket/OLD-4`);
+  for (const page of ['/ticket/BIL-9', byId]) {
+    await controller.browser({ projectId: board.projectId, revision: board.revision, page });
+    expect(openExternal).toHaveBeenLastCalledWith(`${origin}${page}`);
+  }
 });
 
 it('has no ticket to open on a server without them', async () => {
@@ -101,7 +105,7 @@ it('has no ticket to open on a server without them', async () => {
 
 it.each(['bil-7', 'BIL-7/edit', '../auth/login', 'BIL-7?x=1', ''])('takes no ticket called %j', ticket => {
   expect(metaprojectRequests['metaproject:board-open'].safeParse({ ...place, ticket }).success).toBe(false);
-  expect(metaprojectRequests['metaproject:board-browser'].safeParse({ projectId: 7, revision: place.revision, ticket }).success).toBe(false);
+  expect(metaprojectRequests['metaproject:board-browser'].safeParse({ projectId: 7, revision: place.revision, page: `/ticket/${ticket}` }).success).toBe(false);
 });
 
 it('loads a board and follows it to other pages of the same project only', async () => {
@@ -124,21 +128,23 @@ it.each(['https://other.test/bil/board', `${board}?next=1`, `${board}#a`, `${ori
 
 it('loads the page of a ticket and follows it to the board it belongs to', async () => {
   const { guest, contents, land } = setup();
-  const ticket = `${origin}/ticket/MPE-633`;
-  for (const path of ['/ticket/MPE-633', '/ticket/BIL-9', '/bil/board?ticket=MPE-633', '/bil/list']) {
-    land(path);
-    await expect(guest.load(ticket)).resolves.toEqual({ ok: true, value: undefined });
-  }
-  expect(contents.loadURL).toHaveBeenCalledWith(ticket);
-  for (const path of ['/signin?to=%2Fticket%2FMPE-633', '/', '/ticket', '/ticket/new', '/api/tickets', '/auth/login', '/projects/27']) {
-    land(path);
-    await expect(guest.load(ticket)).resolves.toEqual({ ok: false, reason: 'not-found' });
+  for (const ticket of [`${origin}/ticket/MPE-633`, `${origin}${byId}`]) {
+    for (const path of ['/ticket/MPE-633', '/ticket/BIL-9', byId, '/bil/board?ticket=MPE-633', '/bil/list']) {
+      land(path);
+      await expect(guest.load(ticket)).resolves.toEqual({ ok: true, value: undefined });
+    }
+    expect(contents.loadURL).toHaveBeenLastCalledWith(ticket);
+    for (const path of ['/signin?to=%2Fticket%2FMPE-633', '/', '/ticket', '/ticket/new', `${byId}/edit`, '/api/tickets', '/auth/login', '/projects/27']) {
+      land(path);
+      await expect(guest.load(ticket)).resolves.toEqual({ ok: false, reason: 'not-found' });
+    }
   }
 });
 
 it.each([
   '/ticket', '/ticket/', '/ticket/new', '/ticket/board', '/ticket/mpe-633', '/ticket/MPE', '/ticket/MPE-', '/ticket/MPE-0', '/ticket/MPE-1234567', '/ticket/M-1',
   '/ticket/MPE-633/', '/ticket/MPE-633/edit', '/ticket/MPE-633%2Fedit', '/ticket/MPE-633?edit=1', '/ticket/MPE-633#edit', '/tickets/MPE-633/x', '/api/ticket/MPE-633', '/ticket/../api/tickets',
+  `${byId}/`, `${byId}/edit`, `${byId}?edit=1`, `${byId}#edit`, `${byId}0`, byId.slice(0, -1), byId.toUpperCase().replace('/TICKET/', '/ticket/'), byId.replaceAll('-', ''), byId.replace('/ticket/', '/tickets/') + '/x',
 ])('does not load %s as a ticket', async path => {
   const { guest, contents } = setup();
   await expect(guest.load(`${origin}${path}`)).resolves.toEqual({ ok: false, reason: 'invalid-input' });

@@ -1,7 +1,7 @@
 /** Owns the Board context lease and main-derived destinations. */
 import { randomUUID } from 'node:crypto';
 import type { MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectOrigin, MetaprojectResult, RemoteLink, RemoteProjectRef, ValidMetaprojectRequest } from '@shared/metaproject-contract';
-import { remoteRef, ticketUrl } from '@shared/metaproject-ref';
+import { remoteRef } from '@shared/metaproject-ref';
 import type { AssignmentService } from './assignment-service';
 import { failure, failureReason, ok, type SessionService } from './session-service';
 import type { BoardGuest, GuestEvents } from './board-view';
@@ -126,7 +126,7 @@ export class BoardController {
     const target = this.target(context);
     if (!target.ok) return target;
     const { origin } = target.value;
-    return this.launch(context.ticket ? ticketUrl(origin, context.ticket) : this.url(origin, remoteRef(target.value)));
+    return this.launch(context.page ? `${origin}${context.page}` : this.url(origin, remoteRef(target.value)));
   }
 
   /** Consume a fresh, main-issued external candidate once, with no renderer-supplied URL. */

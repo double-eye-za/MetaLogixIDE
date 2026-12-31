@@ -7,6 +7,8 @@ import { HOST, REMOTE_ID } from './metaproject-fixture';
 import { fixtureTickets } from './metaproject-next-tickets';
 
 export const PROJECT_UID = '0192f0c1-7a10-7000-8000-00000000002a';
+/** A project of the other company that uses the same letters. */
+export const TWIN_UID = '0192f0c1-7a10-7000-8000-00000000002c';
 export const CREATED_UID = '0192f0c1-7a10-7000-8000-00000000002b';
 export const CODE = '123456';
 export const NEXT_CREDENTIALS = {
@@ -59,7 +61,7 @@ export async function startNextFixture({
   const asked: string[] = [];
   const created: NextFixture['created'] = [];
   const state = { signIns: 0, signOuts: 0 };
-  const tickets = fixtureTickets({ [PROJECT_UID]: 'Billing' });
+  const tickets = fixtureTickets({ [PROJECT_UID]: 'Billing', [TWIN_UID]: 'Bicycles' });
   const sessions = new Set<string>();
   const waiting = new Set<string>();
   const projects = [
@@ -70,6 +72,14 @@ export async function startNextFixture({
       company: 'company-north',
       address: '/bil/board',
       former: [REMOTE_ID],
+    },
+    {
+      id: TWIN_UID,
+      key: 'BIL',
+      name: 'Bicycles',
+      company: 'company-south',
+      address: '/south-bil/board',
+      former: [],
     },
   ];
   let origin = '';

@@ -21,7 +21,9 @@ function ticket(key: string, more: object = {}) {
     epic: null, due: '2027-01-15', priority: 'high', steps: { passed: 1, all: 3 }, address: `/ticket/${key}`, colour: 'red', ...more,
   };
 }
-const seen = (key: string, more: object = {}) => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: 'To do', kind: 'todo' }, who: null, mine: true, ...more });
+const seen = (key: string, more: object = {}) => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: 'To do', kind: 'todo' }, who: null, mine: true, address: `/ticket/${key}`, ...more });
+/** Where a ticket stands whose number another company uses too. */
+const byId = '/ticket/0192f0c1-7a10-7000-8000-000000000301';
 
 const json = (status: number, value: unknown): WebReply => ({ status, contentType: 'application/json', body: Buffer.from(JSON.stringify(value)) });
 const missing = json(404, { error: 'missing' });
@@ -100,6 +102,27 @@ it('lists my tickets of this project first and every other one once', async () =
   await expect(tickets.list(uid)).resolves.toEqual({ here: [seen('BIL-7'), seen('BIL-8')], elsewhere: [seen('OPS-1', { project: 'Operations' })] });
 });
 
+it('takes the address the server gives where two companies use the same letters', async () => {
+  const twin = { id: 'id-twin', project: 'Bicycles', address: '/ticket/0192f0c1-7a10-7000-8000-000000000302' };
+  const { tickets } = setup({
+    [mine]: json(200, { tickets: [ticket('BIL-30', { address: byId }), ticket('BIL-30', twin)] }),
+    [`${mine}&project=${uid}`]: json(200, { tickets: [ticket('BIL-30', { address: byId })] }),
+    [byKey('BIL-30')]: json(200, { ticket: ticket('BIL-30', { address: byId }) }),
+  });
+  await expect(tickets.list(uid)).resolves.toEqual({ here: [seen('BIL-30', { address: byId })], elsewhere: [seen('BIL-30', twin)] });
+  await expect(tickets.page('BIL-30', uid)).resolves.toBe(byId);
+});
+
+it('leaves out a ticket it cannot read and keeps the others', async () => {
+  const odd = [ticket('BIL-1', { address: '/bil/board' }), ticket('BIL-2', { column: { name: 'Later', kind: 'later' } }), null, 'BIL-3', {}];
+  const { tickets, answers } = setup({ [mine]: json(200, { tickets: [...odd, ticket('BIL-7')] }), [`${mine}&project=${uid}`]: json(200, { tickets: odd }) });
+  await expect(tickets.list(uid)).resolves.toEqual({ here: [], elsewhere: [seen('BIL-7')] });
+  for (const body of [{}, { tickets: 'none' }, { tickets: { 0: ticket('BIL-7') } }, []]) {
+    answers[mine] = json(200, body);
+    await expect(tickets.list(uid)).rejects.toMatchObject({ reason: 'protocol' });
+  }
+});
+
 it('searches everything the person may work on, whatever they type', async () => {
   const { tickets, asked } = setup({
     [`GET /api/tickets?q=pay+%26+go%3F&project=${uid}`]: json(200, { tickets: [] }),
@@ -136,7 +159,7 @@ it.each<[number, object, object]>([
 
 it.each<[string, object]>([
   ['another origin', { address: 'https://other.test/ticket/BIL-7' }], ['an address that leaves the server', { address: '@other.test/' }],
-  ['a page that is no ticket', { address: '/bil/board' }], ['an unknown state', { column: { name: 'Later', kind: 'later' } }],
+  ['a page that is no ticket', { address: '/bil/board' }], ['a page below a ticket', { address: `${byId}/edit` }], ['an unknown state', { column: { name: 'Later', kind: 'later' } }],
   ['a number of another form', { key: 'BIL-7/../../api' }], ['no title', { title: undefined }],
 ])('does not believe a ticket with %s', async (_name, more) => {
   const { tickets } = setup({ [byKey('BIL-7')]: json(200, { ticket: ticket('BIL-7', more) }) });

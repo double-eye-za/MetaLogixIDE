@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { editMetaprojectAssignment, parseAssignmentDocument } from '@shared/parse-metaproject';
 import { metaprojectRequests, parseMetaprojectOrigin, remoteProjectId, remoteProjectUid } from '@shared/metaproject-contract';
-import { assignmentLink, projectNumber, projectRef, remoteBoardUrl, remoteRef, ticketUrl } from '@shared/metaproject-ref';
+import { assignmentLink, projectNumber, projectRef, remoteBoardUrl, remoteRef } from '@shared/metaproject-ref';
 
 const uid = remoteProjectUid.parse('0192f0c1-7a10-7000-8000-00000000002a');
 const number = remoteProjectId.parse(27);
@@ -38,5 +38,4 @@ it('names a project by its number and links to its page on either server', () =>
   expect([number, uid].map(projectNumber)).toEqual(['#27', null]);
   expect(remoteBoardUrl({ remoteId: number, origin })).toBe('https://example.test/projects/27/kanban');
   expect(remoteBoardUrl({ remoteUid: uid, origin })).toBe(`https://example.test/${uid}/board`);
-  expect(ticketUrl(origin, 'MPE-633')).toBe('https://example.test/ticket/MPE-633');
 });

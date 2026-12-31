@@ -15,7 +15,7 @@ vi.mock('@renderer/hooks/useToasts', () => ({ toast }));
 const origin = 'https://fixture.invalid';
 const folder = { kind: 'linked', projectId: 7, localName: 'seven', localPath: '/seven', revision: 'a'.repeat(64), origin, remoteUid: '0192f0c1-7a10-7000-8000-00000000002a' } as unknown as LinkedFolder;
 const list = { kind: 'ok', worktrees: [], shared: { path: '/seven/.git', size: null }, defaultParent: '/seven/.worktrees', hasCommits: true, head: { branch: 'main', sha: 'abcdef1234567' } };
-const ticket = (key: string, more: Partial<MetaprojectTicket> = {}): MetaprojectTicket => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: 'To do', kind: 'todo' }, who: 'Nora', mine: true, ...more });
+const ticket = (key: string, more: Partial<MetaprojectTicket> = {}): MetaprojectTicket => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: 'To do', kind: 'todo' }, who: 'Nora', mine: true, address: `/ticket/${key}`, ...more });
 const started = ticket('BIL-7', { column: { name: 'Doing', kind: 'progress' } });
 
 let answers: Record<string, (request: never) => unknown>;

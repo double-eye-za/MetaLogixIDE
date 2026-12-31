@@ -38,6 +38,14 @@ function ticket(key: string, title: string, more: Partial<FixtureTicket> = {}): 
   };
 }
 
+/** Number 30 exists in both companies, so the server addresses these two by their ids. */
+const TWINS = {
+  Billing: '0192f0c1-7a10-7000-8000-000000000301',
+  Bicycles: '0192f0c1-7a10-7000-8000-000000000302',
+};
+const twin = (project: keyof typeof TWINS, title: string) =>
+  ticket('BIL-30', title, { id: TWINS[project], project, address: `/ticket/${TWINS[project]}` });
+
 const startShape = z.strictObject({ ticket: z.string().min(1) });
 const refused = (status: number, refusal?: string): Answer => ({
   status,
@@ -55,6 +63,8 @@ export function fixtureTickets(projects: Record<string, string>) {
     ticket('BIL-9', 'Round amounts the same way everywhere', { column: PROGRESS }),
     ticket('OPS-3', 'Renew the certificate', { project: 'Operations' }),
     ticket('BIL-20', 'Send reminders on Mondays', { who: 'Jonas', mine: false }),
+    twin('Billing', 'Number invoices without gaps'),
+    twin('Bicycles', 'Order new chains'),
   ];
   /** Numbers of tickets that moved, with the number they have now. */
   const moved: Record<string, string> = { 'OLD-4': 'BIL-9' };
@@ -69,7 +79,8 @@ export function fixtureTickets(projects: Record<string, string>) {
     if (key !== undefined) {
       if (!/^[A-Z]{2,10}-[1-9]\d{0,5}$/.test(key) || mine !== undefined || q !== undefined)
         return refused(400);
-      const found = tickets.find((candidate) => candidate.key === (moved[key] ?? key));
+      const same = tickets.filter((candidate) => candidate.key === (moved[key] ?? key));
+      const found = same.find((candidate) => candidate.project === name) ?? same[0];
       return found ? { status: 200, body: { ticket: found } } : { status: 404, body: {} };
     }
     if (mine !== '1' && q === undefined) return refused(400);

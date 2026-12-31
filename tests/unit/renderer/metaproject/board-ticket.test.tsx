@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BoardPanel } from '@renderer/metaproject/BoardPanel';
 import { MetaprojectSessionProvider } from '@renderer/metaproject/session';
-import type { MetaprojectAssignment } from '@shared/metaproject-contract';
+import type { FoundTicket, MetaprojectAssignment } from '@shared/metaproject-contract';
 
 const bridge = vi.hoisted(() => ({ invoke: vi.fn(), on: vi.fn(() => () => {}) }));
 vi.mock('@renderer/api', () => ({ api: bridge }));
@@ -34,7 +34,9 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); node.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const show = (ticket?: string) => act(async () => root.render(<MetaprojectSessionProvider>
+/** Under the number it was asked for, and where the server shows it. */
+const found = (asked: string, key = asked): FoundTicket => ({ asked, ticket: { id: `id-${key}`, key, title: 'Due date', project: 'Billing', column: { name: 'To do', kind: 'todo' }, who: null, mine: true, address: `/ticket/${key}` } });
+const show = (ticket?: FoundTicket) => act(async () => root.render(<MetaprojectSessionProvider>
   <BoardPanel name="seven" projectId={7} ticket={ticket} assignment={{ kind: 'loaded', value: assignment }} covered={false} controls={{ current: null }} onClose={() => {}} onSettings={() => {}} onReload={() => {}} />
 </MetaprojectSessionProvider>));
 const click = (text: string) => act(async () => { [...node.querySelectorAll('button')].find((button) => button.textContent === text)?.click(); });
@@ -42,19 +44,19 @@ const opened = () => bridge.invoke.mock.calls.filter(([channel]) => channel === 
 const layouts = () => bridge.invoke.mock.calls.filter(([channel]) => channel === 'metaproject:board-layout').map(([, request]) => (request as { bounds: object | null }).bounds);
 
 it('shows one ticket in place of the board and goes back to the board', async () => {
-  await show('BIL-7');
+  await show(found('OLD-4', 'BIL-7'));
   expect(node.querySelector('h2')?.textContent).toBe('BIL-7 · seven');
   await click('Open in Browser');
-  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:board-browser', { projectId: 7, revision, ticket: 'BIL-7' });
-  await show('BIL-9');
+  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:board-browser', { projectId: 7, revision, page: '/ticket/BIL-7' });
+  await show(found('BIL-9'));
   await show();
   expect(node.querySelector('h2')?.textContent).toBe('Board · seven');
-  expect(opened()).toEqual(['BIL-7', 'BIL-9', undefined]);
+  expect(opened()).toEqual(['OLD-4', 'BIL-9', undefined]);
 });
 
 it('says that the ticket is missing, not the project', async () => {
   phase = { phase: 'error', reason: 'not-found' };
-  await show('BIL-7');
+  await show(found('BIL-7'));
   expect(node.querySelector('[role="alert"]')?.textContent).toBe('This ticket is gone, or you may no longer see it.');
   expect(node.textContent).not.toContain('Open Project Settings');
   await show();
@@ -63,7 +65,7 @@ it('says that the ticket is missing, not the project', async () => {
 });
 
 it('makes room for a menu of the IDE, which the native board would cover', async () => {
-  await show('BIL-7');
+  await show(found('BIL-7'));
   expect(layouts().at(-1)).not.toBeNull();
   const menu = document.createElement('div');
   menu.dataset.overBoard = '';

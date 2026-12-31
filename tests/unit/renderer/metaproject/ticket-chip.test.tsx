@@ -11,7 +11,9 @@ vi.mock('@renderer/hooks/useToasts', () => ({ toast }));
 
 const origin = 'https://fixture.invalid';
 const linked = { kind: 'linked', projectId: 7, localName: 'seven', localPath: '/seven', revision: 'a'.repeat(64), origin, remoteUid: '0192f0c1-7a10-7000-8000-00000000002a' };
-const ticket = (key: string, column = 'To do') => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: column, kind: 'todo' }, who: null, mine: true });
+const ticket = (key: string, column = 'To do') => ({ id: `id-${key}`, key, title: `Title of ${key}`, project: 'Billing', column: { name: column, kind: 'todo' }, who: null, mine: true, address: `/ticket/${key}` });
+/** Where a ticket stands whose number another company uses too. */
+const byId = '/ticket/0192f0c1-7a10-7000-8000-000000000301';
 const signedIn = { phase: 'signed-in', epoch: 4, actor: { id: null, uid: 'p-1', username: 'nora' }, origin, configuredOrigin: origin, connected: false, remembered: false };
 
 let account: object;
@@ -50,7 +52,7 @@ it('shows the ticket of the branch and opens it with a click', async () => {
   expect(asked()).toEqual([['BIL-7']]);
   expect(chip()?.textContent).toBe('BIL-7Title of BIL-7To do');
   fireEvent.click(chip()!);
-  expect(onOpen).toHaveBeenCalledWith('BIL-7');
+  expect(onOpen).toHaveBeenCalledWith({ asked: 'BIL-7', ticket: ticket('BIL-7') });
 });
 
 it('follows the branch and asks again when the window gets the focus, not in between', async () => {
@@ -119,7 +121,8 @@ it.each<[string, () => void]>([
 it('offers the other ways to the ticket under the right mouse button and the menu key', async () => {
   const writeText = vi.fn(async () => undefined);
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
-  find = () => ({ ok: true, value: [{ asked: 'OLD-4', ticket: ticket('BIL-9') }] });
+  const found = { asked: 'OLD-4', ticket: { ...ticket('BIL-9'), address: byId } };
+  find = () => ({ ok: true, value: [found] });
   const { onOpen } = await show('fix/old-4');
   expect(chip()?.textContent).toContain('BIL-9');
   const choose = async (label: string) => {
@@ -127,12 +130,12 @@ it('offers the other ways to the ticket under the right mouse button and the men
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: label })); });
   };
   await choose('Open in the IDE');
-  expect(onOpen).toHaveBeenCalledWith('BIL-9');
+  expect(onOpen).toHaveBeenCalledWith(found);
   await choose('Open in the browser');
-  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:board-browser', { projectId: 7, revision: linked.revision, ticket: 'BIL-9' });
+  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:board-browser', { projectId: 7, revision: linked.revision, page: byId });
   await choose('Copy number');
   await choose('Copy link');
-  expect(writeText.mock.calls).toEqual([['BIL-9'], [`${origin}/ticket/BIL-9`]]);
+  expect(writeText.mock.calls).toEqual([['BIL-9'], [`${origin}${byId}`]]);
   expect(toast.mock.calls.map(([text]) => text as string)).toEqual(['Number copied', 'Link copied']);
   fireEvent.keyDown(chip()!, { key: 'F10', shiftKey: true });
   expect(screen.getAllByRole('menuitem')).toHaveLength(4);

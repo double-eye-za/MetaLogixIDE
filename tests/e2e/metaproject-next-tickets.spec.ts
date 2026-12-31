@@ -124,6 +124,35 @@ test('the status bar follows the branch to its ticket, which opens in the IDE', 
   }
 });
 
+test('two companies with the same letters stay apart in the list, the status bar and the board', async ({
+  profile,
+}) => {
+  const server = await startNextFixture();
+  try {
+    const { app, win, git } = await start(profile, server);
+    await win.getByRole('button', { name: /^Branches/ }).click();
+    await win.getByRole('button', { name: 'From a ticket' }).click();
+    const dialog = win.getByRole('dialog', { name: 'New branch from a ticket' });
+    const here = dialog.getByRole('group', { name: 'This project' });
+    await expect(here).toContainText('Number invoices without gaps');
+    await expect(here).not.toContainText('Order new chains');
+    const other = dialog.getByRole('group', { name: 'Other projects' }).getByRole('button');
+    await expect(other.filter({ hasText: 'Order new chains' })).toContainText('Bicycles');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    git('switch', '--quiet', '-c', 'fix/bil-30-gaps');
+    await expect(chip(win)).toContainText('Number invoices');
+    await chip(win).click();
+    const [mine] = server.tickets.all.filter(({ key }) => key === 'BIL-30');
+    expect(mine?.address).toMatch(/^\/ticket\/[0-9a-f-]{36}$/);
+    await expect
+      .poll(() => boardText(app, `${server.origin}${mine?.address}`))
+      .toBe('Billing board Live');
+  } finally {
+    await server.close();
+  }
+});
+
 test('a branch starts from a ticket and leaves uncommitted changes where they are', async ({
   profile,
 }) => {

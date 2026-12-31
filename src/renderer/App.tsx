@@ -17,6 +17,7 @@ import { ChatTab } from './components/ChatTab';
 import { AgentChatTab } from './components/AgentChatTab';
 import { useSelfDeviceName } from './p2p/useSelfDeviceName';
 import { BoardPanel, type BoardLeaseControl } from './metaproject/BoardPanel';
+import type { FoundTicket } from '@shared/metaproject-contract';
 import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject/session';
 import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
@@ -189,7 +190,7 @@ function MainApp() {
   useFrostedGlassAttributes();
   const { snapshot: account, current: currentAccount, promptOpen } = useMetaprojectSession();
   const [boardProject, setBoardProject] = useState<number | null>(null);
-  const [boardPage, setBoardPage] = useState<{ ticket?: string; opened: number }>({ opened: 0 });
+  const [boardPage, setBoardPage] = useState<{ ticket?: FoundTicket; opened: number }>({ opened: 0 });
   const boardControls = useRef<BoardLeaseControl | null>(null);
   const boardOpener = useRef<HTMLButtonElement>(null);
   const beforeOverlay = useCallback((show: () => void) => {
@@ -1013,7 +1014,7 @@ function MainApp() {
   }, [assignment.state, boardVisible, selected, openProjectSettings]);
 
   /** Shows a project's board over the workspace, or one ticket in its place. */
-  function showBoard(projectId: number, ticket?: string): void {
+  function showBoard(projectId: number, ticket?: FoundTicket): void {
     if (activeView === 'fleet') setActiveView('projects');
     terminalFocus.cancelRequest();
     // The person may have walked on inside the board. Asking for a ticket again leads back to it.
@@ -1495,7 +1496,7 @@ function MainApp() {
                     onOpenPalette={() => openPalette('')}
                     keepAwake={keepAwake}
                     onOpenProjectSettings={selected ? () => openProjectSettings(selected) : null}
-                    onOpenTicket={selected ? (key) => showBoard(selected.id, key) : undefined}
+                    onOpenTicket={selected ? (found) => showBoard(selected.id, found) : undefined}
                     onReportFeedback={() => setFeedbackOpen(true)}
                   />
                 </div>

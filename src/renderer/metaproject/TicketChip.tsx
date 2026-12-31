@@ -9,8 +9,7 @@ import { api } from '@renderer/api';
 import { ContextMenu, type ContextMenuItem } from '@renderer/components/ContextMenu';
 import { Tooltip } from '@renderer/components/Tooltip';
 import { toast } from '@renderer/hooks/useToasts';
-import type { MetaprojectTicket } from '@shared/metaproject-contract';
-import { ticketUrl } from '@shared/metaproject-ref';
+import type { FoundTicket } from '@shared/metaproject-contract';
 import { useOptionalMetaprojectSession } from './session';
 import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS, ticketFailure } from './ticket-copy';
 import { TicketStatus } from './TicketStatus';
@@ -20,7 +19,7 @@ import { linkedFolder, ticketKeyOf, useTickets, type LinkedFolder } from './useT
 interface Props {
   readonly projectId: number | null;
   readonly branch: string | null;
-  readonly onOpen: (key: string) => void;
+  readonly onOpen: (found: FoundTicket) => void;
 }
 
 /** Outside the session provider, as in pop-out windows, there is no account to ask with. */
@@ -39,17 +38,18 @@ function BranchTicket({ projectId, asked, onOpen }: { projectId: number; asked: 
     return () => window.removeEventListener('focus', refresh);
   }, [refresh]);
   const ticket = tickets.get(asked);
-  return folder && ticket ? <Chip folder={folder} ticket={ticket} asked={asked} onOpen={onOpen} /> : null;
+  return folder && ticket ? <Chip folder={folder} found={{ asked, ticket }} onOpen={onOpen} /> : null;
 }
 
-function Chip({ folder, ticket, asked, onOpen }: { folder: LinkedFolder; ticket: MetaprojectTicket; asked: string; onOpen: Props['onOpen'] }): React.JSX.Element {
+function Chip({ folder, found, onOpen }: { folder: LinkedFolder; found: FoundTicket; onOpen: Props['onOpen'] }): React.JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const { key, title, column } = ticket;
+  const { asked, ticket } = found;
+  const { key, title, column, address } = ticket;
   const items: ContextMenuItem[] = [
-    { label: COPY.openHere, onClick: () => onOpen(key) },
-    { label: COPY.openInBrowser, onClick: () => void openInBrowser(folder, key), separatorAfter: true },
+    { label: COPY.openHere, onClick: () => onOpen(found) },
+    { label: COPY.openInBrowser, onClick: () => void openInBrowser(folder, ticket), separatorAfter: true },
     { label: COPY.copyNumber, onClick: () => void copy(key, COPY.numberCopied) },
-    { label: COPY.copyLink, onClick: () => void copy(ticketUrl(folder.origin, key), COPY.linkCopied) },
+    { label: COPY.copyLink, onClick: () => void copy(`${folder.origin}${address}`, COPY.linkCopied) },
   ];
   const openMenu = (event: MouseEvent): void => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); };
   const openMenuByKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
@@ -63,7 +63,7 @@ function Chip({ folder, ticket, asked, onOpen }: { folder: LinkedFolder; ticket:
         high because a neighbour that lost even a part of a pixel would break its text into two lines. */}
     <Tooltip label={COPY.chipTip(ticket, asked)} side="top" focusable wrapClassName="min-w-24 shrink-[99999]">
       <button type="button" data-testid={IDS.chip} data-ticket={key} aria-haspopup="menu" aria-expanded={menu !== null} aria-label={COPY.chipLabel(ticket)}
-        onClick={() => onOpen(key)} onContextMenu={openMenu} onKeyDown={openMenuByKey}
+        onClick={() => onOpen(found)} onContextMenu={openMenu} onKeyDown={openMenuByKey}
         className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[--accent]">
         <span className="shrink-0 font-medium">{key}</span>
         <span className="min-w-0 max-w-[24ch] shrink-[99999] truncate">{title}</span>
@@ -77,10 +77,10 @@ function Chip({ folder, ticket, asked, onOpen }: { folder: LinkedFolder; ticket:
   </>;
 }
 
-async function openInBrowser({ projectId, revision }: LinkedFolder, ticket: string): Promise<void> {
-  const failed = (detail: string): void => { toast(COPY.browserFailed(ticket), { kind: 'error', detail }); };
+async function openInBrowser({ projectId, revision }: LinkedFolder, { key, address }: FoundTicket['ticket']): Promise<void> {
+  const failed = (detail: string): void => { toast(COPY.browserFailed(key), { kind: 'error', detail }); };
   try {
-    const result = await api.invoke('metaproject:board-browser', { projectId, revision, ticket });
+    const result = await api.invoke('metaproject:board-browser', { projectId, revision, page: address });
     if (!result.ok) failed(ticketFailure(result));
   } catch { failed(ticketFailure({ reason: 'unavailable' })); }
 }

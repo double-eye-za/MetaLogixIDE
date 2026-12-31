@@ -1,4 +1,5 @@
 /** Which pages and requests of a server belong to a board, end its session or stay with the IDE. */
+import { ticketAddress } from '@shared/metaproject-contract';
 
 export interface GuestRequest { readonly url: URL; readonly method: string; readonly topLevel: boolean }
 
@@ -28,18 +29,16 @@ export const classicBoard: BoardRules = {
   isBlocked: ({ url }) => isAuthPath(url.pathname),
 };
 
-const ticketPage = /^\/ticket\/[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}$/;
 const projectBoard = /^\/(?!(?:api|auth|mcp|projects|sync|ticket)\/)[\w-]+\/[\w-]+$/;
 
-/** The page of exactly one ticket, and nothing below it. */
-export function isTicketPage(path: string): boolean { return ticketPage.test(path); }
+function isTicketPage(path: string): boolean { return ticketAddress.safeParse(path).success; }
 
 const signingIn = /^\/api\/auth\/(?:sign-(?:in|up|out)|sso|passkey\/(?:generate-authenticate-options|verify-authentication))(?:\/|$)/;
 
 export const nextBoard: BoardRules = {
   isBoard: path => projectBoard.test(path) || isTicketPage(path),
   // The page changes its own address, for example to the list of the same project. A ticket may also
-  // show on the board it belongs to, or under the number it got when it moved.
+  // show on the board it belongs to, under the number it got when it moved, or under its id.
   isLanding: (path, board) => isTicketPage(board) ? nextBoard.isBoard(path) : path.startsWith(board.slice(0, board.lastIndexOf('/') + 1)),
   isProtected: path => /^\/api\/(?:read|projects|actions)(?:\/|$)/.test(path),
   isSignOut: ({ url, method }) => method === 'POST' && url.pathname === '/api/auth/sign-out',

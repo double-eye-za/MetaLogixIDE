@@ -11,6 +11,8 @@ const remoteProjectRef = z.union([remoteProjectId, remoteProjectUid]);
 export const epoch = z.number().int().nonnegative();
 /** A ticket's number as people write it: the letters of its project and a count, as in `MPE-633`. */
 export const ticketKey = z.string().regex(/^[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}$/);
+/** The page of one ticket: under its number, or under its id where two companies use the same letters. Nothing lies below it. */
+export const ticketAddress = z.string().regex(/^\/ticket\/(?:[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/);
 export const ticketColumnKind = z.enum(['backlog', 'todo', 'progress', 'review', 'testing', 'done', 'canceled']);
 const token = z.uuid();
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -77,6 +79,8 @@ export interface MetaprojectTicket {
   /** Who has the ticket, by name. */
   readonly who: string | null;
   readonly mine: boolean;
+  /** Where the server shows it. Only this leads to the right ticket when its number is not the only one. */
+  readonly address: string;
 }
 /** A ticket that moved to another project answers to its old number too, so both are named. */
 export interface FoundTicket { readonly asked: string; readonly ticket: MetaprojectTicket }
@@ -124,8 +128,6 @@ const assignmentMutation = { ...context, operationId: token };
 const projectType = z.enum(['kanban', 'sprint', 'dcad']);
 const createRemote = { name: z.string().trim().min(1).max(255), description: z.string().max(32768).optional(), projectType: projectType.optional(), company: z.string().min(1).max(1024).optional() };
 const boardLease = { viewId: token };
-/** The board, or one ticket of it where the server has a page for that. */
-const boardPage = { ...context, ticket: ticketKey.optional() };
 const ticketFolder = { projectId: localProjectId, epoch };
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() });
 export const metaprojectRequests = {
@@ -146,11 +148,11 @@ export const metaprojectRequests = {
   'metaproject:tickets-find': z.strictObject({ ...ticketFolder, keys: z.array(ticketKey).max(100) }),
   'metaproject:tickets-list': z.strictObject({ ...ticketFolder, words: z.string().trim().max(200).optional() }),
   'metaproject:tickets-start': z.strictObject({ ...ticketFolder, ticket: z.string().min(1).max(128) }),
-  'metaproject:board-open': z.strictObject({ ...boardPage, ...boardLease, epoch }),
+  'metaproject:board-open': z.strictObject({ ...context, ...boardLease, epoch, ticket: ticketKey.optional() }),
   'metaproject:board-layout': z.strictObject({ ...boardLease, bounds: rect.nullable() }),
   'metaproject:board-focus': z.strictObject(boardLease),
   'metaproject:board-close': z.strictObject(boardLease),
-  'metaproject:board-browser': z.strictObject(boardPage),
+  'metaproject:board-browser': z.strictObject({ ...context, page: ticketAddress.optional() }),
   'metaproject:board-external': z.strictObject({ ...boardLease, candidateId: token }),
   'metaproject:board-dismiss-external': z.strictObject({ ...boardLease, candidateId: token }),
 };

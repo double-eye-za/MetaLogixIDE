@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FoundTicket } from '@shared/metaproject-contract';
 import type { Project } from '@shared/types';
 import { useGitStatus } from '@renderer/hooks/useGitStatus';
 import { usePorts } from '@renderer/hooks/usePorts';
@@ -44,7 +45,7 @@ interface StatusBarProps {
    *  "Bind" chip (there's no action to offer), leaving only the linked view. */
   readonly onOpenProjectSettings?: (() => void) | null;
   /** Opens a ticket in the board panel. Omitting it hides the ticket of the branch, which would lead nowhere. */
-  readonly onOpenTicket?: (key: string) => void;
+  readonly onOpenTicket?: (found: FoundTicket) => void;
   /** Opens the "Report a bug / Leave feedback" dialog; when omitted the
    *  button is hidden. A visible entry point here makes the dialog
    *  discoverable to users who don't know the command palette shortcut. */

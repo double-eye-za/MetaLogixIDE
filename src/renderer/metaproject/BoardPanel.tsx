@@ -2,15 +2,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 import { api } from '@renderer/api';
 import { MODAL_CLASSES } from '@renderer/modal-glass';
-import type { MetaprojectAssignment, MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectIpc } from '@shared/metaproject-contract';
+import type { FoundTicket, MetaprojectAssignment, MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectIpc } from '@shared/metaproject-contract';
 import { AccountStatus, SignedInPersistenceWarning, useMetaprojectSession, useSignInIntent } from './session';
 import { failureCopy, mpButton } from './messages';
 import { ticketFailure } from './ticket-copy';
 import type { Load } from './useAssignment';
 
 type Bounds = MetaprojectIpc['metaproject:board-layout']['request']['bounds'];
-/** The board of a linked project, or one of its tickets. */
-type Target = { projectId: number; revision: string; ticket?: string };
+type Target = { projectId: number; revision: string };
 export type BoardLeaseControl = { hide: () => Promise<void>; close: () => void };
 type ControlRef = MutableRefObject<BoardLeaseControl | null>;
 
@@ -61,7 +60,8 @@ function useBoardGeometry(host: RefObject<HTMLDivElement | null>, canShow: boole
   }, [host, canShow, layout]);
 }
 
-type LeaseProps = Target & { epoch: number; covered: boolean; controls?: ControlRef; onReturn?: () => void; onSettings?: () => void };
+/** With a ticket, its page takes the place of the board. */
+type LeaseProps = Target & { ticket?: FoundTicket; epoch: number; covered: boolean; controls?: ControlRef; onReturn?: () => void; onSettings?: () => void };
 type Phase = MetaprojectBoardState['phase'];
 type LeaseLayout = (bounds: Bounds) => Promise<void>;
 type SetError = (error: MetaprojectFailure | null) => void;
@@ -97,6 +97,8 @@ function useNativeBoard(covered: boolean, setError: SetError) {
 }
 
 function useLease({ projectId, revision, ticket, epoch, covered, controls, onReturn }: LeaseProps) {
+  // Asked for as the branch names it. After a move the new number alone may belong to somebody else's ticket.
+  const asked = ticket?.asked;
   const [phase, setPhase] = useState<Phase>('loading');
   const [error, setError] = useState<MetaprojectFailure | null>(null);
   const [candidate, setCandidate] = useState<MetaprojectExternalCandidate | null>(null);
@@ -119,12 +121,12 @@ function useLease({ projectId, revision, ticket, epoch, covered, controls, onRet
       if (same(event)) { void layout(null); setCandidate(event); }
     });
     const offFocus = api.on('metaproject:board-return-focus', (event) => { if (lease.current === viewId && event.viewId === viewId) onReturn?.(); });
-    void api.invoke('metaproject:board-open', { projectId, revision, ticket, viewId, epoch }).then((result) => {
+    void api.invoke('metaproject:board-open', { projectId, revision, ticket: asked, viewId, epoch }).then((result) => {
       if (lease.current !== viewId || observed) return;
       if (result.ok) observe(result.value); else { setPhase('error'); setError(result.reason); }
     }).catch(() => { if (lease.current === viewId) { setPhase('error'); setError('unavailable'); } });
     return () => { close(); if (controls) controls.current = null; offState(); offCandidate(); offFocus(); };
-  }, [projectId, revision, ticket, epoch, generation, controls, close, layout, hide, start, lease, onReturn]);
+  }, [projectId, revision, asked, epoch, generation, controls, close, layout, hide, start, lease, onReturn]);
   return { lease, phase, error, setError, candidate, setCandidate, layout, retry: () => retry((n) => n + 1) };
 }
 
@@ -183,11 +185,11 @@ export function BoardLease(props: LeaseProps) {
   return <div className="flex flex-1 min-h-0 min-w-0 flex-col">
     <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs">
       <button ref={focus} className={mpButton} disabled={!shown} onClick={() => void focusBoard(lease, host, layout, setError)}>Focus Board</button>
-      <BrowserButton projectId={projectId} revision={revision} ticket={ticket} />
+      <BrowserButton projectId={projectId} revision={revision} page={ticket?.ticket.address} />
       {error && <button className={mpButton} onClick={retry}>Retry Board</button>}
       {!lost && (error === 'denied' || error === 'not-found' || error === 'origin-mismatch' || error === 'conflict' || error === 'stale') && onSettings && <button className={mpButton} onClick={onSettings}>Open Project Settings</button>}
     </div>
-    {phase === 'loading' && !error && <p role="status" className="p-3">Loading {ticket ?? 'Board'}…</p>}
+    {phase === 'loading' && !error && <p role="status" className="p-3">Loading {ticket?.ticket.key ?? 'Board'}…</p>}
     {error && <p role="alert" className="p-3">{ticket ? ticketFailure({ reason: error }) : failureCopy[error]}</p>}
     {candidate && <div role="group" aria-label="Open external link?" className="space-y-2 p-3" onKeyDown={(event) => {
       if (event.key === 'Escape') { event.stopPropagation(); void handleExternal(false); }
@@ -202,7 +204,7 @@ export function BoardLease(props: LeaseProps) {
   </div>;
 }
 
-function BrowserButton(target: Target) {
+function BrowserButton(target: Target & { page?: string }) {
   const [error, setError] = useState<MetaprojectFailure | null>(null);
   return <><button className={mpButton} onClick={async () => {
     setError(null);
@@ -214,13 +216,14 @@ function BrowserButton(target: Target) {
 interface PanelProps {
   name: string; projectId: number; assignment: Load<MetaprojectAssignment>; covered: boolean;
   /** Shows this ticket in place of the board. */
-  ticket?: string;
+  ticket?: FoundTicket;
   controls: ControlRef; onClose: () => void; onSettings: () => void; onReload: () => void;
 }
 
 /** Keeps the Board affordances visible while the guest is absent, loading, denied or temporarily covered. */
 export function BoardPanel({ name, projectId, ticket, assignment, covered, controls, onClose, onSettings, onReload }: PanelProps) {
   const { snapshot } = useMetaprojectSession();
+  const key = ticket?.ticket.key;
   const signIn = useSignInIntent(projectId);
   const closeButton = useRef<HTMLButtonElement>(null);
   const prompted = useRef(false);
@@ -235,10 +238,10 @@ export function BoardPanel({ name, projectId, ticket, assignment, covered, contr
     prompted.current = true;
     requestSignIn();
   }, [revision, covered, snapshot, requestSignIn]);
-  return <section aria-label={ticket ? `Ticket ${ticket} in ${name}` : `Board for ${name}`} className="absolute inset-0 flex min-h-0 flex-col overflow-auto bg-[--surface-sheet] text-sm text-[--text]"
+  return <section aria-label={key ? `Ticket ${key} in ${name}` : `Board for ${name}`} className="absolute inset-0 flex min-h-0 flex-col overflow-auto bg-[--surface-sheet] text-sm text-[--text]"
     onKeyDown={(event) => { if (event.key === 'Escape' && !covered) { event.stopPropagation(); onClose(); } }}>
     <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 p-3">
-      <h2 className="min-w-0 break-words font-semibold">{ticket ?? 'Board'} · {name}</h2>
+      <h2 className="min-w-0 break-words font-semibold">{key ?? 'Board'} · {name}</h2>
       <button ref={closeButton} className={mpButton} onClick={onClose}>Return to workspace</button>
     </header>
     {snapshot?.phase === 'signed-in' && !cancelled && <div className="px-3"><SignedInPersistenceWarning /></div>}
@@ -248,11 +251,11 @@ export function BoardPanel({ name, projectId, ticket, assignment, covered, contr
       <p>{assignment.value.kind === 'origin-mismatch' ? failureCopy['origin-mismatch'] : 'This folder has no usable Board assignment.'}</p>
       <button className={mpButton} onClick={onSettings}>Open Project Settings</button>
     </div>}
-    {linked && snapshot?.phase === 'signed-in' && !cancelled && <BoardLease key={`${snapshot.epoch}:${linked.revision}:${ticket ?? ''}`} projectId={projectId} revision={linked.revision} ticket={ticket} epoch={snapshot.epoch} covered={covered} controls={controls} onReturn={returnFocus} onSettings={onSettings} />}
+    {linked && snapshot?.phase === 'signed-in' && !cancelled && <BoardLease key={`${snapshot.epoch}:${linked.revision}:${ticket?.asked ?? ''}`} projectId={projectId} revision={linked.revision} ticket={ticket} epoch={snapshot.epoch} covered={covered} controls={controls} onReturn={returnFocus} onSettings={onSettings} />}
     {linked && (snapshot?.phase !== 'signed-in' || cancelled) && <div className="space-y-3 p-3">
       {snapshot?.phase === 'signed-in' ? <button className={mpButton} onClick={() => setCancelled(false)}>Open Board</button> :
         <AccountStatus onSignIn={requestSignIn} />}
-      <BrowserButton projectId={projectId} revision={linked.revision} ticket={ticket} />
+      <BrowserButton projectId={projectId} revision={linked.revision} page={ticket?.ticket.address} />
     </div>}
   </section>;
 }
