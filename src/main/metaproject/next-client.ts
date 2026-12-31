@@ -1,11 +1,13 @@
 /** Projects on the new server. It has no chat, so nothing connects here and nothing retries. */
 import { z } from 'zod';
-import type { MetaprojectCompany, MetaprojectOrigin, MetaprojectRemoteProject, RemoteProjectRef } from '@shared/metaproject-contract';
+import type { MetaprojectCompany, MetaprojectOrigin, MetaprojectRemoteProject, RemoteProjectRef, RemoteProjectUid } from '@shared/metaproject-contract';
 import { nextBoard } from './board-rules';
 import type { CreateRemote } from './client';
 import { nextProject, projectsPath, readOverview, type NextProject, type Overview } from './next-overview';
+import { refusalOf } from './next-refusal';
+import { NextTickets, type TicketClient } from './next-tickets';
 import type { ProjectClient } from './server';
-import { webJson, WebFailure, type WebReply, type WebRequest } from './web-session';
+import { webJson, WebFailure, type WebRequest } from './web-session';
 
 interface NextClientOptions {
   readonly origin: MetaprojectOrigin;
@@ -15,12 +17,16 @@ interface NextClientOptions {
 }
 
 const created = z.object({ project: nextProject });
-const refusal = z.object({ refusal: z.string().max(64) });
 
 export class NextClient implements ProjectClient {
   readonly board = nextBoard;
+  readonly tickets: TicketClient;
+  private readonly uids = new Map<number, RemoteProjectUid>();
 
-  constructor(private readonly options: NextClientOptions) {}
+  constructor(private readonly options: NextClientOptions) {
+    const { origin, request, signal } = options;
+    this.tickets = new NextTickets({ origin, request, signal, live: work => this.live(work), uid: remote => this.uid(remote) });
+  }
 
   start(): void { /* There is no live connection to open. */ }
 
@@ -33,15 +39,28 @@ export class NextClient implements ProjectClient {
     return creatable(await this.overview());
   }
 
-  /** Links from before the move keep their number. The project it became knows that number. */
   async checkProject(remote: RemoteProjectRef): Promise<string> {
+    const { address } = await this.linked(remote);
+    if (!this.board.isBoard(address)) throw new WebFailure('protocol');
+    return address;
+  }
+
+  /** Links from before the move keep their number. The project it became knows that number. */
+  private async linked(remote: RemoteProjectRef): Promise<NextProject> {
     const { projects } = await this.overview();
     const matches = projects.filter(project => typeof remote === 'number' ? project.former.includes(remote) : project.id === remote);
     const [project] = matches;
     // Two projects with one number would make this a guess, and a wrong board is worse than none.
     if (!project || matches.length > 1) throw new WebFailure('not-found');
-    if (!this.board.isBoard(project.address)) throw new WebFailure('protocol');
-    return project.address;
+    return project;
+  }
+
+  /** A former number stays with its project, so it is looked up once per sign-in. */
+  private async uid(remote: RemoteProjectRef): Promise<RemoteProjectUid> {
+    if (typeof remote !== 'number') return remote;
+    const uid = this.uids.get(remote) ?? (await this.linked(remote)).id;
+    this.uids.set(remote, uid);
+    return uid;
   }
 
   /** Create one project; never retry automatically. */
@@ -88,10 +107,4 @@ function onlyCompany(overview: Overview): string {
 function remoteProject({ id, name, key, company }: NextProject, companies: Overview['companies']): MetaprojectRemoteProject {
   const owner = companies.length > 1 ? companies.find(candidate => candidate.id === company)?.name : undefined;
   return { uid: id, name, identifier: key, ...(owner ? { company: owner } : {}) };
-}
-
-function refusalOf(reply: WebReply): string | undefined {
-  if (!('body' in reply)) return undefined;
-  try { return refusal.parse(JSON.parse(reply.body.toString('utf8'))).refusal; }
-  catch { return undefined; }
 }

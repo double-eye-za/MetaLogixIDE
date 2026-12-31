@@ -15,6 +15,7 @@ import { createBoardGuest } from './board-view';
 import { MetaprojectClient } from './client';
 import { RememberedAccount } from './remembered-account';
 import { failure, failureReason, SessionService, type SessionTransport } from './session-service';
+import { TicketService } from './ticket-service';
 import { authenticationFailure, chromiumRequest, createPartition, WebFailure } from './web-session';
 import { recognizeServer, type MetaprojectServer } from './server';
 import { bridgeMetaprojectMessageToAgentBus } from './chat-bridge';
@@ -112,6 +113,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
   const bound = bindOwner(options, () => context);
   registerSessionHandlers(bound, session);
   registerAssignmentHandlers(bound, assignment);
+  registerTicketHandlers(bound, new TicketService({ assignments: assignment, session }));
   registerBoardHandlers(bound, board);
   registerChatHandlers(bound, session, options.chat ?? (() => null));
   assignment.captureLegacy();
@@ -171,6 +173,12 @@ function registerAssignmentHandlers({ result }: Binder, assignment: AssignmentSe
   result('metaproject:assignment-remove', requests['metaproject:assignment-remove'], (input, scope) => operations.run(input, scope, owns => assignment.remove(input, owns)));
   result('metaproject:assignment-create', requests['metaproject:assignment-create'], (input, scope) => operations.run(input, scope, owns => assignment.create(input, owns)));
   result('metaproject:assignment-cancel', requests['metaproject:assignment-cancel'], (input, scope) => operations.cancel(input, scope.frame));
+}
+
+function registerTicketHandlers({ result }: Binder, tickets: TicketService): void {
+  result('metaproject:tickets-find', requests['metaproject:tickets-find'], input => tickets.find(input));
+  result('metaproject:tickets-list', requests['metaproject:tickets-list'], input => tickets.list(input));
+  result('metaproject:tickets-start', requests['metaproject:tickets-start'], input => tickets.start(input));
 }
 
 function registerBoardHandlers({ result }: Binder, board: BoardController): void {

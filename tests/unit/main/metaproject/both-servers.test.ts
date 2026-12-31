@@ -118,6 +118,12 @@ it('works with the current server as before, after one question it has no answer
   const { epoch } = await ide.status();
   await expect(ide.call('metaproject:assignment-companies', { epoch })).resolves.toEqual({ ok: true, value: { epoch, companies: [] } });
   await expect(ide.call('metaproject:list-all-channels', { epoch, scope: 'all' })).resolves.toEqual({ channels: [] });
+  const before = ide.asked.length;
+  const folder = { epoch, projectId: 7 };
+  for (const [channel, input] of [['find', { keys: ['BIL-7'] }], ['list', {}], ['start', { ticket: 'id-1' }]] as const) {
+    await expect(ide.call(`metaproject:tickets-${channel}`, { ...folder, ...input })).resolves.toEqual({ ok: false, reason: 'unavailable' });
+  }
+  expect(ide.asked).toHaveLength(before);
   await ide.call('metaproject:session-logout', { epoch });
   expect(ide.paths().at(-1)).toBe('GET /auth/logout');
   ide.lifecycle.dispose();

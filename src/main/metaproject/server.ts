@@ -5,6 +5,7 @@ import type { BoardRules } from './board-rules';
 import { MetaprojectClient, type CreateRemote } from './client';
 import { NextClient } from './next-client';
 import { authenticateNext } from './next-sign-in';
+import type { TicketClient } from './next-tickets';
 import { detectServer } from './server-detection';
 import type { SessionTransport } from './session-service';
 import { authenticateWeb, chromiumRequest, createPartition, WebFailure, type AuthenticationResult, type WebRequest } from './web-session';
@@ -18,6 +19,8 @@ export interface ProjectClient {
   createProject(input: CreateRemote): Promise<MetaprojectRemoteProject>;
   /** The companies this person may create projects in, on a server that has companies. */
   companies?(): Promise<MetaprojectCompany[]>;
+  /** Tickets, on a server that lets the IDE work with them. */
+  readonly tickets?: TicketClient;
   /** How the board page of this server behaves, unless it is today's. */
   readonly board?: BoardRules;
 }

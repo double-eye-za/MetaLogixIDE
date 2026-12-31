@@ -9,6 +9,9 @@ export const remoteProjectUid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3
 export const accountUid = z.string().min(1).max(128).brand<'MetaprojectAccountUid'>();
 const remoteProjectRef = z.union([remoteProjectId, remoteProjectUid]);
 export const epoch = z.number().int().nonnegative();
+/** A ticket's number as people write it: the letters of its project and a count, as in `MPE-633`. */
+export const ticketKey = z.string().regex(/^[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}$/);
+export const ticketColumnKind = z.enum(['backlog', 'todo', 'progress', 'review', 'testing', 'done', 'canceled']);
 const token = z.uuid();
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
 const originInput = z.string().trim().min(1).max(2048);
@@ -65,6 +68,19 @@ export type MetaprojectRemoteProject =
   | (z.output<typeof metaprojectRemoteProject> & { readonly uid?: undefined; readonly company?: undefined })
   | { readonly id?: undefined; readonly uid: RemoteProjectUid; readonly name: string; readonly identifier?: string; readonly company?: string };
 export interface MetaprojectCompany { readonly id: string; readonly name: string }
+export interface MetaprojectTicket {
+  readonly id: string;
+  readonly key: string;
+  readonly title: string;
+  readonly project: string;
+  readonly column: { readonly name: string; readonly kind: z.output<typeof ticketColumnKind> };
+  /** Who has the ticket, by name. */
+  readonly who: string | null;
+  readonly mine: boolean;
+}
+/** A ticket that moved to another project answers to its old number too, so both are named. */
+export interface FoundTicket { readonly asked: string; readonly ticket: MetaprojectTicket }
+export interface TicketChoices { readonly here: readonly MetaprojectTicket[]; readonly elsewhere: readonly MetaprojectTicket[] }
 export type RemoteLink =
   | { readonly remoteId: RemoteProjectId; readonly remoteUid?: undefined }
   | { readonly remoteId?: undefined; readonly remoteUid: RemoteProjectUid };
@@ -75,7 +91,7 @@ export type MetaprojectFailure =
   | 'conflict' | 'invalid-file' | 'unavailable' | 'origin-mismatch';
 export type PersistenceWarning = 'not-remembered' | 'keychain-not-cleared' | 'forget-incomplete';
 /** What a person can do about a failure whose reason alone is too broad. */
-export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code' | 'paused' | 'not-created' | 'moved';
+export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code' | 'paused' | 'not-created' | 'moved' | 'no-right' | 'work-paused' | 'not-started';
 
 export type MetaprojectResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -108,6 +124,7 @@ const assignmentMutation = { ...context, operationId: token };
 const projectType = z.enum(['kanban', 'sprint', 'dcad']);
 const createRemote = { name: z.string().trim().min(1).max(255), description: z.string().max(32768).optional(), projectType: projectType.optional(), company: z.string().min(1).max(1024).optional() };
 const boardLease = { viewId: token };
+const ticketFolder = { projectId: localProjectId, epoch };
 const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() });
 export const metaprojectRequests = {
   'metaproject:session-status': z.undefined(),
@@ -124,6 +141,9 @@ export const metaprojectRequests = {
   'metaproject:assignment-remove': z.strictObject(assignmentMutation),
   'metaproject:assignment-create': z.strictObject({ ...assignmentMutation, epoch, ...createRemote }),
   'metaproject:assignment-cancel': z.strictObject({ operationId: token }),
+  'metaproject:tickets-find': z.strictObject({ ...ticketFolder, keys: z.array(ticketKey).max(100) }),
+  'metaproject:tickets-list': z.strictObject({ ...ticketFolder, words: z.string().trim().max(200).optional() }),
+  'metaproject:tickets-start': z.strictObject({ ...ticketFolder, ticket: z.string().min(1).max(128) }),
   'metaproject:board-open': z.strictObject({ ...context, ...boardLease, epoch }),
   'metaproject:board-layout': z.strictObject({ ...boardLease, bounds: rect.nullable() }),
   'metaproject:board-focus': z.strictObject(boardLease),
@@ -156,6 +176,9 @@ interface Responses {
   'metaproject:assignment-remove': MetaprojectResult<AssignmentMutationOutcome>;
   'metaproject:assignment-create': MetaprojectResult<AssignmentCreateOutcome>;
   'metaproject:assignment-cancel': MetaprojectResult<undefined>;
+  'metaproject:tickets-find': MetaprojectResult<FoundTicket[]>;
+  'metaproject:tickets-list': MetaprojectResult<TicketChoices>;
+  'metaproject:tickets-start': MetaprojectResult<MetaprojectTicket>;
   'metaproject:board-open': MetaprojectResult<MetaprojectBoardState>;
   'metaproject:board-layout': MetaprojectResult<undefined>;
   'metaproject:board-focus': MetaprojectResult<undefined>;

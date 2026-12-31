@@ -10,6 +10,9 @@ const detailCopy: Record<MetaprojectDetail, string> = {
   'wrong-code': 'That code did not work. Try the next one, or use a recovery code.',
   paused: 'This company’s plan has ended, so it cannot start new projects.',
   'not-created': 'Metaproject did not create the project. Review its name and try again.',
+  'no-right': 'You can see this ticket, but you may not work on it.',
+  'work-paused': 'This company’s plan has ended, so its tickets cannot be moved.',
+  'not-started': 'Metaproject cannot move this ticket right now.',
 };
 
 export function failureText({ reason, detail }: { readonly reason: MetaprojectFailure; readonly detail?: MetaprojectDetail }): string {
