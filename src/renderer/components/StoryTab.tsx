@@ -21,6 +21,7 @@ import { api } from '@renderer/api';
 import type { StoryFeature } from '@shared/story-feature';
 import { splitHeadlineAndBody } from '@shared/story-feature-prompt';
 import { githubPrUrl } from '@shared/story-ref-extract';
+import { remoteBoardUrl } from '@shared/metaproject-ref';
 import { useAssignment } from '@renderer/metaproject/useAssignment';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 import { renderStoryFeatureBody } from '@renderer/story/renderFeatureBody';
@@ -342,7 +343,7 @@ function KanbanUrlReader({ projectId, onResolve }: { projectId: number; onResolv
   useEffect(() => {
     if (state.kind !== 'loaded') { onResolve(null); return; }
     const a = state.value;
-    onResolve(a.kind === 'linked' ? `${a.origin}/projects/${a.remoteId}/kanban` : null);
+    onResolve(a.kind === 'linked' ? remoteBoardUrl(a) : null);
   }, [state, onResolve]);
   return null;
 }

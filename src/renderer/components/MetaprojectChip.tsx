@@ -20,6 +20,7 @@
 import { api } from '@renderer/api';
 import { useAssignment } from '@renderer/metaproject/useAssignment';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
+import { projectNumber, remoteBoardUrl, remoteRef } from '@shared/metaproject-ref';
 import { Tooltip } from './Tooltip';
 import { ICON_SIZE, ICON_STROKE } from './icon-size';
 
@@ -48,16 +49,17 @@ function MountedChip({ projectId, onOpenAssignment }: { projectId: number; onOpe
   const assignment = state.value;
 
   if (assignment.kind === 'linked') {
-    const url = `${assignment.origin}/projects/${assignment.remoteId}/kanban`;
-    const label = `#${assignment.remoteId}`;
+    const url = remoteBoardUrl(assignment);
+    const number = projectNumber(remoteRef(assignment));
+    const label = number ?? 'Linked';
     return (
-      <Tooltip label={`Linked to project #${assignment.remoteId} at ${assignment.origin} — click to open the board`}>
+      <Tooltip label={`Linked to ${number ? `project ${number}` : 'a project'} at ${assignment.origin} — click to open the board`}>
         <button
           type="button"
           onClick={() => { void api.invoke('app:open-external', { url }); }}
           className="flex items-center gap-1 px-1.5 py-0 rounded-md hover:bg-[--surface-hover] text-[--text]"
           data-testid="metaproject-chip-linked"
-          data-remote-id={assignment.remoteId}
+          data-remote-id={remoteRef(assignment)}
         >
           <PinIcon />
           <span className="tabular-nums">{label}</span>

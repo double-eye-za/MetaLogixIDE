@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const localProjectId = z.number().int().positive().brand<'LocalProjectId'>();
 export const remoteProjectId = z.number().int().positive().brand<'MetaprojectProjectId'>();
 export const accountId = z.number().int().positive().brand<'MetaprojectAccountId'>();
+/** The new server names projects by text. Its form can't be mistaken for one of today's numbers. */
+export const remoteProjectUid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/).brand<'MetaprojectProjectUid'>();
+const remoteProjectRef = z.union([remoteProjectId, remoteProjectUid]);
 export const epoch = z.number().int().nonnegative();
 const token = z.uuid();
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -10,9 +13,11 @@ const originInput = z.string().trim().min(1).max(2048);
 
 type LocalProjectId = z.output<typeof localProjectId>;
 type RemoteProjectId = z.output<typeof remoteProjectId>;
+type RemoteProjectUid = z.output<typeof remoteProjectUid>;
+type RemoteProjectRef = z.output<typeof remoteProjectRef>;
 type AccountId = z.output<typeof accountId>;
 type Origin = string & { readonly __brand: 'MetaprojectOrigin' };
-export type { LocalProjectId, RemoteProjectId, AccountId, Origin as MetaprojectOrigin };
+export type { LocalProjectId, RemoteProjectId, RemoteProjectUid, RemoteProjectRef, AccountId, Origin as MetaprojectOrigin };
 
 function parseServiceAuthority(input: unknown): { url: URL; authority: string } | null {
   const parsed = originInput.safeParse(input);
@@ -50,7 +55,13 @@ export const metaprojectActor = z.object({
   display_name: z.string().max(254).nullish(),
 });
 export type MetaprojectActor = z.output<typeof metaprojectActor>;
-export type MetaprojectRemoteProject = z.output<typeof metaprojectRemoteProject>;
+/** A number or a text id, never both: whatever needs a number can't be handed a text by mistake. */
+export type MetaprojectRemoteProject =
+  | (z.output<typeof metaprojectRemoteProject> & { readonly uid?: undefined; readonly company?: undefined })
+  | { readonly id?: undefined; readonly uid: RemoteProjectUid; readonly name: string; readonly identifier?: string; readonly company?: string };
+export type RemoteLink =
+  | { readonly remoteId: RemoteProjectId; readonly remoteUid?: undefined }
+  | { readonly remoteId?: undefined; readonly remoteUid: RemoteProjectUid };
 
 export type MetaprojectFailure =
   | 'invalid-input' | 'invalid-origin' | 'signed-out' | 'rejected' | 'expired'
@@ -72,8 +83,8 @@ type AssignmentTarget = { readonly projectId: number; readonly localName: string
 type VersionedAssignment = AssignmentTarget & { readonly revision: string };
 export type MetaprojectAssignment =
   | (VersionedAssignment & { readonly kind: 'unlinked' })
-  | (VersionedAssignment & { readonly kind: 'linked' | 'origin-mismatch'; readonly remoteId: RemoteProjectId; readonly origin: Origin })
-  | (VersionedAssignment & { readonly kind: 'unconfirmed'; readonly remoteId: RemoteProjectId })
+  | (VersionedAssignment & RemoteLink & { readonly kind: 'linked' | 'origin-mismatch'; readonly origin: Origin })
+  | (VersionedAssignment & RemoteLink & { readonly kind: 'unconfirmed' })
   | (AssignmentTarget & { readonly kind: 'invalid' | 'unavailable' });
 
 type BoardContext = { readonly projectId: number; readonly revision: string; readonly viewId: string; readonly epoch: number };
@@ -98,7 +109,7 @@ export const metaprojectRequests = {
   'metaproject:session-origin': z.strictObject({ epoch, origin: originInput }),
   'metaproject:assignment-get': z.strictObject({ projectId: localProjectId }),
   'metaproject:assignment-list': z.strictObject({ epoch }),
-  'metaproject:assignment-save': z.strictObject({ ...assignmentMutation, epoch, remoteId: remoteProjectId }),
+  'metaproject:assignment-save': z.strictObject({ ...assignmentMutation, epoch, remoteId: remoteProjectRef }),
   'metaproject:assignment-remove': z.strictObject(assignmentMutation),
   'metaproject:assignment-create': z.strictObject({ ...assignmentMutation, epoch, ...createRemote }),
   'metaproject:assignment-cancel': z.strictObject({ operationId: token }),

@@ -1586,7 +1586,7 @@ function MainApp() {
           toast(msg, { kind: 'success' });
           const signedIn = account && account.phase === 'signed-in' ? account : null;
           const linked = assignment.state.kind === 'loaded' && assignment.state.value.kind === 'linked' ? assignment.state.value : null;
-          if (branch && signedIn && linked) {
+          if (branch && signedIn && linked?.remoteId !== undefined) {
             const epochNow = signedIn.epoch;
             const remoteProjectId = linked.remoteId;
             const self = signedIn.actor.display_name || signedIn.actor.username;

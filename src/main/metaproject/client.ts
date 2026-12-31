@@ -2,7 +2,7 @@
 import { io, NodeWebSocket, type Socket } from 'socket.io-client';
 import type { Session } from 'electron';
 import { z } from 'zod';
-import { accountId, metaprojectRemoteProject, type MetaprojectOrigin, type RemoteProjectId } from '@shared/metaproject-contract';
+import { accountId, metaprojectRemoteProject, type MetaprojectOrigin, type RemoteProjectRef } from '@shared/metaproject-contract';
 import { projectList, projectListCap, requireWebBody, webJson, WebFailure, type WebMutation, type WebRequest } from './web-session';
 import { mutateChat, type ChatMutation } from './chat-mutations';
 
@@ -219,7 +219,8 @@ export class MetaprojectClient {
   /** Read the current account's accessible project list. */
   async listProjects(): Promise<z.output<typeof projectList>['projects']> { return (await this.read('/api/projects', projectList)).projects; }
   /** Check current access and verify the project returned by the fixed route. */
-  async checkProject(remoteId: RemoteProjectId): Promise<void> {
+  async checkProject(remoteId: RemoteProjectRef): Promise<void> {
+    if (typeof remoteId !== 'number') throw new WebFailure('not-found');
     if ((await this.read(`/api/projects/${remoteId}`, project)).project.id !== remoteId) throw new WebFailure('protocol');
   }
   /** Create one remote project; never retry automatically. */

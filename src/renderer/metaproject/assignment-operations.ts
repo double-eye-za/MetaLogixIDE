@@ -2,10 +2,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@renderer/api';
 import type { AssignmentCreateOutcome, MetaprojectAssignment, MetaprojectRemoteProject, MetaprojectResult } from '@shared/metaproject-contract';
+import { projectNumber, projectRef } from '@shared/metaproject-ref';
 import { assignmentReloadCopy, failureCopy } from './messages';
 import { useMetaprojectSession } from './session';
 
-export type AssignmentChoice = { kind: 'link'; remoteId: number } | { kind: 'create'; name: string };
+export type AssignmentChoice = { kind: 'link'; remoteId: number | string } | { kind: 'create'; name: string };
 type Change = { kind: 'remove' } | (AssignmentChoice & { epoch: number });
 type Outcome = MetaprojectResult<AssignmentCreateOutcome>;
 type Intent = { current: () => boolean; apply: (project: MetaprojectAssignment, change: Change) => Promise<Outcome> };
@@ -57,11 +58,17 @@ type Mode = 'none' | 'link' | 'create' | 'remove';
 type Feedback = { text: string; error: boolean };
 type Resolution = { feedback: Feedback; partial?: MetaprojectRemoteProject; assignment?: MetaprojectAssignment; reload?: true };
 
+/** A project that was just created, with its number where there is one. */
+export function createdName(project: MetaprojectRemoteProject): string {
+  const number = projectNumber(projectRef(project));
+  return number ? `${project.name} (${number})` : project.name;
+}
+
 function resolve(result: Outcome, removed: boolean): Resolution {
   if (!result.ok) return { feedback: { text: failureCopy[result.reason], error: true } };
   const { value } = result;
   if (value.kind === 'created-not-assigned') return { partial: value.project, feedback: {
-    text: `Created ${value.project.name} (#${value.project.id}) but did not assign the folder. ${failureCopy[value.reason]} Link the existing project instead of creating it again.`, error: true,
+    text: `Created ${createdName(value.project)} but did not assign the folder. ${failureCopy[value.reason]} Link the existing project instead of creating it again.`, error: true,
   } };
   if (value.kind === 'committed-reload') return { reload: true, feedback: { text: assignmentReloadCopy, error: true } };
   return { assignment: value.assignment, feedback: { text: removed ? 'Assignment removed.' : 'Metaproject assignment saved.', error: false } };
@@ -72,7 +79,7 @@ export function useAssignmentEditor(assignment: MetaprojectAssignment, initialLi
   const { snapshot, current } = useMetaprojectSession();
   const operation = useAssignmentOperation(assignment.projectId);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [selected, select] = useState<number | null>(null);
+  const [selected, select] = useState<number | string | null>(null);
   const [resolution, setResolution] = useState<{ from: MetaprojectAssignment; result: Resolution }>();
   const activeMode = mode ?? (initialLink ? 'link' : 'none');
   const result = resolution?.result;
@@ -87,7 +94,7 @@ export function useAssignmentEditor(assignment: MetaprojectAssignment, initialLi
     if (!intent.current() || (choice.kind !== 'remove' && current()?.epoch !== epoch)) return;
     const result = resolve(response, choice.kind === 'remove');
     setResolution({ from: assignment, result });
-    if (response.ok) { setMode(result.partial ? 'link' : 'none'); select(result.partial?.id ?? null); }
+    if (response.ok) { setMode(result.partial ? 'link' : 'none'); select(result.partial ? projectRef(result.partial) : null); }
   });
   const changeMode = (next: Mode) => {
     operation.cancel();

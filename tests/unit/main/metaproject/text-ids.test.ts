@@ -1,0 +1,84 @@
+import { expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AssignmentService } from '@main/metaproject/assignment-service';
+import { BoardController } from '@main/metaproject/board-controller';
+import { MetaprojectClient } from '@main/metaproject/client';
+import type { SessionTransport } from '@main/metaproject/session-service';
+import type { Project } from '@shared/types';
+import { metaprojectRequests, parseMetaprojectOrigin, remoteProjectId, remoteProjectUid } from '@shared/metaproject-contract';
+
+vi.mock('electron', () => ({ net: {}, session: {} }));
+
+const uid = remoteProjectUid.parse('0192f0c1-7a10-7000-8000-00000000002a');
+const selected = parseMetaprojectOrigin('https://example.test', false);
+if (!selected) throw new Error('invalid fixture');
+const origin = selected;
+
+function setup(text: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'text-ids-'));
+  const path = join(dir, '.metaproject.yaml');
+  writeFileSync(path, text);
+  const project: Project = { id: 1, rootId: 2, path: dir, name: 'local', metaprojectProjectId: null, linkedChatChannelId: null, lastOpenedAt: null, firstLaunchedAt: null, hidden: false, pinned: false, config: {} };
+  const request = vi.fn();
+  const client = new MetaprojectClient({ origin, userId: 4, signal: new AbortController().signal, request, jar: { cookies: { get: vi.fn() }, getUserAgent: vi.fn() }, changed: vi.fn(), rejected: vi.fn(), forward: vi.fn() });
+  const transport: SessionTransport = { authenticate: vi.fn(), client: () => client, retire: vi.fn() };
+  const live = { client, origin, transport, controller: new AbortController(), epoch: 9 };
+  const session = { snapshot: () => ({ epoch: 9, phase: 'signed-out', configuredOrigin: origin, origin }) as const, client: () => live, expire: vi.fn(), logout: vi.fn() };
+  const assignments = new AssignmentService({
+    projects: { get: () => project, listByRoot: () => [project], clearLegacyMetaprojectLink: vi.fn() },
+    roots: { list: () => [{ id: 2, path: dir, addedAt: '', sortOrder: 0 }] },
+    settings: { readMetaprojectPrivate: vi.fn(), writeMetaprojectPrivate: vi.fn() }, session, allowLoopback: false, changed: vi.fn(),
+  });
+  const openExternal = vi.fn(async () => undefined);
+  const guest = vi.fn();
+  const board = new BoardController({ assignments, session, guest, openExternal, state: vi.fn(), candidate: vi.fn(), returnFocus: vi.fn() });
+  const current = assignments.get(1);
+  if (!current.ok || !('revision' in current.value)) throw new Error('invalid assignment fixture');
+  return { assignments, assignment: current.value, board, client, guest, openExternal, request, text: () => readFileSync(path, 'utf8'), remove: () => rmSync(dir, { force: true, recursive: true }) };
+}
+
+const linked = `# kept\nproject_id: ${uid}\nmetaproject_origin: ${origin}\n`;
+
+it('reads a link by text id and saves one without touching the rest of the file', async () => {
+  const { assignments, assignment, client, text, remove } = setup('# kept\n');
+  try {
+    Object.assign(client, { listProjects: async () => [{ uid, name: 'remote' }], checkProject: async () => undefined });
+    const input = metaprojectRequests['metaproject:assignment-save'].parse({ projectId: 1, epoch: 9, revision: assignment.revision, operationId: 'f075563b-d4ff-42f4-88f2-5feec34487e9', remoteId: uid });
+    const saved = await assignments.save(input, () => true);
+    expect(saved).toMatchObject({ ok: true, value: { kind: 'assigned', assignment: { kind: 'linked', remoteUid: uid, origin } } });
+    expect(saved.ok && saved.value.kind === 'assigned' && saved.value.assignment).not.toHaveProperty('remoteId');
+    expect(text()).toBe(linked);
+  } finally { remove(); }
+});
+
+it('reports a project of the new server as not found on the current one, without asking for it', async () => {
+  const { assignment, board, guest, request, text, remove } = setup(linked);
+  try {
+    const context = metaprojectRequests['metaproject:board-open'].parse({ projectId: 1, revision: assignment.revision, epoch: 9, viewId: '274b7644-ec5c-40e0-bd95-7164b1502bfb' });
+    await expect(board.open(context, 1)).resolves.toMatchObject({ ok: true, value: { phase: 'error', reason: 'not-found' } });
+    expect(request).not.toHaveBeenCalled();
+    expect(guest).not.toHaveBeenCalled();
+    expect(text()).toBe(linked);
+  } finally { remove(); }
+});
+
+it('opens the page of a text id in the browser', async () => {
+  const { assignment, board, openExternal, remove } = setup(linked);
+  try {
+    const target = metaprojectRequests['metaproject:board-browser'].parse({ projectId: 1, revision: assignment.revision });
+    await expect(board.browser(target)).resolves.toEqual({ ok: true, value: undefined });
+    expect(openExternal).toHaveBeenCalledWith(`${origin}/${uid}/board`);
+  } finally { remove(); }
+});
+
+it('keeps numbers apart from text ids on the current server', async () => {
+  const { client, request, remove } = setup('');
+  try {
+    request.mockResolvedValue({ status: 200, contentType: 'application/json', body: Buffer.from('{"success":true,"project":{"id":27,"name":"remote"}}') });
+    await expect(client.checkProject(remoteProjectId.parse(27))).resolves.toBeUndefined();
+    await expect(client.checkProject(uid)).rejects.toMatchObject({ reason: 'not-found' });
+    expect(request).toHaveBeenCalledOnce();
+  } finally { remove(); }
+});

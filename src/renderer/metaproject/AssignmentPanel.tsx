@@ -1,6 +1,7 @@
 /** Named project assignment editor reused from Project Settings and the Chat sidebar. */
 import { useId, useState } from 'react';
 import type { MetaprojectAssignment, MetaprojectRemoteProject } from '@shared/metaproject-contract';
+import { projectNumber, projectRef, remoteRef } from '@shared/metaproject-ref';
 import { failureCopy, mpButton, mpInput } from './messages';
 import { AccountStatus, SignedInPersistenceWarning, useMetaprojectSession, useSignInIntent } from './session';
 import { useAssignment, useAssignmentChoices, type Load } from './useAssignment';
@@ -8,7 +9,7 @@ import { useAssignmentEditor } from './assignment-operations';
 
 interface ChoicesProps {
   choices: Load<MetaprojectRemoteProject[]>; onRetry: () => void;
-  selected: number | null; onSelect: (project: number | null) => void; disabled?: boolean;
+  selected: number | string | null; onSelect: (project: number | string | null) => void; disabled?: boolean;
 }
 
 /** Shows loading, failed and actually empty responses separately before offering a labelled picker. */
@@ -17,13 +18,19 @@ export function AssignmentChoices({ choices, onRetry, selected, onSelect, disabl
   if (choices.kind === 'loading') return <p role="status">Loading accessible Metaproject projects…</p>;
   if (choices.kind === 'error') return <div role="alert">{failureCopy[choices.reason]} <button type="button" className={mpButton} onClick={onRetry}>Retry project list</button></div>;
   if (!choices.value.length) return <p role="status">No accessible Metaproject projects.</p>;
+  const choose = (value: string) => { const chosen = choices.value.find((p) => String(projectRef(p)) === value); onSelect(chosen ? projectRef(chosen) : null); };
   return <div className="space-y-1">
     <label htmlFor={id}>Metaproject project</label>
-    <select id={id} data-testid="mp-link-select" className={mpInput} value={selected ?? ''} disabled={disabled} onChange={(e) => onSelect(Number(e.target.value) || null)}>
+    <select id={id} data-testid="mp-link-select" className={mpInput} value={selected ?? ''} disabled={disabled} onChange={(e) => choose(e.target.value)}>
       <option value="">Choose a project</option>
-      {choices.value.map((p) => <option key={p.id} value={p.id}>{p.name}{p.identifier ? ` (${p.identifier})` : ''} · #{p.id}</option>)}
+      {choices.value.map((p) => <option key={projectRef(p)} value={projectRef(p)}>{choiceName(p)}</option>)}
     </select>
   </div>;
+}
+
+function choiceName(project: MetaprojectRemoteProject): string {
+  const detail = projectNumber(projectRef(project)) ?? project.company;
+  return `${project.name}${project.identifier ? ` (${project.identifier})` : ''}${detail ? ` · ${detail}` : ''}`;
 }
 
 /** Shows the local folder, authoritative assignment and explicit mutations for just that folder. */
@@ -66,7 +73,7 @@ function AssignmentActions({ editor, disabled, allowCreate }: ActionsProps) {
   const { context, activeMode, signedIn, partial, selected, select, changeMode, mutate } = editor;
   const [name, setName] = useState('');
   const { state: choices, reload: retryList } = useAssignmentChoices(activeMode === 'link');
-  const selectedChoice = choices.kind === 'loaded' && choices.value.some((p) => p.id === selected);
+  const selectedChoice = choices.kind === 'loaded' && choices.value.some((p) => projectRef(p) === selected);
   return <>
       <div className="flex flex-wrap gap-2">
         {signedIn && <button type="button" className={mpButton} disabled={disabled} onClick={() => changeMode('link')}>{context.kind === 'linked' ? 'Change assignment' : 'Link existing'}</button>}
@@ -89,10 +96,12 @@ function AssignmentActions({ editor, disabled, allowCreate }: ActionsProps) {
 }
 
 function AssignmentSummary({ assignment }: { assignment: MetaprojectAssignment }) {
+  const number = 'origin' in assignment || assignment.kind === 'unconfirmed' ? projectNumber(remoteRef(assignment)) : null;
+  const project = number ? `project ${number}` : 'a project';
   switch (assignment.kind) {
-    case 'linked': return <p>Assigned to project #{assignment.remoteId} at {assignment.origin}.</p>;
-    case 'origin-mismatch': return <p role="alert">{failureCopy['origin-mismatch']} Linked to another service: project #{assignment.remoteId} at {assignment.origin}. Choose again to replace it.</p>;
-    case 'unconfirmed': return <p>Previous assignment suggestion: #{assignment.remoteId}. Confirm it by choosing an accessible project.</p>;
+    case 'linked': return <p>Assigned to {project} at {assignment.origin}.</p>;
+    case 'origin-mismatch': return <p role="alert">{failureCopy['origin-mismatch']} Linked to another service: {project} at {assignment.origin}. Choose again to replace it.</p>;
+    case 'unconfirmed': return <p>Previous assignment suggestion: {number ?? project}. Confirm it by choosing an accessible project.</p>;
     case 'unlinked': return <p>No Metaproject assignment for this folder.</p>;
     case 'invalid': return <p role="alert">{failureCopy['invalid-file']}</p>;
     case 'unavailable': return <p role="alert">Could not read the assignment file.</p>;
