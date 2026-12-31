@@ -74,9 +74,10 @@ projects, tap a project to open its terminal, and dictate into it by voice.
 
 On the new Metaproject server the IDE also knows your tickets:
 
-- When the current branch names a ticket, as in `feat/mpe-633-short-title`, the status bar shows its number, title and status. Click it to open the ticket in the Board panel. Right-click it to open the ticket in your browser or to copy its number or link.
+- When the current branch names a ticket, as in `feat/mpe-633-short-title`, the status bar shows its number, title and status. In a narrow window the title and the status make room first, and the number stays. Click it to open the ticket in the Board panel. Right-click it to open the ticket in your browser or to copy its number or link.
 - **Branches** shows the title of the ticket under each local branch that names one.
 - **From a ticket** in **Branches** lists your open tickets and finds others by number or title. It suggests a branch name, creates the branch in its own worktree folder and, if you leave the box ticked, moves the ticket to In progress. Changes you have not committed stay in the folder you have open.
+- If another company uses the same project letters, a number in a branch name means the ticket of the project this folder is linked to.
 
 Board, Chat, and the assignment picker use one IDE sign-in. Select **Remember me** to restore it on restart through the OS credential store. Without it, access ends when you quit the IDE. The new Metaproject server signs people in by email address and asks for a code if you turned on the second step; company sign-in and passkeys work in the browser only. Old saved passwords require re-entry. **Sign out and forget** in Metaproject settings clears local access even when the service is offline.
 
