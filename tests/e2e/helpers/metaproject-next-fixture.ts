@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { HOST, REMOTE_ID } from './metaproject-fixture';
+import { fixtureTickets } from './metaproject-next-tickets';
 
 export const PROJECT_UID = '0192f0c1-7a10-7000-8000-00000000002a';
 export const CREATED_UID = '0192f0c1-7a10-7000-8000-00000000002b';
@@ -29,6 +30,7 @@ export interface NextFixture {
   readonly asked: string[];
   readonly created: Array<z.output<typeof createShape>>;
   readonly state: { signIns: number; signOuts: number };
+  readonly tickets: ReturnType<typeof fixtureTickets>;
   expire(): void;
   close(): Promise<void>;
 }
@@ -51,10 +53,13 @@ const boardPage = `<!doctype html><title>MetaProject</title><h1 id="title"></h1>
 export async function startNextFixture({
   code = false,
   port = 0,
+  /** Without them the server is one from before it had the ticket routes. */
+  tickets: offersTickets = true,
 } = {}): Promise<NextFixture> {
   const asked: string[] = [];
   const created: NextFixture['created'] = [];
   const state = { signIns: 0, signOuts: 0 };
+  const tickets = fixtureTickets({ [PROJECT_UID]: 'Billing' });
   const sessions = new Set<string>();
   const waiting = new Set<string>();
   const projects = [
@@ -119,6 +124,10 @@ export async function startNextFixture({
       return json(res, 200, { success: true });
     }
     if (path === '/api/read') return json(res, 200, { title: 'Billing board' });
+    if (path === '/api/tickets/start' && offersTickets) {
+      const answer = tickets.start(body);
+      return json(res, answer.status, answer.body);
+    }
     if (path !== '/api/projects') return json(res, 404, { error: 'missing' });
     const input = createShape.safeParse(body);
     if (!input.success) return json(res, 400, { code: 'REFUSED' });
@@ -135,8 +144,8 @@ export async function startNextFixture({
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? '/', origin).pathname;
-    asked.push(`${req.method} ${path}`);
+    const { pathname: path, search, searchParams } = new URL(req.url ?? '/', origin);
+    asked.push(`${req.method} ${path}${path === '/api/tickets' ? search : ''}`);
     if (req.method !== 'GET') return write(req, res, path);
     if (path === '/api/agents/mcp.json')
       return json(res, 200, {
@@ -145,6 +154,10 @@ export async function startNextFixture({
     if (path === '/assets/board.js') return send(res, 200, boardScript, 'text/javascript');
     if (!path.startsWith('/api/')) return send(res, 200, boardPage, 'text/html; charset=utf-8');
     if (!sessions.has(cookie(req, 'session'))) return json(res, 401, { code: 'REFUSED' });
+    if (path === '/api/tickets' && offersTickets) {
+      const answer = tickets.read(searchParams);
+      return json(res, answer.status, answer.body);
+    }
     if (path !== '/api/projects') return json(res, 404, { error: 'missing' });
     const person = { id: 'person-nora', name: 'Nora', mail: NEXT_CREDENTIALS.username };
     return json(res, 200, { person, companies, projects });
@@ -182,6 +195,7 @@ export async function startNextFixture({
     asked,
     created,
     state,
+    tickets,
     expire: () => sessions.clear(),
     close: () =>
       new Promise<void>((resolve) => {
