@@ -189,7 +189,7 @@ function MainApp() {
   useFrostedGlassAttributes();
   const { snapshot: account, current: currentAccount, promptOpen } = useMetaprojectSession();
   const [boardProject, setBoardProject] = useState<number | null>(null);
-  const [boardTicket, setBoardTicket] = useState<string | undefined>(undefined);
+  const [boardPage, setBoardPage] = useState<{ ticket?: string; opened: number }>({ opened: 0 });
   const boardControls = useRef<BoardLeaseControl | null>(null);
   const boardOpener = useRef<HTMLButtonElement>(null);
   const beforeOverlay = useCallback((show: () => void) => {
@@ -1016,7 +1016,8 @@ function MainApp() {
   function showBoard(projectId: number, ticket?: string): void {
     if (activeView === 'fleet') setActiveView('projects');
     terminalFocus.cancelRequest();
-    setBoardTicket(ticket);
+    // The person may have walked on inside the board. Asking for a ticket again leads back to it.
+    setBoardPage(({ opened }) => ({ ticket, opened: opened + 1 }));
     setBoardProject(projectId);
   }
 
@@ -1466,7 +1467,7 @@ function MainApp() {
                     </section>
                 : selected ? mainBody(selected) : <EmptyState sidebarOpen={sidebarOpen} onOpenSidebar={() => toggleSidebar(true)} />}
               </div>
-              {boardVisible && selected && <BoardPanel key={selected.id} projectId={selected.id} name={selected.name} ticket={boardTicket}
+              {boardVisible && selected && <BoardPanel key={`${selected.id}:${boardPage.opened}`} projectId={selected.id} name={selected.name} ticket={boardPage.ticket}
                 assignment={assignment.state} covered={overlayOpen} controls={boardControls} onReload={assignment.reload}
                 onClose={returnToWorkspace} onSettings={() => openProjectSettings(selected)} />}
             </div>
