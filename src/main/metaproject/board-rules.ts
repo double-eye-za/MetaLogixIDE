@@ -28,12 +28,19 @@ export const classicBoard: BoardRules = {
   isBlocked: ({ url }) => isAuthPath(url.pathname),
 };
 
+const ticketPage = /^\/ticket\/[A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5}$/;
+const projectBoard = /^\/(?!(?:api|auth|mcp|projects|sync|ticket)\/)[\w-]+\/[\w-]+$/;
+
+/** The page of exactly one ticket, and nothing below it. */
+export function isTicketPage(path: string): boolean { return ticketPage.test(path); }
+
 const signingIn = /^\/api\/auth\/(?:sign-(?:in|up|out)|sso|passkey\/(?:generate-authenticate-options|verify-authentication))(?:\/|$)/;
 
 export const nextBoard: BoardRules = {
-  isBoard: path => /^\/(?!(?:api|auth|mcp|projects|sync)\/)[\w-]+\/[\w-]+$/.test(path),
-  // The page changes its own address, for example to the list of the same project.
-  isLanding: (path, board) => path.startsWith(board.slice(0, board.lastIndexOf('/') + 1)),
+  isBoard: path => projectBoard.test(path) || isTicketPage(path),
+  // The page changes its own address, for example to the list of the same project. A ticket may also
+  // show on the board it belongs to, or under the number it got when it moved.
+  isLanding: (path, board) => isTicketPage(board) ? nextBoard.isBoard(path) : path.startsWith(board.slice(0, board.lastIndexOf('/') + 1)),
   isProtected: path => /^\/api\/(?:read|projects|actions)(?:\/|$)/.test(path),
   isSignOut: ({ url, method }) => method === 'POST' && url.pathname === '/api/auth/sign-out',
   isBlocked: ({ url, topLevel }) => isAuthPath(url.pathname) || signingIn.test(url.pathname) || (topLevel && url.pathname.startsWith('/api/auth/')),

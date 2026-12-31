@@ -88,6 +88,29 @@ it.each(['https://other.test/bil/board', `${board}?next=1`, `${board}#a`, `${ori
   expect(contents.loadURL).not.toHaveBeenCalled();
 });
 
+it('loads the page of a ticket and follows it to the board it belongs to', async () => {
+  const { guest, contents, land } = setup();
+  const ticket = `${origin}/ticket/MPE-633`;
+  for (const path of ['/ticket/MPE-633', '/ticket/BIL-9', '/bil/board?ticket=MPE-633', '/bil/list']) {
+    land(path);
+    await expect(guest.load(ticket)).resolves.toEqual({ ok: true, value: undefined });
+  }
+  expect(contents.loadURL).toHaveBeenCalledWith(ticket);
+  for (const path of ['/signin?to=%2Fticket%2FMPE-633', '/', '/ticket', '/ticket/new', '/api/tickets', '/auth/login', '/projects/27']) {
+    land(path);
+    await expect(guest.load(ticket)).resolves.toEqual({ ok: false, reason: 'not-found' });
+  }
+});
+
+it.each([
+  '/ticket', '/ticket/', '/ticket/new', '/ticket/board', '/ticket/mpe-633', '/ticket/MPE', '/ticket/MPE-', '/ticket/MPE-0', '/ticket/MPE-1234567', '/ticket/M-1',
+  '/ticket/MPE-633/', '/ticket/MPE-633/edit', '/ticket/MPE-633%2Fedit', '/ticket/MPE-633?edit=1', '/ticket/MPE-633#edit', '/tickets/MPE-633/x', '/api/ticket/MPE-633', '/ticket/../api/tickets',
+])('does not load %s as a ticket', async path => {
+  const { guest, contents } = setup();
+  await expect(guest.load(`${origin}${path}`)).resolves.toEqual({ ok: false, reason: 'invalid-input' });
+  expect(contents.loadURL).not.toHaveBeenCalled();
+});
+
 it('signs the IDE out when the person signs out inside the board', async () => {
   const { blocked, events } = setup();
   expect(blocked('/api/auth/sign-out', 'GET')).toBe(true);
@@ -142,4 +165,7 @@ it('keeps the rules of both servers apart', () => {
   expect(guestReplyDecision(reply, origin, nextBoard)).toBe('expired');
   expect(classicBoard.isBoard('/bil/board')).toBe(false);
   expect(nextBoard.isBoard('/projects/27')).toBe(false);
+  expect(classicBoard.isBoard('/ticket/MPE-633')).toBe(false);
+  expect(classicBoard.isLanding('/ticket/MPE-633', '/projects/27')).toBe(false);
+  expect(nextBoard.isLanding('/ticket/MPE-633', '/bil/board')).toBe(false);
 });
