@@ -153,7 +153,7 @@ it('starts a ticket with one write from its own origin', async () => {
 it.each<[number, object, object]>([
   [403, { refusal: 'rights' }, { reason: 'denied', detail: 'no-right' }],
   [403, { refusal: 'origin' }, { reason: 'denied', detail: undefined }],
-  [409, { refusal: 'paused' }, { reason: 'denied', detail: 'work-paused' }],
+  [409, { refusal: 'paused' }, { reason: 'denied', detail: 'paused' }],
   [409, { refusal: 'busy' }, { reason: 'denied', detail: 'not-started' }],
   [409, {}, { reason: 'denied', detail: 'not-started' }],
   [400, {}, { reason: 'protocol' }],

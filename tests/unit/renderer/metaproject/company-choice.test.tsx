@@ -71,7 +71,7 @@ it('waits for a company in the assignment editor and sends the chosen one', asyn
   await ui.choose('c-2');
   await ui.click('Create project and save assignment');
   expect(ui.sent()).toEqual([{ ...context, name: 'Billing', company: 'c-2' }]);
-  expect(ui.node.querySelector('[role=alert]')?.textContent).toContain('plan has ended');
+  expect(ui.node.querySelector('[role=alert]')?.textContent).toContain('Nothing can be changed in this company at the moment.');
 });
 
 it.each([[[]], [[north]]])('does not ask when there is nothing to choose: %j', async (companies) => {
@@ -100,7 +100,7 @@ it('asks in the prompt above the workspace', async () => {
   await ui.choose('c-1');
   await ui.click('Create and link');
   expect(ui.sent()).toEqual([{ ...context, name: 'seven', company: 'c-1' }]);
-  expect(ui.node.querySelector('[role=alert]')?.textContent).toContain('plan has ended');
+  expect(ui.node.querySelector('[role=alert]')?.textContent).toContain('Nothing can be changed in this company at the moment.');
 });
 
 it('asks before a new local folder is created', async () => {

@@ -108,7 +108,7 @@ export class NextTickets implements TicketClient {
 function whyNotStarted(reply: WebReply): MetaprojectDetail | undefined {
   const word = refusalOf(reply);
   if (reply.status === 403 && word === 'rights') return 'no-right';
-  if (reply.status === 409) return word === 'paused' ? 'work-paused' : 'not-started';
+  if (reply.status === 409) return word === 'paused' ? 'paused' : 'not-started';
   return undefined;
 }
 
