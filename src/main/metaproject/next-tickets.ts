@@ -84,7 +84,7 @@ export class NextTickets implements TicketClient {
     });
   }
 
-  /** For questions a server with tickets always answers, be it with an empty list. A 404 then means that it has none. */
+  /** For questions a server with tickets answers even when it finds nothing. If the first answer is a 404, it has none. */
   private async ask<T>(query: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
     if (this.offered === false) throw new WebFailure('unavailable');
     try {
@@ -92,7 +92,7 @@ export class NextTickets implements TicketClient {
       this.offered = true;
       return answer;
     } catch (error) {
-      if (!(error instanceof WebFailure) || error.reason !== 'not-found') throw error;
+      if (this.offered || !(error instanceof WebFailure) || error.reason !== 'not-found') throw error;
       this.offered = false;
       throw new WebFailure('unavailable');
     }

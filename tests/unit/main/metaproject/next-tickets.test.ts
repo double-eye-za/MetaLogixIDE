@@ -75,6 +75,15 @@ it('leaves a server without tickets alone once it has shown that', async () => {
   expect(rejected).not.toHaveBeenCalled();
 });
 
+it('does not give up a server that has shown tickets because of one missing list', async () => {
+  const { tickets, answers } = setup({ [byKeys('BIL-7')]: found(['BIL-7', ticket('BIL-7')]), [mine]: json(200, { tickets: [] }), [`${mine}&project=${uid}`]: missing });
+  await tickets.find(['BIL-7'], uid);
+  await expect(tickets.list(uid)).rejects.toMatchObject({ reason: 'not-found' });
+  await expect(tickets.find(['BIL-7'], uid)).resolves.toHaveLength(1);
+  answers[`${mine}&project=${uid}`] = json(200, { tickets: [ticket('BIL-7')] });
+  await expect(tickets.list(uid)).resolves.toMatchObject({ here: [{ key: 'BIL-7' }] });
+});
+
 it('tells from the own list whether there are tickets when no branch names one, and asks for that once', async () => {
   const { tickets, asked } = setup({ [byKeys('BIL-7')]: found() });
   await expect(tickets.find([], uid)).resolves.toEqual([]);
