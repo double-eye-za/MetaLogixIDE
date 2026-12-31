@@ -58,7 +58,10 @@ function sessionTransport(origin: MetaprojectOrigin, jars: WeakMap<SessionTransp
   const request = chromiumRequest(jar, origin);
   const transport: SessionTransport = {
     authenticate: (credentials, signal) => authenticateWeb(origin, request, credentials, signal),
-    client: ({ actor, ...options }) => new MetaprojectClient({ ...options, origin, request, jar, userId: actor.id }),
+    client: ({ actor, ...options }) => {
+      if (actor.id === null) throw new WebFailure('protocol');
+      return new MetaprojectClient({ ...options, origin, request, jar, userId: actor.id });
+    },
     async retire(logout) {
       try { if (logout) await request({ path: '/auth/logout', signal: AbortSignal.timeout(2500) }); }
       finally { await Promise.allSettled([jar.clearStorageData(), jar.clearCache(), jar.closeAllConnections()]); }
@@ -145,6 +148,7 @@ type Binder = ReturnType<typeof bindOwner>;
 function registerSessionHandlers({ raw, result }: Binder, session: SessionService): void {
   raw('metaproject:session-status', requests['metaproject:session-status'], () => session.snapshot());
   result('metaproject:session-login', requests['metaproject:session-login'], input => session.login(input));
+  result('metaproject:session-code', requests['metaproject:session-code'], input => session.confirmCode(input));
   raw('metaproject:session-cancel', requests['metaproject:session-cancel'], ({ attemptId }) => session.cancel(attemptId));
   result('metaproject:session-retry', requests['metaproject:session-retry'], input => session.retry(input.epoch));
   result('metaproject:session-logout', requests['metaproject:session-logout'], input => session.logout(input.epoch));

@@ -1,7 +1,7 @@
 /** Profile-authorized, origin-bound Keychain grants; legacy credentials are never read. */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { accountId, parseMetaprojectOrigin, type MetaprojectOrigin, type PersistenceWarning } from '@shared/metaproject-contract';
+import { accountId, accountUid, parseMetaprojectOrigin, type MetaprojectOrigin, type PersistenceWarning } from '@shared/metaproject-contract';
 import { decodeStoredSecret, encodeStoredSecret } from '@main/credential-encoding';
 import type { MetaprojectKeyring } from './ipc-handlers';
 import type { Credentials } from './web-session';
@@ -10,7 +10,7 @@ const service = 'metaIDE.metaproject.web.v1';
 const legacyService = 'metaIDE.metaproject';
 const keyringDeadlineMs = 3_000;
 const timeout = Symbol('keyring deadline');
-const grantSchema = z.object({ grantId: z.uuid(), origin: z.string(), actorId: accountId });
+const grantSchema = z.object({ grantId: z.uuid(), origin: z.string(), actorId: z.union([accountId, accountUid]) });
 const secretSchema = grantSchema.extend({ username: z.string().trim().min(1).max(254), password: z.string().min(1).max(256) });
 export type RememberedGrant = Omit<z.output<typeof grantSchema>, 'origin'> & { readonly origin: MetaprojectOrigin };
 export type GrantSave = { remembered: true } | { remembered: false; warning?: PersistenceWarning };

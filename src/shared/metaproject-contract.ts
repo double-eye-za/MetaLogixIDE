@@ -5,6 +5,8 @@ export const remoteProjectId = z.number().int().positive().brand<'MetaprojectPro
 export const accountId = z.number().int().positive().brand<'MetaprojectAccountId'>();
 /** The new server names projects by text. Its form can't be mistaken for one of today's numbers. */
 export const remoteProjectUid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/).brand<'MetaprojectProjectUid'>();
+/** Whatever text the new server names a person by. It is only ever compared. */
+export const accountUid = z.string().min(1).max(128).brand<'MetaprojectAccountUid'>();
 const remoteProjectRef = z.union([remoteProjectId, remoteProjectUid]);
 export const epoch = z.number().int().nonnegative();
 const token = z.uuid();
@@ -16,8 +18,9 @@ type RemoteProjectId = z.output<typeof remoteProjectId>;
 type RemoteProjectUid = z.output<typeof remoteProjectUid>;
 type RemoteProjectRef = z.output<typeof remoteProjectRef>;
 type AccountId = z.output<typeof accountId>;
+type AccountUid = z.output<typeof accountUid>;
 type Origin = string & { readonly __brand: 'MetaprojectOrigin' };
-export type { LocalProjectId, RemoteProjectId, RemoteProjectUid, RemoteProjectRef, AccountId, Origin as MetaprojectOrigin };
+export type { LocalProjectId, RemoteProjectId, RemoteProjectUid, RemoteProjectRef, AccountId, AccountUid, Origin as MetaprojectOrigin };
 
 function parseServiceAuthority(input: unknown): { url: URL; authority: string } | null {
   const parsed = originInput.safeParse(input);
@@ -54,7 +57,9 @@ export const metaprojectActor = z.object({
   username: z.string().min(1).max(254),
   display_name: z.string().max(254).nullish(),
 });
-export type MetaprojectActor = z.output<typeof metaprojectActor>;
+export type MetaprojectActor =
+  | (z.output<typeof metaprojectActor> & { readonly uid?: undefined })
+  | { readonly id: null; readonly uid: AccountUid; readonly username: string; readonly display_name?: string };
 /** A number or a text id, never both: whatever needs a number can't be handed a text by mistake. */
 export type MetaprojectRemoteProject =
   | (z.output<typeof metaprojectRemoteProject> & { readonly uid?: undefined; readonly company?: undefined })
@@ -68,14 +73,17 @@ export type MetaprojectFailure =
   | 'denied' | 'not-found' | 'network' | 'throttled' | 'protocol' | 'stale'
   | 'conflict' | 'invalid-file' | 'unavailable' | 'origin-mismatch';
 export type PersistenceWarning = 'not-remembered' | 'keychain-not-cleared' | 'forget-incomplete';
+/** What a person can do about a failure whose reason alone is too broad. */
+export type MetaprojectDetail = 'use-email' | 'password-only' | 'unconfirmed-email' | 'wrong-code';
+
 export type MetaprojectResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: MetaprojectFailure };
+  | { readonly ok: false; readonly reason: MetaprojectFailure; readonly detail?: MetaprojectDetail };
 
 type SessionScope = { readonly epoch: number; readonly configuredOrigin: string; readonly origin: Origin | null };
 export type MetaprojectSessionSnapshot = SessionScope & (
-  | { readonly phase: 'signed-out'; readonly reason?: MetaprojectFailure; readonly retryRestore?: boolean; readonly warning?: PersistenceWarning }
-  | { readonly phase: 'restoring' | 'signing-in'; readonly attemptId: string }
+  | { readonly phase: 'signed-out'; readonly reason?: MetaprojectFailure; readonly detail?: MetaprojectDetail; readonly retryRestore?: boolean; readonly warning?: PersistenceWarning }
+  | { readonly phase: 'restoring' | 'signing-in' | 'needs-code'; readonly attemptId: string }
   | { readonly phase: 'signed-in'; readonly actor: MetaprojectActor; readonly connected: boolean; readonly remembered: boolean; readonly warning?: PersistenceWarning }
 );
 
@@ -103,6 +111,7 @@ const rect = z.strictObject({ x: z.number(), y: z.number(), width: z.number().no
 export const metaprojectRequests = {
   'metaproject:session-status': z.undefined(),
   'metaproject:session-login': z.strictObject({ attemptId: token, epoch, username: z.string().trim().min(1).max(254), password: z.string().min(1).max(256), remember: z.boolean() }),
+  'metaproject:session-code': z.strictObject({ attemptId: token, epoch, code: z.string().trim().min(1).max(64) }),
   'metaproject:session-cancel': z.strictObject({ attemptId: token }),
   'metaproject:session-retry': z.strictObject({ epoch }),
   'metaproject:session-logout': z.strictObject({ epoch }),
@@ -133,6 +142,7 @@ export type AssignmentCreateOutcome =
 interface Responses {
   'metaproject:session-status': MetaprojectSessionSnapshot;
   'metaproject:session-login': MetaprojectResult<MetaprojectSessionSnapshot>;
+  'metaproject:session-code': MetaprojectResult<MetaprojectSessionSnapshot>;
   'metaproject:session-cancel': MetaprojectSessionSnapshot;
   'metaproject:session-retry': MetaprojectResult<MetaprojectSessionSnapshot>;
   'metaproject:session-logout': MetaprojectResult<MetaprojectSessionSnapshot>;
