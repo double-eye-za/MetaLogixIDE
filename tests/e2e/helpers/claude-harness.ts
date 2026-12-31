@@ -102,6 +102,7 @@ export async function launch(projectNames: string[]): Promise<Harness> {
     await win.evaluate(async (path: string) => {
       await (window as unknown as { api: Api }).api.invoke('roots:add', { path });
     }, demoRoot);
+    await putOffSignIn(win);
     return {
       app, win, isolatedHome, demoRoot, shimPath,
       cleanup: () => {
@@ -110,6 +111,18 @@ export async function launch(projectNames: string[]): Promise<Harness> {
       },
     };
   });
+}
+
+/**
+ * A new profile is signed out and has a service origin by default, so the app
+ * asks for the Metaproject sign-in at every launch. It covers everything else
+ * until it is answered. These journeys have no account: put it off, like a
+ * person who only wants a terminal.
+ */
+export async function putOffSignIn(win: Page): Promise<void> {
+  const prompt = win.getByRole('dialog', { name: 'Sign in to Metaproject' });
+  await prompt.getByRole('button', { name: 'Not now', exact: true }).click({ timeout: 15_000 });
+  await expect(prompt).toHaveCount(0);
 }
 
 /* ───────────────────────── launch teardown guard ───────────────────────── */

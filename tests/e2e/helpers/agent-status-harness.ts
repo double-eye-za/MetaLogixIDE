@@ -22,6 +22,7 @@ import {
   guardedLaunch,
   projectId,
   openProject,
+  putOffSignIn,
   sendLine,
   waitForShell,
   type Api,
@@ -112,6 +113,7 @@ export async function launchStatus(
       const appWindow = window as unknown as { api: Api };
       await appWindow.api.invoke('roots:add', { path });
     }, root);
+    await putOffSignIn(win);
     return {
       app,
       win,
