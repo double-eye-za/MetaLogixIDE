@@ -3,10 +3,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@renderer/api';
 import type { AssignmentCreateOutcome, MetaprojectAssignment, MetaprojectRemoteProject, MetaprojectResult } from '@shared/metaproject-contract';
 import { projectNumber, projectRef } from '@shared/metaproject-ref';
+import { failureText } from './failure-text';
 import { assignmentReloadCopy, failureCopy } from './messages';
 import { useMetaprojectSession } from './session';
 
-export type AssignmentChoice = { kind: 'link'; remoteId: number | string } | { kind: 'create'; name: string };
+export type AssignmentChoice = { kind: 'link'; remoteId: number | string } | { kind: 'create'; name: string; company?: string };
 type Change = { kind: 'remove' } | (AssignmentChoice & { epoch: number });
 type Outcome = MetaprojectResult<AssignmentCreateOutcome>;
 type Intent = { current: () => boolean; apply: (project: MetaprojectAssignment, change: Change) => Promise<Outcome> };
@@ -49,7 +50,7 @@ async function apply(project: MetaprojectAssignment, change: Change, ticket: Tic
   try {
     if (change.kind === 'remove') return await api.invoke('metaproject:assignment-remove', context);
     if (change.kind === 'link') return await api.invoke('metaproject:assignment-save', { ...context, epoch: change.epoch, remoteId: change.remoteId });
-    return await api.invoke('metaproject:assignment-create', { ...context, epoch: change.epoch, name: change.name });
+    return await api.invoke('metaproject:assignment-create', { ...context, epoch: change.epoch, name: change.name, ...(change.company ? { company: change.company } : {}) });
   } catch { return { ok: false, reason: 'unavailable' }; }
   finally { ticket.sent = false; }
 }
@@ -65,7 +66,7 @@ export function createdName(project: MetaprojectRemoteProject): string {
 }
 
 function resolve(result: Outcome, removed: boolean): Resolution {
-  if (!result.ok) return { feedback: { text: failureCopy[result.reason], error: true } };
+  if (!result.ok) return { feedback: { text: failureText(result), error: true } };
   const { value } = result;
   if (value.kind === 'created-not-assigned') return { partial: value.project, feedback: {
     text: `Created ${createdName(value.project)} but did not assign the folder. ${failureCopy[value.reason]} Link the existing project instead of creating it again.`, error: true,

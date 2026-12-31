@@ -1,4 +1,5 @@
 import { AssignmentChoices } from '@renderer/metaproject/AssignmentPanel';
+import { CompanyChoice } from '@renderer/metaproject/CompanyChoice';
 import { folderFromUrl, useNewProject } from '@renderer/metaproject/useNewProject';
 import { AccountStatus, SignedInPersistenceWarning } from '@renderer/metaproject/session';
 import type { Project, Root } from '@shared/types';
@@ -147,7 +148,7 @@ function RootField({ roots, local: { rootId, update } }: { roots: Root[]; local:
 }
 
 function WiringFields({ wiring, effectiveName }: { wiring: Form['wiring']; effectiveName: string }) {
-  const { signedIn, mode, name, selected, choices, retryList, update, onSignIn } = wiring;
+  const { signedIn, mode, name, selected, company, choices, retryList, update, onSignIn } = wiring;
   return <div className="space-y-2 pt-2 border-t border-[--border]">
               <div className="text-[10px] uppercase tracking-wider font-semibold text-[--modal-text-muted]">Metaproject board</div>
               {signedIn ? <><SignedInPersistenceWarning /><div className="flex flex-wrap items-center gap-3 text-xs">
@@ -158,7 +159,7 @@ function WiringFields({ wiring, effectiveName }: { wiring: Form['wiring']; effec
               {mode === 'link' && <AssignmentChoices choices={choices} onRetry={retryList} selected={selected}
                 onSelect={(remoteId) => update({ remoteId })} />}
               {mode === 'create' && (
-                <div>
+                <div className="space-y-2 text-sm">
                   <input
                     aria-label="New Metaproject project name" maxLength={255}
                     value={name}
@@ -167,6 +168,7 @@ function WiringFields({ wiring, effectiveName }: { wiring: Form['wiring']; effec
                     className="w-full bg-[--panel] text-[--text] border border-[--border] rounded-md px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-[--accent]/60"
                     data-testid="mp-create-name"
                   />
+                  <CompanyChoice choice={company} />
                 </div>
               )}
               {mode !== 'none' && (

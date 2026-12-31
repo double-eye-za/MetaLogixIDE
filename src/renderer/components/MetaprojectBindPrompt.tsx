@@ -25,6 +25,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@renderer/api';
 import { useAssignment } from '@renderer/metaproject/useAssignment';
 import { useAssignmentOperation } from '@renderer/metaproject/assignment-operations';
+import { CompanyChoice, useCompanyChoice } from '@renderer/metaproject/CompanyChoice';
+import { failureText } from '@renderer/metaproject/failure-text';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 import { Tooltip } from './Tooltip';
 import { XIcon } from './shell-icons';
@@ -56,6 +58,7 @@ function MountedPrompt({ projectId, onOpenProjectSettings }: { projectId: number
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const op = useAssignmentOperation(projectId);
+  const company = useCompanyChoice(mode === 'creating');
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
 
@@ -103,9 +106,9 @@ function MountedPrompt({ projectId, onOpenProjectSettings }: { projectId: number
     setError(null);
     await op.run(async ({ apply }) => {
       if (!assignment || !('revision' in assignment)) return;
-      const result = await apply(assignment, { kind: 'create', epoch: snapshot.epoch, name: trimmed });
+      const result = await apply(assignment, { kind: 'create', epoch: snapshot.epoch, name: trimmed, company: company.company });
       if (!result.ok) {
-        setError(failureMessage(result.reason));
+        setError(result.detail ? failureText(result) : failureMessage(result.reason));
         return;
       }
       // `assignment-changed` fires from the main side and `useAssignment`
@@ -114,7 +117,7 @@ function MountedPrompt({ projectId, onOpenProjectSettings }: { projectId: number
       reload();
       setMode('idle');
     });
-  }, [signedIn, snapshot, name, op, assignment, reload]);
+  }, [signedIn, snapshot, name, company.company, op, assignment, reload]);
 
   if (!visible) return null;
 
@@ -140,7 +143,7 @@ function MountedPrompt({ projectId, onOpenProjectSettings }: { projectId: number
             />
             <button
               onClick={create}
-              disabled={op.busy || !name.trim()}
+              disabled={op.busy || !name.trim() || !company.ready}
               className="text-[11px] px-2 py-1 rounded-md border border-[color:var(--accent)]/40 text-[color:var(--accent)] hover:bg-[--accent-soft] disabled:opacity-50"
               data-testid="metaproject-bind-prompt-create-confirm"
             >
@@ -154,6 +157,7 @@ function MountedPrompt({ projectId, onOpenProjectSettings }: { projectId: number
             </button>
           </div>
         )}
+        {mode === 'creating' && <div className="mt-2"><CompanyChoice choice={company} disabled={op.busy} /></div>}
         {error && <div role="alert" className="mt-1 text-[11px] text-[--hue-orange-soft-text]">{error}</div>}
       </div>
       {mode === 'idle' && (

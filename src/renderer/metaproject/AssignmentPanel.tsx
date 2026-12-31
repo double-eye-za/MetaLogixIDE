@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import type { MetaprojectAssignment, MetaprojectRemoteProject } from '@shared/metaproject-contract';
 import { projectNumber, projectRef, remoteRef } from '@shared/metaproject-ref';
+import { CompanyChoice, useCompanyChoice } from './CompanyChoice';
 import { failureCopy, mpButton, mpInput } from './messages';
 import { AccountStatus, SignedInPersistenceWarning, useMetaprojectSession, useSignInIntent } from './session';
 import { useAssignment, useAssignmentChoices, type Load } from './useAssignment';
@@ -73,6 +74,7 @@ function AssignmentActions({ editor, disabled, allowCreate }: ActionsProps) {
   const { context, activeMode, signedIn, partial, selected, select, changeMode, mutate } = editor;
   const [name, setName] = useState('');
   const { state: choices, reload: retryList } = useAssignmentChoices(activeMode === 'link');
+  const company = useCompanyChoice(activeMode === 'create');
   const selectedChoice = choices.kind === 'loaded' && choices.value.some((p) => projectRef(p) === selected);
   return <>
       <div className="flex flex-wrap gap-2">
@@ -87,8 +89,9 @@ function AssignmentActions({ editor, disabled, allowCreate }: ActionsProps) {
       </div>}
       {signedIn && activeMode === 'create' && <div className="space-y-2">
         <label className="block">New Metaproject project name<input className={mpInput} value={name} maxLength={255} disabled={disabled} onChange={(e) => setName(e.target.value)} /></label>
+        <CompanyChoice choice={company} disabled={disabled} />
         {context.kind !== 'unlinked' && <p>This replaces the current assignment for {context.localName}.</p>}
-        <button type="button" className={mpButton} disabled={disabled || !name.trim()} onClick={() => void mutate({ kind: 'create', name: name.trim() })}>Create project and save assignment</button>
+        <button type="button" className={mpButton} disabled={disabled || !name.trim() || !company.ready} onClick={() => void mutate({ kind: 'create', name: name.trim(), company: company.company })}>Create project and save assignment</button>
       </div>}
       {activeMode === 'remove' && <div className="space-y-2"><p>Remove the assignment for {context.localName}? This only changes the local folder.</p><button type="button" className={mpButton} disabled={disabled} onClick={() => void mutate({ kind: 'remove' })}>Confirm removal</button></div>}
       {activeMode !== 'none' && <button type="button" className={mpButton} onClick={() => changeMode('none')}>Cancel assignment change</button>}

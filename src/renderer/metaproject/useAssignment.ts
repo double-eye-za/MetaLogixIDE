@@ -7,7 +7,7 @@ import { useMetaprojectSession } from './session';
 export type Load<T> = { kind: 'loading' } | { kind: 'error'; reason: MetaprojectFailure } | { kind: 'loaded'; value: T };
 const loading = { kind: 'loading' } as const;
 
-function useLoad<T>(scope: string | null, load: () => Promise<Load<T>>) {
+export function useLoad<T>(scope: string | null, load: () => Promise<Load<T>>) {
   const [state, setState] = useState<{ scope: string; cleared: number; result: Load<T> }>();
   const [request, setRequest] = useState({ generation: 0, cleared: 0 });
   const revision = useRef(0);
