@@ -273,6 +273,8 @@ export class SessionService {
       actor, signal: attempt.controller.signal,
       changed: connected => {
         if (this.live?.epoch === epoch && this.state.phase === 'signed-in') this.set({ ...this.state, connected });
+        // A server restarts when it is updated, and may come back with Chat or without it.
+        if (connected) void this.askForChat(epoch);
       },
       rejected: () => this.expire(epoch),
       forward: (event, payload) => { if (this.live?.epoch === epoch) this.options.chat(epoch, event, payload); },
@@ -283,7 +285,17 @@ export class SessionService {
     this.renewing = false;
     this.set({ ...this.scope(), phase: 'signed-in', actor, remembered, connected: false, ...(client.chat === false ? { chat: false } : {}), ...(warning ? { warning } : {}) });
     client.start();
+    void this.askForChat(epoch);
     return ok(this.state);
+  }
+
+  /** Without Chat nothing in the IDE should ask for channels, and nothing should look broken. */
+  private async askForChat(epoch: number): Promise<void> {
+    if (this.live?.epoch !== epoch) return;
+    const chat = await this.live.client.hasChat?.();
+    if (chat === undefined || this.live?.epoch !== epoch || this.state.phase !== 'signed-in') return;
+    const { chat: known, ...state } = this.state;
+    if (chat !== (known !== false)) this.set(chat ? state : { ...state, chat: false });
   }
 
   private grantFor(origin: MetaprojectOrigin): RememberedGrant | null {

@@ -229,6 +229,11 @@ export class MetaprojectClient {
   }
   /** Read workspace or scoped Chat channels. */
   async listAllChannels(scope: 'all' | 'global' | number): Promise<z.output<typeof channels>['channels']> { return (await this.read(`/api/chat/channels/?scope=${scope}`, channels)).channels; }
+  /** Only a clear "not found" says that the server runs without Chat. Trouble on the way says nothing about it. */
+  async hasChat(): Promise<boolean> {
+    try { await this.listAllChannels('global'); return true; }
+    catch (error) { return !(error instanceof WebFailure && error.reason === 'not-found'); }
+  }
   /** Read Chat channels belonging to a remote project. */
   async listChannels(projectId: number): Promise<Array<z.output<typeof channel> & { project_id: number }>> {
     return (await this.read(`/api/projects/${projectId}/chat/channels/`, channels)).channels.map(item => ({ ...item, project_id: item.project_id ?? projectId }));

@@ -3,7 +3,7 @@ import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import { AccountStatus, useMetaprojectSession, useSignInIntent } from '@renderer/metaproject/session';
 import { AssignmentPanel } from '@renderer/metaproject/AssignmentPanel';
 import { ModalFrame } from '@renderer/components/ModalFrame';
-import { mpButton, mpInput, persistenceCopy } from '@renderer/metaproject/messages';
+import { mpButton, mpInput, noChatCopy, persistenceCopy } from '@renderer/metaproject/messages';
 import type { Load } from '@renderer/metaproject/useAssignment';
 import { useChatComposer, useChatHistory, useChatState, useCurrentChat, useMessageEdit, type Attachment, type Channel, type ChatScope, type ChatSendScope, type Message as Msg, type SignedIn } from '@renderer/metaproject/chat-state';
 import { useChatUnread } from '@renderer/metaproject/chat-unread';
@@ -40,7 +40,18 @@ export function ChatTab({ projectId, assignment, compact = false, onDismiss, ope
       <AccountStatus onSignIn={() => signIn('Open Chat', () => setDeferredProject(null), () => setDeferredProject(projectId))} />}
     {onDismiss && <button className={mpButton} onClick={onDismiss}>Close Chat</button>}
   </div>;
+  if (snapshot.chat === false) return <NoChat onDismiss={onDismiss} />;
   return <ActiveChat key={`${snapshot.epoch}:${projectId}:${linked?.revision ?? ''}`} status={snapshot} projectId={projectId} numericMpId={linked?.remoteId ?? null} compact={compact} openChannelId={openChannelId} onChannelOpened={onChannelOpened} />;
+}
+
+/** Not an error and nothing to retry: metaIDE asks again whenever it connects. */
+function NoChat({ onDismiss }: { onDismiss?: () => void }) {
+  return <div role="status" className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[--text-muted]">
+    <div className="w-10 h-10 rounded-full bg-[--panel-strong] border border-[--border] flex items-center justify-center"><EmptyChannelIcon /></div>
+    <p className="font-medium text-[--text]">{noChatCopy.title}</p>
+    <p>{noChatCopy.agents}</p>
+    {onDismiss && <button className={mpButton} onClick={onDismiss}>Close Chat</button>}
+  </div>;
 }
 
 interface ActiveProps { status: SignedIn; projectId: number; numericMpId: number | null; compact: boolean; openChannelId?: number | null; onChannelOpened?: () => void }

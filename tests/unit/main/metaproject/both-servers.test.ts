@@ -18,7 +18,7 @@ interface Answer { status: number; type?: string; body?: unknown; location?: str
 type Server = (asked: Asked) => Answer | 'offline';
 
 /** Today's server: a token on the sign-in page, numbers, and a redirect for everybody it doesn't know. */
-function classic(): Server {
+function classic(chat = () => true): Server {
   const known = new WeakSet<object>();
   return ({ method, path, headers, jar }) => {
     if (path === '/auth/login' && method === 'GET') return { status: 200, type: 'text/html', body: '<meta name="csrf-token" content="token">' };
@@ -30,7 +30,7 @@ function classic(): Server {
     if (!known.has(jar)) return { status: 302, location: `/auth/login?next=${encodeURIComponent(path)}` };
     if (path === '/auth/logout') { known.delete(jar); return { status: 302, location: '/' }; }
     if (path === '/api/projects') return { status: 200, body: { success: true, projects: [{ id: 27, name: 'Billing' }] } };
-    if (path.startsWith('/api/chat/channels/')) return { status: 200, body: { success: true, channels: [] } };
+    if (path.startsWith('/api/chat/channels/') && chat()) return { status: 200, body: { success: true, channels: [] } };
     return { status: 404, body: { success: false } };
   };
 }
@@ -112,7 +112,7 @@ function setup(first: Server) {
 it('works with the current server as before, after one question it has no answer to', async () => {
   const ide = setup(classic());
   await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', actor: { id: 3, username: 'nora' } } });
-  expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /auth/login', 'POST /auth/login', 'GET /api/projects']);
+  expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /auth/login', 'POST /auth/login', 'GET /api/projects', 'GET /api/chat/channels/?scope=global']);
   expect(ide.asked[2]?.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': 'token', Referer: `${origin}/auth/login`, Origin: origin });
   await vi.waitFor(() => expect(socket.io).toHaveBeenCalledOnce());
   expect(await ide.status()).not.toHaveProperty('chat');
@@ -127,6 +127,31 @@ it('works with the current server as before, after one question it has no answer
   expect(ide.asked).toHaveLength(before);
   await ide.call('metaproject:session-logout', { epoch });
   expect(ide.paths().at(-1)).toBe('GET /auth/logout');
+  ide.lifecycle.dispose();
+});
+
+it('notices that the current server runs without chat, and that it has it again after a restart', async () => {
+  let chat = false;
+  const ide = setup(classic(() => chat));
+  await ide.login();
+  await vi.waitFor(async () => expect(await ide.status()).toMatchObject({ phase: 'signed-in', chat: false }));
+  await vi.waitFor(() => expect(socket.io).toHaveBeenCalledOnce());
+  chat = true;
+  const live = socket.io.mock.results[0]!.value as EventEmitter & { connected: boolean };
+  live.connected = true;
+  live.emit('connected', { status: 'success', user_id: 3 });
+  await vi.waitFor(async () => expect(await ide.status()).not.toHaveProperty('chat'));
+  expect(await ide.status()).toMatchObject({ phase: 'signed-in', connected: true });
+  ide.lifecycle.dispose();
+});
+
+it('takes trouble with the channels for trouble, not for a server without chat', async () => {
+  const usual = classic();
+  const ide = setup(asked => asked.path.startsWith('/api/chat/') ? { status: 503, body: {} } : usual(asked));
+  await ide.login();
+  await vi.waitFor(() => expect(ide.paths()).toContain('GET /api/chat/channels/?scope=global'));
+  await new Promise(done => { setTimeout(done, 20); });
+  expect(await ide.status()).not.toHaveProperty('chat');
   ide.lifecycle.dispose();
 });
 

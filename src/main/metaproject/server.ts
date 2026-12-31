@@ -23,6 +23,8 @@ export interface ProjectClient {
   readonly tickets?: TicketClient;
   /** Says so where the server has no Chat, so that nothing in the IDE offers it. */
   readonly chat?: false;
+  /** Asks a server that can run with or without Chat which it is at the moment. */
+  hasChat?(): Promise<boolean>;
   /** How the board page of this server behaves, unless it is today's. */
   readonly board?: BoardRules;
 }

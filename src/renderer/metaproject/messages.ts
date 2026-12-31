@@ -25,6 +25,12 @@ export const persistenceCopy: Record<PersistenceWarning, string> = {
   'forget-incomplete': 'Signed out locally, but could not clear remembered sign-in. Retry sign-out.',
 };
 
+/** Shown in place of the channels on a server that runs without Chat. */
+export const noChatCopy = {
+  title: 'There is no team chat on this server at the moment.',
+  agents: 'The chat with your agents works as before.',
+};
+
 export const assignmentReloadCopy = 'The assignment change was written to disk, but could not be confirmed. Reload the assignment before making more changes.';
 
 export const mpButton = 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 rounded-md border border-[--border] bg-[--surface-active] px-2.5 py-1.5 text-xs text-[--text] hover:bg-[--panel-strong] focus-visible:ring-2 focus-visible:ring-[--accent] disabled:opacity-50';
