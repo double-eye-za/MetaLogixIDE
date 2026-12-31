@@ -27,21 +27,24 @@ export function useTickets(folder: LinkedFolder | null, keys: readonly string[] 
   const epoch = snapshot?.phase === 'signed-in' ? snapshot.epoch : null;
   const projectId = folder?.projectId ?? null;
   const asked = keys && [...new Set(keys)].slice(0, MOST).join(' ');
-  const scope = projectId === null || epoch === null || asked === null ? null : `${epoch}:${projectId}:${folder?.revision}:${asked}`;
-  const last = useRef<{ scope: string; tickets: Tickets } | null>(null);
+  const place = projectId === null || epoch === null ? null : `${epoch}:${projectId}:${folder?.revision}`;
+  const scope = place === null || asked === null ? null : `${place}:${asked}`;
+  const last = useRef<{ place: string; tickets: Tickets } | null>(null);
   const load = useCallback(async (): Promise<Load<Tickets>> => {
-    if (scope === null || projectId === null || epoch === null) return { kind: 'loading' };
+    if (place === null || projectId === null || epoch === null) return { kind: 'loading' };
     const result = await api.invoke('metaproject:tickets-find', { projectId, epoch, keys: asked ? asked.split(' ') : [] });
     if (result.ok) {
       const tickets = new Map(result.value.map((found) => [found.asked, found.ticket]));
-      last.current = { scope, tickets };
+      last.current = { place, tickets };
       return { kind: 'loaded', value: tickets };
     }
     // A computer that just woke up has no network yet. What was true a moment ago is the better answer then.
     const outOfReach = result.reason === 'network' || result.reason === 'throttled';
-    return outOfReach && last.current?.scope === scope ? { kind: 'loaded', value: last.current.tickets } : { kind: 'error', reason: result.reason };
-  }, [scope, projectId, epoch, asked]);
+    return outOfReach && last.current?.place === place ? { kind: 'loaded', value: last.current.tickets } : { kind: 'error', reason: result.reason };
+  }, [place, projectId, epoch, asked]);
   const { state, refresh } = useLoad(scope, load);
-  const loaded = state.kind === 'loaded';
-  return { tickets: loaded ? state.value : none, offered: loaded, refresh };
+  // A list that grew by one branch keeps the titles it has until the answer is there.
+  const known = state.kind === 'loading' && last.current?.place === place ? last.current.tickets : null;
+  const tickets = state.kind === 'loaded' ? state.value : known;
+  return { tickets: tickets ?? none, offered: tickets !== null, refresh };
 }
