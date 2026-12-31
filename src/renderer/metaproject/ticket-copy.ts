@@ -14,10 +14,46 @@ export const TICKET_COPY = {
   linkCopied: 'Link copied',
   copyFailed: 'Could not copy',
   browserFailed: (key: string) => `Could not open ${key} in the browser`,
+
+  // Starting a branch
+  fromTicket: 'From a ticket',
+  fromTicketTip: 'Start a branch from a ticket',
+  dialogTitle: 'New branch from a ticket',
+  search: 'Find a ticket by number or title',
+  thisProject: 'This project',
+  otherProjects: 'Other projects',
+  loading: 'Loading…',
+  retry: 'Try again',
+  nothingOpen: 'You have no open tickets. Search to find any other one.',
+  nothingFound: (words: string) => `No ticket found for “${words}”.`,
+  chooseAnother: 'Choose another',
+  takenBy: (name: string) => `${name} has this ticket.`,
+  typeLabel: 'Type',
+  noType: 'None',
+  nameLabel: 'Branch name',
+  changesStay: 'Changes you have not committed stay in the folder you have open.',
+  folderLabel: 'Folder of the branch',
+  openAfter: 'Open the folder as a project',
+  move: 'Move the ticket to In progress',
+  cancel: 'Cancel',
+  create: 'Create branch',
+  creating: 'Creating…',
+  moved: (key: string, column: string) => `${key} is now in ${column}`,
+  notMoved: (key: string) => `The branch is ready, but ${key} was not moved`,
 } as const;
 
 export const TICKET_TESTIDS = {
   chip: 'ticket-chip',
+  fromTicket: 'ticket-branch-start',
+  dialog: 'ticket-branch-dialog',
+  search: 'ticket-search',
+  list: 'ticket-list',
+  branchType: 'ticket-branch-type',
+  branchName: 'ticket-branch-name',
+  branchFolder: 'ticket-branch-folder',
+  openAfter: 'ticket-branch-open',
+  move: 'ticket-branch-move',
+  branchSubmit: 'ticket-branch-submit',
 } as const;
 
 /** The general texts speak of projects and of signing in, which would be wrong for a ticket. */

@@ -1271,7 +1271,7 @@ function MainApp() {
                         />
                       )}
                       {activeView === 'git' && <GitPanel projectId={selected?.id ?? null} onOpenInDiff={openInDiff} onOpenProject={pick} />}
-                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} onHandOverBranch={(branchName) => { beforeOverlay(() => { setTransferBranch(branchName); setTransferOpen(true); }); }} />}
+                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} onOpenProject={pick} onHandOverBranch={(branchName) => { beforeOverlay(() => { setTransferBranch(branchName); setTransferOpen(true); }); }} />}
                       {activeView === 'tasks' && (
                         <TasksPanel
                           projectId={selected?.id ?? null}

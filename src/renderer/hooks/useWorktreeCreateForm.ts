@@ -38,14 +38,15 @@ export function defaultFolder(parent: string, branch: string): string {
 /**
  * State of the New worktree form for `projectId`: mode, branch name or chosen free branch, folder
  * (pre-filled from the branch under `list.defaultParent` until edited), Open as project, and the
- * name's validation error, which shows once the user has typed or submitted (`reveal`).
+ * name's validation error, which shows once the user has typed or submitted (`reveal`). `initial`
+ * is what a caller that already knows what the branch is for fills in first.
  */
-export function useWorktreeCreateForm(projectId: number, list: OkList): CreateForm {
+export function useWorktreeCreateForm(projectId: number, list: OkList, initial: { readonly name?: string; readonly openAfter?: boolean } = {}): CreateForm {
   const [mode, setMode] = useState<CreateMode>('new');
-  const [name, setNameState] = useState('');
+  const [name, setNameState] = useState(initial.name ?? '');
   const [chosen, setChosen] = useState<string | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
-  const [openAfter, setOpenAfter] = useState(false);
+  const [openAfter, setOpenAfter] = useState(initial.openAfter ?? false);
   const [shown, setShown] = useState(false);
   const free = useWorktreeFreeBranches(projectId);
 

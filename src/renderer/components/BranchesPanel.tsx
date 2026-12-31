@@ -7,7 +7,9 @@ import { useHandedOverBranches, type HandedOverBranch } from '@renderer/metaproj
 import { useAgentIntent, type IntentView } from '@renderer/hooks/useAgentIntent';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 import type { Load } from '@renderer/metaproject/useAssignment';
+import { TicketBranchStart } from '@renderer/metaproject/TicketBranchStart';
 import { linkedFolder, ticketKeyOf, useTickets, type LinkedFolder } from '@renderer/metaproject/useTickets';
+import type { Project } from '@shared/types';
 import type { BranchOption } from '@shared/worktree-types';
 
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
   assignment: Load<MetaprojectAssignment>;
   /** Fired when the user clicks a channel row; the host switches to the Chat view and activates this channel. */
   onOpenChannel: (channelId: number) => void;
+  /** Opens a folder as a project. With it, a branch can be started from a ticket. */
+  onOpenProject?: (project: Project) => unknown;
   /** Phase B hand-over: host opens the project-transfer dialog with the current project selected and this branch name remembered for the success toast. */
   onHandOverBranch?: (branchName: string) => void;
 }
@@ -29,14 +33,14 @@ interface Channel { id: number; project_id: number | null; name: string; is_priv
  * every chat channel visible to the signed-in user, grouped by scope. Click a channel to jump to
  * the Chat tab with that channel active.
  */
-export function BranchesPanel({ projectId, assignment, onOpenChannel, onHandOverBranch }: Props) {
+export function BranchesPanel({ projectId, assignment, onOpenChannel, onOpenProject, onHandOverBranch }: Props) {
   const linked = linkedFolder(assignment);
   const session = useOptionalMetaprojectSession();
   const actor = session?.snapshot?.phase === 'signed-in' ? session.snapshot.actor : null;
   const youInitials = actor ? initialsOf(actor.display_name || actor.username) : '';
   const youLabel = actor ? (actor.display_name || actor.username) : 'You';
   return <div className="h-full flex flex-col text-sm overflow-hidden">
-    <BranchesSection key={projectId} projectId={projectId} folder={linked} youInitials={youInitials} youLabel={youLabel} onHandOverBranch={onHandOverBranch} />
+    <BranchesSection key={projectId} projectId={projectId} folder={linked} youInitials={youInitials} youLabel={youLabel} onOpenProject={onOpenProject} onHandOverBranch={onHandOverBranch} />
     <ChannelsSection remoteProjectId={linked?.remoteId ?? null} onOpenChannel={onOpenChannel} />
     <DmsSection remoteProjectId={linked?.remoteId ?? null} />
   </div>;
@@ -66,7 +70,7 @@ function initialsOf(name: string): string {
   return ((first[0] ?? '') + (last[0] ?? '')).toUpperCase();
 }
 
-function BranchesSection({ projectId, folder, youInitials, youLabel, onHandOverBranch }: { projectId: number | null; folder: LinkedFolder | null; youInitials: string; youLabel: string; onHandOverBranch?: (branchName: string) => void }) {
+function BranchesSection({ projectId, folder, youInitials, youLabel, onOpenProject, onHandOverBranch }: { projectId: number | null; folder: LinkedFolder | null; youInitials: string; youLabel: string; onOpenProject?: (project: Project) => unknown; onHandOverBranch?: (branchName: string) => void }) {
   const handedOver = useHandedOverBranches(projectId);
   const resumeOwnership = handedOver.remove;
   const intents = useAgentIntent(projectId ?? -1);
@@ -76,7 +80,7 @@ function BranchesSection({ projectId, folder, youInitials, youLabel, onHandOverB
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const keyOf = useMemo(() => new Map(branches.map(({ name }) => [name, ticketKeyOf(name)])), [branches]);
-  const { tickets, refresh: refreshTickets } = useTickets(folder, branches.length ? [...keyOf.values()].filter((key) => key !== undefined) : null);
+  const { tickets, offered, refresh: refreshTickets } = useTickets(folder, branches.length ? [...keyOf.values()].filter((key) => key !== undefined) : null);
 
   useEffect(() => {
     if (projectId == null) { setLoading(false); setBranches([]); setStatus(null); setError(null); return; }
@@ -103,12 +107,16 @@ function BranchesSection({ projectId, folder, youInitials, youLabel, onHandOverB
   }, [projectId, refreshToken, refreshTickets]);
 
   if (projectId == null) return <div className="h-full flex items-center justify-center p-6 text-sm text-[--text-muted] text-center">Open a project to see its branches.</div>;
+  const reload = () => setRefreshToken((n) => n + 1);
 
   return <div className="flex flex-col shrink-0 max-h-[55%] border-b border-[--border]">
     <div className="px-3 py-2 flex items-center justify-between gap-2">
       <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Branches</span>
-      <button type="button" aria-label="Refresh branches" title="Refresh" onClick={() => setRefreshToken((n) => n + 1)}
-        className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-xs px-2 focus-visible:ring-2 focus-visible:ring-[--accent]">↻</button>
+      <div className="flex items-center gap-1">
+        {folder && offered && onOpenProject && <TicketBranchStart folder={folder} onCreated={reload} onOpenProject={onOpenProject} />}
+        <button type="button" aria-label="Refresh branches" title="Refresh" onClick={reload}
+          className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-xs px-2 focus-visible:ring-2 focus-visible:ring-[--accent]">↻</button>
+      </div>
     </div>
     {loading && <div className="px-3 py-3 text-[--text-muted] flex items-center gap-2"><span className="mp-spinner" aria-hidden /><span>Loading…</span></div>}
     {error && <div role="alert" className="mx-3 my-2 px-3 py-1.5 rounded-md text-xs bg-[--danger]/10 text-[--danger] border border-[--danger]/30">{error}</div>}

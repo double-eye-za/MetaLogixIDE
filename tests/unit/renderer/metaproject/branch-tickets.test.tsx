@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BranchesPanel } from '@renderer/components/BranchesPanel';
 import { ChatUnreadProvider } from '@renderer/metaproject/chat-unread';
 import { MetaprojectSessionProvider } from '@renderer/metaproject/session';
+import { TICKET_COPY, TICKET_TESTIDS } from '@renderer/metaproject/ticket-copy';
 import type { MetaprojectAssignment } from '@shared/metaproject-contract';
 
 const bridge = vi.hoisted(() => ({ invoke: vi.fn(), on: vi.fn(() => () => {}) }));
@@ -19,9 +20,9 @@ const asked = () => bridge.invoke.mock.calls.filter(([channel]) => channel === '
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const row = (name: string) => screen.getByTitle(name).closest('li');
 
-async function show(assignment: MetaprojectAssignment = linked) {
+async function show(assignment: MetaprojectAssignment = linked, onOpenProject: (() => void) | undefined = () => {}) {
   const ui = (projectId: number) => <MetaprojectSessionProvider><ChatUnreadProvider>
-    <BranchesPanel projectId={projectId} assignment={{ kind: 'loaded', value: { ...assignment, projectId } as MetaprojectAssignment }} onOpenChannel={() => {}} />
+    <BranchesPanel projectId={projectId} assignment={{ kind: 'loaded', value: { ...assignment, projectId } as MetaprojectAssignment }} onOpenChannel={() => {}} onOpenProject={onOpenProject} />
   </ChatUnreadProvider></MetaprojectSessionProvider>;
   const view = render(ui(7));
   await settle();
@@ -77,4 +78,22 @@ it.each(['unavailable', 'not-found', 'network'])('lists the branches as ever whe
 it('asks for nothing in a folder without a link', async () => {
   await show({ ...linked, kind: 'unlinked' } as unknown as MetaprojectAssignment);
   expect(asked()).toEqual([]);
+  expect(screen.queryByTestId(TICKET_TESTIDS.fromTicket)).toBeNull();
+});
+
+it('starts a branch from a ticket where the server has tickets, whatever the branches are called', async () => {
+  branches[7] = ['main'];
+  await show();
+  expect(asked().at(-1)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: TICKET_COPY.fromTicket }));
+  await settle();
+  expect(screen.getByRole('dialog', { name: TICKET_COPY.dialogTitle })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: TICKET_COPY.cancel }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('does not offer it on today\'s server', async () => {
+  find = () => ({ ok: false, reason: 'unavailable' });
+  await show();
+  expect(screen.queryByTestId(TICKET_TESTIDS.fromTicket)).toBeNull();
 });
