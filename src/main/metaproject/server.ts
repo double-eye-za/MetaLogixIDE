@@ -1,6 +1,7 @@
 /** The two servers metaIDE can work with, behind one interface. Nothing outside this file asks which one it is. */
 import type { Session } from 'electron';
 import type { MetaprojectCompany, MetaprojectOrigin, MetaprojectRemoteProject, RemoteProjectRef } from '@shared/metaproject-contract';
+import type { BoardRules } from './board-rules';
 import { MetaprojectClient, type CreateRemote } from './client';
 import { NextClient } from './next-client';
 import { authenticateNext } from './next-sign-in';
@@ -17,6 +18,8 @@ export interface ProjectClient {
   createProject(input: CreateRemote): Promise<MetaprojectRemoteProject>;
   /** The companies this person may create projects in, on a server that has companies. */
   companies?(): Promise<MetaprojectCompany[]>;
+  /** How the board page of this server behaves, unless it is today's. */
+  readonly board?: BoardRules;
 }
 
 export interface MetaprojectServer extends Pick<SessionTransport, 'authenticate' | 'client'> {

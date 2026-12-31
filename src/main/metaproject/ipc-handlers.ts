@@ -101,7 +101,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
       const owner = options.owner();
       const jar = jars.get(live.transport);
       if (!owner || owner.isDestroyed() || owner.id !== ownerId || !jar) throw new WebFailure('stale');
-      return createBoardGuest(owner, jar, live.origin, events);
+      return createBoardGuest(owner, jar, live.origin, events, live.client.board);
     },
     state: state => send('metaproject:board-state', state),
     candidate: candidate => send('metaproject:board-external-candidate', candidate),

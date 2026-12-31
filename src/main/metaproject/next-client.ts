@@ -1,6 +1,7 @@
 /** Projects on the new server. It has no chat, so nothing connects here and nothing retries. */
 import { z } from 'zod';
 import type { MetaprojectCompany, MetaprojectOrigin, MetaprojectRemoteProject, RemoteProjectRef } from '@shared/metaproject-contract';
+import { nextBoard } from './board-rules';
 import type { CreateRemote } from './client';
 import { nextProject, projectsPath, readOverview, type NextProject, type Overview } from './next-overview';
 import type { ProjectClient } from './server';
@@ -17,6 +18,8 @@ const created = z.object({ project: nextProject });
 const refusal = z.object({ refusal: z.string().max(64) });
 
 export class NextClient implements ProjectClient {
+  readonly board = nextBoard;
+
   constructor(private readonly options: NextClientOptions) {}
 
   start(): void { /* There is no live connection to open. */ }
@@ -37,7 +40,7 @@ export class NextClient implements ProjectClient {
     const [project] = matches;
     // Two projects with one number would make this a guess, and a wrong board is worse than none.
     if (!project || matches.length > 1) throw new WebFailure('not-found');
-    if (!/^\/(?!(?:api|auth|mcp|projects)\/)[\w-]+\/[\w-]+$/.test(project.address)) throw new WebFailure('protocol');
+    if (!this.board.isBoard(project.address)) throw new WebFailure('protocol');
     return project.address;
   }
 

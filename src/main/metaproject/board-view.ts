@@ -3,6 +3,7 @@ import { WebContentsView, type BrowserWindow, type Session, type WebContents } f
 import type { MetaprojectFailure, MetaprojectOrigin, MetaprojectResult } from '@shared/metaproject-contract';
 import { clampBoardBounds, type Bounds } from './board-controller';
 import { bindGuestNavigation, type GuestNavigation } from './board-navigation';
+import { classicBoard, type BoardRules } from './board-rules';
 import { failure, ok } from './session-service';
 
 export interface GuestEvents {
@@ -21,7 +22,7 @@ export interface BoardGuest {
 }
 
 /** Set up native hosting before constructing or exposing any guest content. */
-export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: MetaprojectOrigin, events: GuestEvents): BoardGuest {
+export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: MetaprojectOrigin, events: GuestEvents, rules = classicBoard): BoardGuest {
   const view = new WebContentsView({ webPreferences: {
     session: jar, sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInWorker: false,
     nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true, allowRunningInsecureContent: false,
@@ -29,7 +30,7 @@ export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: Met
   } });
   const contents = view.webContents;
   const state: GuestNavigation = { closed: false, initial: true, outcome: null };
-  const detachPolicy = bindGuestNavigation(jar, contents, origin, state, events);
+  const detachPolicy = bindGuestNavigation(jar, contents, origin, state, events, rules);
   const host = nativeHost(owner, view, state);
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.key !== 'Escape') return;
@@ -38,7 +39,7 @@ export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: Met
     events.returnFocus();
   });
   return {
-    load: canonical => loadBoard(contents, canonical, origin, state),
+    load: canonical => loadBoard(contents, canonical, { origin, rules }, state),
     ...host,
     close() {
       if (state.closed) return;
@@ -80,25 +81,27 @@ function nativeHost(owner: BrowserWindow, view: WebContentsView, state: GuestNav
   };
 }
 
-function canonicalProject(canonical: string, origin: MetaprojectOrigin): URL | null {
+type Place = { readonly origin: MetaprojectOrigin; readonly rules: BoardRules };
+
+function canonicalProject(canonical: string, { origin, rules }: Place): URL | null {
   const url = URL.parse(canonical);
-  if (!url || url.origin !== origin || !/^\/projects\/[1-9]\d*$/.test(url.pathname)) return null;
+  if (!url || url.origin !== origin || !rules.isBoard(url.pathname)) return null;
   return url.username || url.password || url.search || url.hash ? null : url;
 }
 
-function acceptedBoard(final: URL | null, target: URL): boolean {
-  return final?.origin === target.origin && ['/kanban', '/sprints', '/dcad/workspace'].some(suffix => final.pathname === target.pathname + suffix);
+function acceptedBoard(final: URL | null, target: URL, { isLanding }: BoardRules): boolean {
+  return final?.origin === target.origin && isLanding(final.pathname, target.pathname);
 }
 
-async function loadBoard(contents: WebContents, canonical: string, origin: MetaprojectOrigin, state: GuestNavigation): Promise<MetaprojectResult<undefined>> {
-  const target = canonicalProject(canonical, origin);
+async function loadBoard(contents: WebContents, canonical: string, place: Place, state: GuestNavigation): Promise<MetaprojectResult<undefined>> {
+  const target = canonicalProject(canonical, place);
   if (!target) return failure('invalid-input');
   const timer = setTimeout(() => { state.outcome = 'network'; if (!state.closed && !contents.isDestroyed()) contents.stop(); }, 12_000);
   try {
     await contents.loadURL(target.href);
     if (state.closed) return failure('stale');
     if (state.outcome) return failure(state.outcome);
-    if (!acceptedBoard(URL.parse(contents.getURL()), target)) {
+    if (!acceptedBoard(URL.parse(contents.getURL()), target, place.rules)) {
       const landed = URL.parse(contents.getURL());
       console.warn('[metaproject:board] failed', { reason: 'not-found', via: 'landing', landed: landed ? `${landed.origin}${landed.pathname}` : null });
       return failure('not-found');
