@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { accountId, accountUid, parseMetaprojectOrigin, type MetaprojectOrigin, type PersistenceWarning } from '@shared/metaproject-contract';
+import { EARLIER_METAPROJECT_ADDRESSES, METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { decodeStoredSecret, encodeStoredSecret } from '@main/credential-encoding';
 import type { MetaprojectKeyring } from './ipc-handlers';
 import type { Credentials } from './web-session';
@@ -28,6 +29,14 @@ async function bounded<T>(work: Promise<T>): Promise<T | typeof timeout> {
   finally { clearTimeout(timer); }
 }
 
+/**
+ * A password belongs to the address it was saved for. The one exception is the company's own move,
+ * and only forwards: both ends stand in this release, so no reply of a server can steer it.
+ */
+function savedFor(origin: string, grant: RememberedGrant): boolean {
+  return origin === grant.origin || (grant.origin === METAPROJECT_ADDRESS && EARLIER_METAPROJECT_ADDRESSES.includes(origin));
+}
+
 /** Rotates the profile's one authorized pointer without reusing a secure slot. */
 export class RememberedAccount {
   constructor(private readonly store: GrantStore, private readonly keyring: MetaprojectKeyring, private readonly allowLoopback: boolean) {}
@@ -50,7 +59,7 @@ export class RememberedAccount {
       const decoded = decodeStoredSecret(stored);
       if (decoded.legacy) return null;
       const entry = secretSchema.parse(JSON.parse(decoded.text));
-      if (entry.actorId !== grant.actorId || entry.grantId !== grant.grantId || entry.origin !== grant.origin) return null;
+      if (entry.actorId !== grant.actorId || entry.grantId !== grant.grantId || !savedFor(entry.origin, grant)) return null;
       return { username: entry.username, password: entry.password };
     } catch { return null; }
   }
