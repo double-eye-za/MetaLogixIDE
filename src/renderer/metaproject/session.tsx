@@ -5,6 +5,7 @@ import { ModalFrame } from '@renderer/components/ModalFrame';
 import type { MetaprojectIpc, MetaprojectSessionSnapshot } from '@shared/metaproject-contract';
 import { failureText } from './failure-text';
 import { failureCopy, mpButton, mpInput, persistenceCopy } from './messages';
+import { useRecovery, waitsForServer } from './useRecovery';
 
 type SignedIn = Extract<MetaprojectSessionSnapshot, { phase: 'signed-in' }>;
 type SignedOut = Extract<MetaprojectSessionSnapshot, { phase: 'signed-out' }>;
@@ -119,7 +120,8 @@ async function submitSignIn(form: HTMLFormElement, account: PromptState, actions
   const { active, setBusy, setError } = actions;
   const entry = active.current;
   const now = account.current();
-  if (!entry || entry.attemptId || now?.phase !== 'signed-out' || now.origin !== entry.origin) return;
+  // Main lets a typed password overtake a quiet restore.
+  if (!entry || entry.attemptId || (now?.phase !== 'signed-out' && now?.phase !== 'restoring') || now.origin !== entry.origin) return;
   const attemptId = crypto.randomUUID();
   const before = account.version.current;
   try {
@@ -190,13 +192,20 @@ export function MetaprojectSessionProvider({ children }: { children: ReactNode }
   useLayoutEffect(() => {
     if (prompt && snapshot?.origin !== prompt.origin) dismiss(prompt, true);
   }, [prompt, snapshot?.origin, dismiss]);
+  // A remembered account can come back while the window is open. What the person wanted goes on then.
+  useEffect(() => {
+    if (!prompt || busy || snapshot?.phase !== 'signed-in') return;
+    dismiss(prompt, false);
+    prompt.resume?.(snapshot);
+  }, [prompt, busy, snapshot, dismiss]);
+  useRecovery(snapshot);
   // Auto-open the sign-in dialog once at startup when the user is signed-out with a configured origin, so chat is live on launch
   // instead of surfacing "Could not load chat channels" later. Skipped once the user dismisses it this launch, or while a
   // prompt is already open, or while the session is restoring/signing-in.
   useEffect(() => {
     if (startupPromptDismissed.current) return;
     if (prompt !== null) return;
-    if (!snapshot || snapshot.phase !== 'signed-out' || !snapshot.origin) return;
+    if (!snapshot || snapshot.phase !== 'signed-out' || !snapshot.origin || waitsForServer(snapshot)) return;
     requestStartup(() => { startupPromptDismissed.current = true; });
   }, [snapshot, prompt, requestStartup]);
   // A remembered account can need a code at any time. Only main starts such an attempt, and "Not now" ends it.
