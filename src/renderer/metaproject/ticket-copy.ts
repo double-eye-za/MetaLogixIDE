@@ -10,6 +10,8 @@ export const TICKET_COPY = {
     `${shortened(title)} · ${column.name}${key === asked ? '' : ` · called ${asked} in the branch name`} — click to open, right-click for more`,
   openHere: 'Open in the IDE',
   openInBrowser: 'Open in the browser',
+  start: 'Move to In progress',
+  notStarted: (key: string) => `${key} was not moved`,
   copyNumber: 'Copy number',
   copyLink: 'Copy link',
   numberCopied: 'Number copied',
@@ -40,7 +42,7 @@ export const TICKET_COPY = {
   cancel: 'Cancel',
   create: 'Create branch',
   creating: 'Creating…',
-  moved: (key: string, column: string) => `${key} is now in ${column}`,
+  moved: (key: string, column: string) => `${key} moved to ${column}`,
   notMoved: (key: string) => `The branch is ready, but ${key} was not moved`,
 } as const;
 

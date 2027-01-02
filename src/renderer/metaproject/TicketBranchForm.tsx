@@ -1,9 +1,7 @@
 /** Second step of starting a branch from a ticket: its name, its folder and whether the ticket moves along. */
 import { useId, useState } from 'react';
-import { api } from '@renderer/api';
 import { FIELD } from '@renderer/components/git/CreateWorktreeFields';
 import { gitRefusal } from '@renderer/git-refusal';
-import { toast } from '@renderer/hooks/useToasts';
 import { useWorktreeCreate } from '@renderer/hooks/useWorktreeCreate';
 import { useWorktreeCreateForm, type CreateForm } from '@renderer/hooks/useWorktreeCreateForm';
 import type { OkList } from '@renderer/hooks/useWorktrees';
@@ -11,10 +9,10 @@ import { WORKTREES_COPY } from '@renderer/worktrees-copy';
 import type { MetaprojectTicket } from '@shared/metaproject-contract';
 import { BRANCH_TYPES, branchType, suggestBranchName, withBranchType, type BranchType } from '@shared/ticket-branch-name';
 import type { Project } from '@shared/types';
-import { useMetaprojectSession } from './session';
-import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS, ticketFailure } from './ticket-copy';
+import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS } from './ticket-copy';
 import { dialogButton, TicketDialogFrame } from './TicketDialogFrame';
 import { TicketStatus } from './TicketStatus';
+import { isNotStarted, useStartTicket } from './useStartTicket';
 
 interface Props {
   readonly projectId: number;
@@ -27,14 +25,15 @@ interface Props {
 }
 
 export function TicketBranchForm({ projectId, list, ticket, onBack, onClose, onCreated, onOpenProject }: Props): React.JSX.Element {
-  const start = useStart(projectId, ticket);
-  const notStarted = ticket.column.kind === 'backlog' || ticket.column.kind === 'todo';
+  const start = useStartTicket(projectId);
+  const notStarted = isNotStarted(ticket);
   const [move, setMove] = useState(true);
   const form = useWorktreeCreateForm(projectId, list, { name: suggestBranchName('feat', ticket), openAfter: true });
   const { pending, problem, submit } = useWorktreeCreate({
     projectId, form, onClose, onCreated, onOpenProject, explain: gitRefusal,
     // The branch comes first: a ticket in progress without one would be the worse half.
-    beforeOpen: notStarted && move ? start : undefined,
+    // A no to moving it is worth a message, but it stops nothing.
+    beforeOpen: notStarted && move ? () => start(ticket, COPY.notMoved(ticket.key)) : undefined,
   });
   return <TicketDialogFrame title={COPY.dialogTitle} busy={pending} onClose={onClose}>
     <form onSubmit={(event) => { void submit(event); }} className="space-y-4">
@@ -56,21 +55,6 @@ export function TicketBranchForm({ projectId, list, ticket, onBack, onClose, onC
       </div>
     </form>
   </TicketDialogFrame>;
-}
-
-/** Moves the ticket. The branch is there by then, so a no is worth a message but stops nothing. */
-function useStart(projectId: number, { id, key }: MetaprojectTicket): () => Promise<void> {
-  const { current } = useMetaprojectSession();
-  return async () => {
-    const failed = (detail: string): void => { toast(COPY.notMoved(key), { kind: 'warning', detail }); };
-    const now = current();
-    if (now?.phase !== 'signed-in') { failed(ticketFailure({ reason: 'signed-out' })); return; }
-    try {
-      const result = await api.invoke('metaproject:tickets-start', { projectId, epoch: now.epoch, ticket: id });
-      if (result.ok) toast(COPY.moved(result.value.key, result.value.column.name), { kind: 'success' });
-      else failed(ticketFailure(result));
-    } catch { failed(ticketFailure({ reason: 'unavailable' })); }
-  };
 }
 
 function NameFields({ form, pending }: { form: CreateForm; pending: boolean }): React.JSX.Element {

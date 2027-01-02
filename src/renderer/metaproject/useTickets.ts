@@ -10,6 +10,9 @@ export type LinkedFolder = Extract<MetaprojectAssignment, { kind: 'linked' | 'or
 type Tickets = ReadonlyMap<string, MetaprojectTicket>;
 
 const none: Tickets = new Map();
+/** Tells every place that shows a ticket to look again, after this window has changed one. */
+const CHANGED = 'metaproject-tickets-changed';
+export function ticketsChanged(): void { window.dispatchEvent(new Event(CHANGED)); }
 /** What main takes in one question. Past that, a branch only lacks its title. */
 const MOST = 100;
 
@@ -45,9 +48,9 @@ export function useTickets(folder: LinkedFolder | null, keys: readonly string[] 
   const { state, refresh } = useLoad(scope, load);
   // Coming back to the window is the moment somebody may have moved a ticket elsewhere.
   useEffect(() => {
-    window.addEventListener('focus', refresh);
-    window.addEventListener('online', refresh);
-    return () => { window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); };
+    const moments = ['focus', 'online', CHANGED];
+    for (const moment of moments) window.addEventListener(moment, refresh);
+    return () => { for (const moment of moments) window.removeEventListener(moment, refresh); };
   }, [refresh]);
   // A list that grew by one branch keeps the titles it has until the answer is there.
   const known = state.kind === 'loading' && last.current?.place === place ? last.current.tickets : null;

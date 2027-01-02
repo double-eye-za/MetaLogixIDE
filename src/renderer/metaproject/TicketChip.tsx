@@ -3,17 +3,13 @@
  * board panel, the context menu has the other ways to it. There is no chip without a ticket: a branch
  * may name one that is gone, not visible or never existed, and none of that is worth a message.
  */
-import { useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { AnimatePresence } from 'motion/react';
-import { api } from '@renderer/api';
-import { ContextMenu, type ContextMenuItem } from '@renderer/components/ContextMenu';
 import { Tooltip } from '@renderer/components/Tooltip';
-import { toast } from '@renderer/hooks/useToasts';
 import type { FoundTicket } from '@shared/metaproject-contract';
 import { useOptionalMetaprojectSession } from './session';
-import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS, ticketFailure } from './ticket-copy';
+import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS } from './ticket-copy';
 import { TicketStatus } from './TicketStatus';
 import { useAssignment } from './useAssignment';
+import { useTicketMenu } from './useTicketMenu';
 import { linkedFolder, ticketKeyOf, useTickets, type LinkedFolder } from './useTickets';
 
 interface Props {
@@ -37,28 +33,14 @@ function BranchTicket({ projectId, asked, onOpen }: { projectId: number; asked: 
 }
 
 function Chip({ folder, found, onOpen }: { folder: LinkedFolder; found: FoundTicket; onOpen: Props['onOpen'] }): React.JSX.Element {
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const { trigger, menu } = useTicketMenu({ folder, found, onOpen });
   const { asked, ticket } = found;
-  const { key, title, column, address } = ticket;
-  const items: ContextMenuItem[] = [
-    { label: COPY.openHere, onClick: () => onOpen(found) },
-    { label: COPY.openInBrowser, onClick: () => void openInBrowser(folder, ticket), separatorAfter: true },
-    { label: COPY.copyNumber, onClick: () => void copy(key, COPY.numberCopied) },
-    { label: COPY.copyLink, onClick: () => void copy(`${folder.origin}${address}`, COPY.linkCopied) },
-  ];
-  const openMenu = (event: MouseEvent): void => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); };
-  const openMenuByKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-    event.preventDefault();
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    setMenu({ x: left, y: top });
-  };
+  const { key, title, column } = ticket;
   return <>
     {/* In a narrow bar the title gives way first, then the name of the column, down to its dot, and the number never.
         StatusBar.tsx explains the factor. */}
     <Tooltip label={COPY.chipTip(ticket, asked)} side="top" focusable wrapClassName="shrink-[99999]">
-      <button type="button" data-testid={IDS.chip} data-ticket={key} aria-haspopup="menu" aria-expanded={menu !== null} aria-label={COPY.chipLabel(ticket)}
-        onClick={() => onOpen(found)} onContextMenu={openMenu} onKeyDown={openMenuByKey}
+      <button type="button" data-testid={IDS.chip} data-ticket={key} aria-label={COPY.chipLabel(ticket)} onClick={() => onOpen(found)} {...trigger}
         className="grid grid-cols-[auto_minmax(0.75rem,auto)] items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-0 text-[--text] hover:bg-[--surface-hover] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[--accent]">
         <span className="font-medium">{key}</span>
         <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -67,22 +49,6 @@ function Chip({ folder, found, onOpen }: { folder: LinkedFolder; found: FoundTic
         </span>
       </button>
     </Tooltip>
-    {menu && <span data-over-board hidden />}
-    <AnimatePresence>
-      {menu && <ContextMenu key="ticket-menu" x={menu.x} y={menu.y} items={items} autoFocus onClose={() => setMenu(null)} />}
-    </AnimatePresence>
+    {menu}
   </>;
-}
-
-async function openInBrowser({ projectId, revision }: LinkedFolder, { key, address }: FoundTicket['ticket']): Promise<void> {
-  const failed = (detail: string): void => { toast(COPY.browserFailed(key), { kind: 'error', detail }); };
-  try {
-    const result = await api.invoke('metaproject:board-browser', { projectId, revision, page: address });
-    if (!result.ok) failed(ticketFailure(result));
-  } catch { failed(ticketFailure({ reason: 'unavailable' })); }
-}
-
-async function copy(text: string, done: string): Promise<void> {
-  try { await navigator.clipboard.writeText(text); toast(done, { kind: 'success', timeoutMs: 1200 }); }
-  catch { toast(COPY.copyFailed, { kind: 'error' }); }
 }

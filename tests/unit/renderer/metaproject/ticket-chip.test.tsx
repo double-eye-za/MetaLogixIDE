@@ -138,8 +138,11 @@ it('offers the other ways to the ticket under the right mouse button and the men
   expect(writeText.mock.calls).toEqual([['BIL-9'], [`${origin}${byId}`]]);
   expect(toast.mock.calls.map(([text]) => text as string)).toEqual(['Number copied', 'Link copied']);
   fireEvent.keyDown(chip()!, { key: 'F10', shiftKey: true });
-  expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+  expect(screen.getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(['Open in the IDE', 'Open in the browser', 'Move to In progress', 'Copy number', 'Copy link']);
   expect(document.querySelector('[data-over-board]')).not.toBeNull();
+  await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
+  expect(document.activeElement).toBe(chip());
+  expect(document.querySelector('[data-over-board]')).toBeNull();
 });
 
 it('says so when copying or the browser fails', async () => {
@@ -154,4 +157,28 @@ it('says so when copying or the browser fails', async () => {
   bridge.invoke.mockImplementation(async () => ({ ok: false, reason: 'conflict' }));
   await choose('Open in the browser');
   expect(toast).toHaveBeenLastCalledWith('Could not open BIL-7 in the browser', expect.objectContaining({ kind: 'error' }));
+});
+
+it('moves the ticket to work from the menu and shows its new column at once', async () => {
+  await show('feat/bil-7');
+  let answer: object = { ok: false, reason: 'denied', detail: 'no-right' };
+  const usual = bridge.invoke.getMockImplementation();
+  bridge.invoke.mockImplementation(async (channel: string, request: object) => channel === 'metaproject:tickets-start' ? answer : usual?.(channel, request));
+  const start = async () => {
+    fireEvent.contextMenu(chip()!);
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Move to In progress' })); });
+    await settle();
+  };
+  await start();
+  expect(bridge.invoke).toHaveBeenCalledWith('metaproject:tickets-start', { projectId: 7, epoch: 4, ticket: 'id-BIL-7' });
+  expect(toast).toHaveBeenLastCalledWith('BIL-7 was not moved', { kind: 'warning', detail: 'You can see this ticket, but you may not work on it.' });
+  expect(chip()?.textContent).toContain('To do');
+  const doing = { ...ticket('BIL-7'), column: { name: 'Doing', kind: 'progress' } };
+  answer = { ok: true, value: doing };
+  find = () => ({ ok: true, value: [{ asked: 'BIL-7', ticket: doing }] });
+  await start();
+  expect(toast).toHaveBeenLastCalledWith('BIL-7 moved to Doing', { kind: 'success' });
+  expect(chip()?.textContent).toContain('Doing');
+  fireEvent.contextMenu(chip()!);
+  expect(screen.queryByRole('menuitem', { name: 'Move to In progress' })).toBeNull();
 });
