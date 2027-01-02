@@ -1,9 +1,10 @@
 /** Bounded reads and synchronous compare-and-replace for the assignment file. */
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, fchmodSync, fstatSync, fsyncSync, lstatSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { editMetaprojectAssignment, parseAssignmentDocument } from '@shared/parse-metaproject';
 import type { MetaprojectResult } from '@shared/metaproject-contract';
+import { openNoFollow } from '../open-no-follow';
 import { failure, ok } from './session-service';
 
 const cap = 256 * 1024;
@@ -30,7 +31,7 @@ function safePath(root: string, directory: string): string | null {
 
 function readBytes(path: string): { bytes: Buffer; identity: string; mode: number } | null {
   let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  try { fd = openNoFollow(path); }
   catch (error) {
     if (errorCode(error, 'ENOENT')) return { bytes: Buffer.alloc(0), identity: 'absent', mode: 0o600 };
     if (errorCode(error, 'ELOOP')) return null;

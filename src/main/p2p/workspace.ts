@@ -1,7 +1,8 @@
 import {
-  closeSync, constants, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, opendirSync,
+  closeSync, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, opendirSync,
   readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, type Stats,
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import type { Params, Result } from '../../shared/p2p-contract';
 import { WorkspaceMethods } from '../../shared/p2p-workspace-contract';
@@ -14,6 +15,7 @@ import { isInsideRoot } from '../domain/path-containment';
 import { setProjectDefaultAgent } from '../domain/project-default-agent';
 import { defaultDiffSidesDeps, nodeWorktreeFs, readDiffSides } from '../git/diff-sides';
 import { runGit, type GitRunner } from '../git/run-git';
+import { openNoFollow } from '../open-no-follow';
 import type { Services } from '../services';
 import { MAX_RPC_FRAME_BYTES, RpcError, type RpcPeer } from './rpc';
 import { workspaceRootFor, type WorkspaceRootPolicy } from './workspace-root-policy';
@@ -132,7 +134,7 @@ function gitMetadata(root: string): string[] {
   // A linked worktree's marker is a small Git file rather than a directory.
   try {
     if (!lstatSync(marker).isFile()) return targets;
-    const fd = openSync(marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const fd = openNoFollow(marker);
     try {
       if (!fstatSync(fd).isFile()) return targets;
       const line = readBytes(fd, 4096, 0).toString('utf8').split(/\r?\n/, 1)[0];
@@ -296,7 +298,7 @@ function fileTree(root: string, relPath: string): Result<'workspace.fileTree'> {
 function fileRead(root: string, relPath: string, forceText?: boolean): Result<'workspace.fileRead'> {
   const target = fileAccessPath(root, relPath);
   regularFile(target);
-  const fd = openSync(target.canonical, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openNoFollow(target.canonical);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new RpcError('not_a_file', 'path is not a regular file');
@@ -465,7 +467,7 @@ function activityLines(root: string): string[] {
   const log = checkedPath(root, relative(root, activityPath(root)));
   if (!log.exists) return [];
   regularFile(log);
-  const fd = openSync(log.canonical, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openNoFollow(log.canonical);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new RpcError('not_a_file', 'activity log is not a regular file');
@@ -548,10 +550,11 @@ export function registerWorkspace(
     renameSync(src.entry, dst.entry);
     return { ok: true };
   });
-  on('workspace.fileDelete', (root, { relPath }) => {
+  on('workspace.fileDelete', async (root, { relPath }) => {
     const target = fileAccessPath(root, relPath, 'move');
     rejectNestedGitMetadata(target);
-    rmSync(target.entry, { recursive: true, force: true });
+    // Not rmSync: on Windows it stops at read-only files.
+    await rm(target.entry, { recursive: true, force: true });
     return { ok: true };
   });
   on('workspace.diffStatus', async (root) => (await readGitStatus(root)).status);
