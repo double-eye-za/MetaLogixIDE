@@ -1,6 +1,8 @@
 {
   "name": "metaide",
   "version": "0.3.6",
+  "description": "Shells, coding agents and the MetaProject board of all your projects in one window",
+  "homepage": "https://github.com/double-eye-za/MetaLogixIDE",
   "private": true,
   "type": "module",
   "engines": {
@@ -152,6 +154,7 @@
         }
       ],
       "category": "Development",
+      "maintainer": "Metalogix Solutions <info@metaproject.co.za>",
       "artifactName": "MetaLogix-IDE-${version}-${arch}.${ext}"
     }
   },

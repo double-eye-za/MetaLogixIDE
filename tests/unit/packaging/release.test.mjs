@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { nextVersion, withVersion } from '../../../scripts/release.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
-const { build } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+const { build, description, homepage } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 
 describe('the version of a release', () => {
   it.each([['patch', '0.3.7'], ['minor', '0.4.0'], ['major', '1.0.0'], ['0.10.0', '0.10.0']])('%s after 0.3.6 is %s', (step, next) => {
@@ -26,6 +26,13 @@ it('names every installer without a space, and each one differently', () => {
   const names = [build.mac, build.win, build.portable, build.linux].map((target) => target.artifactName);
   for (const name of names) expect(name).toMatch(/^MetaLogix-IDE-\$\{version\}-\$\{arch\}[a-z-]*\.\$\{ext\}$/);
   expect(build.win.artifactName).not.toBe(build.portable.artifactName);
+});
+
+// A .deb names who looks after it. Without that the build for Linux stops, and with it the release.
+it('says what the Linux package needs to know', () => {
+  expect(build.linux.maintainer).toMatch(/^[^<>]+ <[^\s@<>]+@[^\s@<>]+>$/);
+  expect(homepage).toBe(`https://github.com/${build.publish.owner}/${build.publish.repo}`);
+  expect(description).toBeTruthy();
 });
 
 it('publishes where the IDE looks', () => {
