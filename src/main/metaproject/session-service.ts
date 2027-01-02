@@ -41,6 +41,8 @@ type Login = ValidMetaprojectRequest<'metaproject:session-login'>;
 type SnapshotResult = MetaprojectResult<MetaprojectSessionSnapshot>;
 type Settled = SnapshotResult | Promise<SnapshotResult>;
 type ForgetResult = Awaited<ReturnType<RememberedAccount['forget']>>;
+/** How long to wait before the next quiet restore. The last one repeats until the network is back. */
+const RETRY_AFTER_MS = [20_000, 60_000, 180_000, 600_000] as const;
 
 /** Wrap a successful value in the shared result envelope. */
 export function ok<T>(value: T): MetaprojectResult<T> { return { ok: true, value }; }
@@ -70,7 +72,7 @@ export class SessionService {
   /** When the current live session came from a quiet renewal, to stop renew loops. */
   private renewedAt = 0;
   private autoRetry: ReturnType<typeof setTimeout> | null = null;
-  private autoRetried = false;
+  private autoRetries = 0;
 
   constructor(private readonly options: SessionOptions) {
     const { configuredOrigin, allowLoopback } = options;
@@ -85,19 +87,25 @@ export class SessionService {
   start(): void {
     if (this.started || this.disposed) return;
     this.started = true;
-    if (this.state.phase === 'signed-out' && this.state.reason === undefined) void this.restore().then(result => this.scheduleAutoRetry(result));
+    if (this.state.phase === 'signed-out' && this.state.reason === undefined) void this.restoreQuietly();
   }
 
-  /** One delayed restore retry when the first try failed only because the network or keychain was not ready yet. */
-  private scheduleAutoRetry(result: SnapshotResult): void {
-    if (result.ok || this.autoRetried || this.disposed) return;
-    if (result.reason !== 'network' && result.reason !== 'unavailable') return;
-    this.autoRetried = true;
-    const epoch = this.state.epoch;
+  /** Try again on its own, with longer and longer pauses, when only the network or the keychain was not ready. */
+  private async restoreQuietly(): Promise<SnapshotResult> {
+    const result = await this.restore();
+    if (!result.ok && (result.reason === 'network' || result.reason === 'unavailable')) this.scheduleAutoRetry();
+    return result;
+  }
+
+  private scheduleAutoRetry(): void {
+    if (this.disposed) return;
+    if (this.autoRetry) clearTimeout(this.autoRetry);
+    const wait = RETRY_AFTER_MS[Math.min(this.autoRetries++, RETRY_AFTER_MS.length - 1)];
+    const { epoch } = this.state;
     this.autoRetry = setTimeout(() => {
       this.autoRetry = null;
       if (this.state.epoch === epoch && this.state.phase === 'signed-out' && this.state.retryRestore) void this.retry(epoch);
-    }, 20_000);
+    }, wait);
     this.autoRetry.unref?.();
   }
 
@@ -105,9 +113,14 @@ export class SessionService {
   async login(input: Login): Promise<SnapshotResult> {
     if (this.disposed || input.epoch !== this.state.epoch) return failure('stale');
     if (!this.state.origin) return failure('invalid-origin');
-    if (this.attempt || this.retiring || this.live) return failure('conflict');
+    // Whoever types a password does not have to wait for a quiet restore that may hang for a while.
+    const quiet = this.state.phase === 'restoring' ? this.attempt : null;
+    if ((this.attempt && !quiet) || this.retiring || this.live) return failure('conflict');
     if (Date.now() < this.loginAfter) return failure('throttled');
     this.started = true;
+    this.renewing = false;
+    quiet?.controller.abort();
+    void quiet?.transport.retire(false).catch(() => undefined);
     const attempt = this.begin('signing-in', input.attemptId, this.state.origin);
     const credentials = { username: input.username, password: input.password };
     const result = await this.authenticate(attempt, credentials);
@@ -153,7 +166,8 @@ export class SessionService {
     if (!this.owns(attempt)) return failure('stale');
     if (!result.ok) {
       this.applyLoginDelay(result);
-      return this.abortAttempt(result.reason, false, undefined, detailOf(result));
+      const stillRemembered = result.reason === 'network' && this.grantFor(attempt.origin) !== null;
+      return this.abortAttempt(result.reason, stillRemembered, undefined, detailOf(result));
     }
     return this.finishLogin(attempt, result.value, input);
   }
@@ -192,7 +206,7 @@ export class SessionService {
     if (epoch !== this.state.epoch || this.disposed) return failure('stale');
     if (this.state.phase !== 'signed-out' || !this.state.retryRestore || this.retiring) return failure('conflict');
     if (Date.now() < this.loginAfter) return failure('throttled');
-    return this.restore();
+    return this.restoreQuietly();
   }
 
   /** Hide live protected state immediately whether or not durable forget succeeds. */
@@ -227,7 +241,7 @@ export class SessionService {
     live.controller.abort();
     void live.transport.retire(false).catch(() => undefined);
     this.renewing = true;
-    void this.restore().finally(() => { this.renewing = false; });
+    void this.restoreQuietly().finally(() => { this.renewing = false; });
   }
 
   /** Retire ephemeral resources without revoking a valid remembered grant on exit. */
@@ -281,6 +295,7 @@ export class SessionService {
     });
     this.live = { ...attempt, client };
     this.attempt = null;
+    this.autoRetries = 0;
     this.renewedAt = this.renewing ? Date.now() : 0;
     this.renewing = false;
     this.set({ ...this.scope(), phase: 'signed-in', actor, remembered, connected: false, ...(client.chat === false ? { chat: false } : {}), ...(warning ? { warning } : {}) });
