@@ -128,6 +128,8 @@ it.each([
   ['/digest', 'xhr', 401, undefined, null],
   ['/digest/unknown', 'mainFrame', 302, '/auth/login?next=/digest/unknown', null],
   ['/digest', 'mainFrame', 503, undefined, 'network'],
+  ['/digest', 'mainFrame', 429, undefined, 'throttled'],
+  ['/api/projects/1/stories', 'xhr', 429, undefined, null],
   ['/old-dashboard', 'mainFrame', 401, undefined, 'expired'],
   ['/api/projects/1/stories', 'xhr', 401, undefined, 'expired'],
   ['/static/app.js', 'script', 401, undefined, null],

@@ -49,6 +49,7 @@ export function guestReplyDecision(reply: Reply, origin: MetaprojectOrigin, rule
 function mainFrameFailure(status: number): MetaprojectFailure | null {
   if (status === 403) return 'denied';
   if (status === 404) return 'not-found';
+  if (status === 429) return 'throttled';
   return status >= 500 ? 'network' : null;
 }
 

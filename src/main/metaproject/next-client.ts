@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { MetaprojectCompany, MetaprojectOrigin, MetaprojectRemoteProject, RemoteProjectRef, RemoteProjectUid } from '@shared/metaproject-contract';
 import { nextBoard } from './board-rules';
+import { patient } from './busy-server';
 import type { CreateRemote } from './client';
 import { nextProject, projectsPath, readOverview, type NextProject, type Overview } from './next-overview';
 import { refusalOf } from './next-refusal';
@@ -23,10 +24,13 @@ export class NextClient implements ProjectClient {
   readonly chat = false;
   readonly tickets: TicketClient;
   private readonly uids = new Map<number, RemoteProjectUid>();
+  /** For everything but creating a project, which must never happen twice. */
+  private readonly patient: WebRequest;
 
   constructor(private readonly options: NextClientOptions) {
-    const { origin, request, signal } = options;
-    this.tickets = new NextTickets({ origin, request, signal, live: work => this.live(work), uid: remote => this.uid(remote) });
+    const { origin, signal } = options;
+    this.patient = patient(options.request);
+    this.tickets = new NextTickets({ origin, request: this.patient, signal, live: work => this.live(work), uid: remote => this.uid(remote) });
   }
 
   start(): void { /* There is no live connection to open. */ }
@@ -80,8 +84,8 @@ export class NextClient implements ProjectClient {
   }
 
   private overview(): Promise<Overview> {
-    const { origin, request, signal } = this.options;
-    return this.live(() => readOverview(origin, request, signal));
+    const { origin, signal } = this.options;
+    return this.live(() => readOverview(origin, this.patient, signal));
   }
 
   private async live<T>(work: () => Promise<T>): Promise<T> {
