@@ -7,6 +7,7 @@
 import { PALETTE_COPY, type PaletteCommand, type PaletteSeed } from './command-palette-contract';
 import { SETTINGS_NAV_ITEMS, type SettingsSection } from './components/settings/nav-icons';
 import { KEEP_AWAKE_COPY, KEEP_AWAKE_PRESETS } from '@shared/keep-awake-contract';
+import { UPDATE_COPY } from '@shared/updates-contract';
 import { DIFF_COPY } from './diff-tab-copy';
 import type { ThemeMode, ThemePalette } from './hooks/useTheme';
 import { FAMILY_LABELS, THEME_FAMILY_IDS } from './theme/theme-contract';
@@ -50,6 +51,8 @@ export interface PaletteCommandDeps {
   readonly openSettings: (section?: SettingsSection) => void;
   /** Opens the Report-a-bug / Leave-feedback dialog. */
   readonly openFeedback: () => void;
+  /** Opens the dialog about new versions and looks for one. */
+  readonly openUpdates: () => void;
   /** Keep-awake rows; omitted or null off macOS (and in pop-out windows), which lists none. */
   readonly keepAwake?: PaletteKeepAwake | null;
   /** Label notation for the hints; defaults to the runtime platform. */
@@ -110,6 +113,7 @@ export function buildPaletteCommands(d: PaletteCommandDeps): PaletteCommand[] {
     })),
     { id: 'app.settings', category: 'App', title: 'Open Settings', hint: hint(SHORTCUTS.settings), run: () => d.openSettings() },
     { id: 'app.feedback', category: 'App', title: 'Report a bug / Leave feedback…', run: d.openFeedback },
+    { id: 'app.updates', category: 'App', title: UPDATE_COPY.command, run: d.openUpdates },
     ...keepAwakeCommands(d.keepAwake),
     ...SETTINGS_NAV_ITEMS.map(({ section, label }): PaletteCommand => ({
       id: `settings.${section}`,

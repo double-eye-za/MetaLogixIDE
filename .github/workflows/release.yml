@@ -1,0 +1,76 @@
+name: Release
+# A tag like v0.3.7 builds the installers of every system and publishes them together. Installed copies
+# find them through the latest*.yml files. Started by hand it only builds, to try the way without a release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      # One missing system is no release, so the others needn't go on.
+      fail-fast: true
+      matrix:
+        include:
+          - { os: macos-latest, target: mac, arch: '--arm64 --x64', files: 'dmg zip blockmap yml' }
+          - { os: windows-latest, target: win, arch: '--x64', files: 'exe blockmap yml' }
+          - { os: ubuntu-latest, target: linux, arch: '--x64', files: 'AppImage deb blockmap yml' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag is the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Build the installers
+        # Windows postinstall already rebuilds Electron addons; see agent-status-platform.yml.
+        # Nothing is uploaded from here: three systems writing into one release at once make two of it.
+        run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.arch }} --config.npmRebuild=${{ matrix.target != 'win' }} --publish never
+      - name: Gather the files
+        shell: bash
+        run: |
+          mkdir release
+          for ending in ${{ matrix.files }}; do
+            find dist -maxdepth 1 -name "*.$ending" ! -name 'builder-*' -exec cp {} release/ \;
+          done
+          ls -l release
+          ls release/latest*.yml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish once everything is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A draft first: installed copies look at the newest release and would find half of it.
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "MetaLogix IDE ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

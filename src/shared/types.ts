@@ -184,4 +184,6 @@ export type SettingsMap = {
   'agent_chat_enabled':            boolean;
   /** When on, relaunches every shell recorded in the shells table at boot (bounded by keep_alive_cap). Scrollback does not survive — PTYs die with the parent process; this only replays the same argv in the same cwd. Default off. */
   'restore_shells_on_launch':      boolean;
+  /** Look for a newer version of the IDE after the start and every few hours. Default on. */
+  'updates_check_automatically':   boolean;
 };

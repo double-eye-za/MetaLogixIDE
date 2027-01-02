@@ -32,6 +32,7 @@ import { createDropStaging, defaultDropDir, type DropStaging } from './drops/sta
 import { createClipboardImage, type ClipboardImage } from './drops/clipboard-image';
 import { listMiseTasks, type MiseLister } from './domain/mise-cli';
 import type { KeepAwakeController } from './keep-awake/port';
+import type { UpdateService } from './updates/update-service';
 import type { UsageService } from './usage/service';
 import type { P2PServices } from './p2p/types';
 import type { ChatService } from './chat/service';
@@ -86,6 +87,8 @@ export interface Services {
   listMise: MiseLister;
   /** macOS keep-awake timer; installed after startup, null off darwin. */
   keepAwake: KeepAwakeController | null;
+  /** New versions of the IDE; null until the app has started. */
+  updates: UpdateService | null;
   homeDir: string;
   migrationsDir: string;
   /** Subscription usage meters; created on first `usage:get`. */
@@ -226,7 +229,7 @@ export function buildServices(opts: { dbPath?: string; migrationsDir?: string; h
     promptCache: new PromptCacheTracker({ homeDir: home, isLive: (shell) => hookSessions.currentId(shell) !== null }), groupChat: null,
     viewedShells: new ViewedShells(), missedNotices: new MissedNotices(() => Date.now()), remoteViewing: new RemoteViewing(), activity,
     noticeRouter: new NoticeRouter({ localIdleMs: () => activity.idleMs(Date.now()), now: () => Date.now() }),
-    dropStaging, clipboardImage: createClipboardImage(), listMise: listMiseTasks, keepAwake: null,
+    dropStaging, clipboardImage: createClipboardImage(), listMise: listMiseTasks, keepAwake: null, updates: null,
     homeDir: home, migrationsDir,
     credentialStore: null, agentChat,
     worktrees: buildWorktreeDeps(db, projects, roots, ptyManager),

@@ -53,6 +53,7 @@ import { readDiffSides } from '@main/git/diff-sides';
 import { explainDiff } from '@main/diff-explain';
 import { dropHandlers } from '@main/drops/handlers';
 import { keepAwakeHandlers } from '@main/keep-awake/handlers';
+import { updateHandlers } from '@main/updates/handlers';
 import { missedNoticesHandlers } from '@main/notifications/missed-handlers';
 import { worktreeHandlers } from '@main/git/worktrees/handlers';
 import { bundleProject } from '@main/project-bundle/bundler';
@@ -1768,6 +1769,7 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
 
   ...dropHandlers,
   ...keepAwakeHandlers,
+  ...updateHandlers,
   ...missedNoticesHandlers,
   ...worktreeHandlers,
   'usage:get': async (s, req) => {

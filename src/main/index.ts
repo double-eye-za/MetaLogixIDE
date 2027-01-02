@@ -23,6 +23,7 @@ import { buildServices, type Services } from './services';
 import { createCredentialStore } from './credential-store';
 import { DROP_MAX_AGE_MS, testModeDropDir } from './drops/staging';
 import { installKeepAwake } from './keep-awake/install';
+import { installUpdates } from './updates/install';
 import { registerIpc, rememberResumableHarness } from './ipc/register';
 import { registerMetaprojectIpc, type MetaprojectLifecycle } from './metaproject/ipc-handlers';
 import { isMetaprojectRendererEntry, metaprojectOwner } from './metaproject/owner';
@@ -522,6 +523,11 @@ function attachKeepAwake(services: Services): void {
   });
 }
 
+/** Starts looking for new versions; every window hears what was found. */
+function attachUpdates(services: Services): void {
+  services.updates = installUpdates(services, (state) => broadcast('updates:changed', state));
+}
+
 /** Registers the renderer IPC surface, with window operations bound to this module's windows. */
 function registerMainIpc(services: Services): void {
   registerIpc(ipcMain, services, broadcast, {
@@ -885,6 +891,7 @@ async function startApp(): Promise<void> {
   await rescanRootsAtBoot(services);
   bindWindowSettings(services);
   attachKeepAwake(services);
+  attachUpdates(services);
   registerMainIpc(services);
   // A folder created outside MetaIDE (Explorer, Finder, a plain shell,
   // a git clone into a watched root) should surface in the Projects

@@ -113,6 +113,21 @@ pnpm test               # vitest
 pnpm dist:mac           # package a DMG and ZIP (arm64 and x64)
 ```
 
+### Releases
+
+On an up-to-date `main`:
+
+```bash
+pnpm release patch          # or minor, major, 1.2.3: raises the version, commits and tags it
+git push origin main v0.3.7 # the command it prints
+```
+
+The tag starts `.github/workflows/release.yml`. It builds the installers for Windows, macOS and Linux and publishes them as one GitHub Release, with notes from the merged pull requests. Started by hand under **Actions**, it only builds.
+
+Installed copies look at the newest release after they start and every four hours. A newer version shows at the version number in the status bar, which also opens the dialog to look right away. Nothing is downloaded before somebody asks. The new version is installed when the IDE quits, so no shell ends because of it; **Restart and install now** names the running shells first. On macOS, as a portable program and as a `.deb`, the IDE can't replace itself and opens the download page instead. The installers aren't signed yet, so Windows may warn on the first installation, and whoever can push a tag can reach every installed copy.
+
+On a Windows machine without the "Spectre-mitigated libs" of Visual Studio, `pnpm dist:win` stops at `node-pty`. Use the binary it brings along: `pnpm build`, then `pnpm exec electron-builder --win --x64 --config.npmRebuild=false --publish never`.
+
 SQLite uses the platform binary included in `better-sqlite3`. Run `pnpm rebuild:electron`
 to rebuild `node-pty` for the installed Electron version.
 

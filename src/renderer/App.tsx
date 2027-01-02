@@ -55,6 +55,8 @@ import { PromptLibrary } from './components/PromptLibrary';
 import { ScrollbackSearch } from './components/ScrollbackSearch';
 import { TasksPanel } from './components/TasksPanel';
 import { ToastStack } from './components/ToastStack';
+import { UpdateDialog } from './components/UpdateDialog';
+import { useUpdates } from './hooks/useUpdates';
 import { MissedBell, MissedNoticesHost } from './components/MissedNoticesPanel';
 import { PermissionModeDialog } from './components/PermissionModeDialog';
 import { ProjectEnvTab } from './components/ProjectEnvTab';
@@ -468,6 +470,9 @@ function MainApp() {
   const setHelpOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateHelpOpen(true)); else updateHelpOpen(false); }, [beforeOverlay]);
   const helpOpenRef = useRef(helpOpen);
   helpOpenRef.current = helpOpen;
+  const updates = useUpdates();
+  const [updatesOpen, updateUpdatesOpen] = useState(false);
+  const setUpdatesOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateUpdatesOpen(true)); else updateUpdatesOpen(false); }, [beforeOverlay]);
   const [feedbackOpen, updateFeedbackOpen] = useState(false);
   const setFeedbackOpen = useCallback((open: boolean) => { if (open) beforeOverlay(() => updateFeedbackOpen(true)); else updateFeedbackOpen(false); }, [beforeOverlay]);
   const [searchOpen, updateSearchOpen] = useState(false);
@@ -502,7 +507,7 @@ function MainApp() {
   shortcutsBlockedRef.current = permissionMode.status !== 'chosen' || unloadTarget !== null || promptOpen;
   const overlayOpen = paletteRequest != null || settingsOpen || newProjectOpen
     || helpOpen || (searchOpen && selected != null) || promptsOpen || scrollbackOpen
-    || permissionMode.status === 'unchosen' || unloadTarget !== null || promptOpen || keepAwakeUntilOpen;
+    || permissionMode.status === 'unchosen' || unloadTarget !== null || promptOpen || keepAwakeUntilOpen || updatesOpen;
   useWindowTerminalFocus(overlayOpen || boardVisible);
   // A request issued while the palette is still open is refused by the overlay rule, so it waits for the close to commit.
   const focusAfterPaletteRef = useRef<number | null>(null);
@@ -664,9 +669,10 @@ function MainApp() {
       setSettingsOpen(true);
     },
     openFeedback: () => setFeedbackOpen(true),
+    openUpdates: () => setUpdatesOpen(true),
     keepAwake: paletteKeepAwake,
     platform,
-  }), [selected, remotePane, localWorkspaceProject, primaryAlive, openUnloadSession, sidebarOpen, openPalette, setActiveView, toggleSidebar, showStatusBar, setMainTab, openNewTerminal, setThemeMode, setThemePalette, paletteKeepAwake, platform, setSearchOpen, setScrollbackOpen, setPromptsOpen, setHelpOpen, setNewProjectOpen, setSettingsOpen, setFeedbackOpen]);
+  }), [selected, remotePane, localWorkspaceProject, primaryAlive, openUnloadSession, sidebarOpen, openPalette, setActiveView, toggleSidebar, showStatusBar, setMainTab, openNewTerminal, setThemeMode, setThemePalette, paletteKeepAwake, platform, setSearchOpen, setScrollbackOpen, setPromptsOpen, setHelpOpen, setNewProjectOpen, setSettingsOpen, setFeedbackOpen, setUpdatesOpen]);
 
   const refreshAlive = useCallback(async () => {
     const { shells } = await api.invoke('shells:alive-list', undefined as never);
@@ -1498,6 +1504,8 @@ function MainApp() {
                     onOpenProjectSettings={selected ? () => openProjectSettings(selected) : null}
                     onOpenTicket={selected ? (found) => showBoard(selected.id, found) : undefined}
                     onReportFeedback={() => setFeedbackOpen(true)}
+                    updates={updates}
+                    onOpenUpdates={() => setUpdatesOpen(true)}
                   />
                 </div>
               </m.div>
@@ -1620,6 +1628,7 @@ function MainApp() {
       <ToastStack />
       <MissedNoticesHost />
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {updatesOpen && updates && <UpdateDialog state={updates} onClose={() => setUpdatesOpen(false)} />}
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <ProjectSearch
         open={searchOpen && localWorkspaceProject !== null}
