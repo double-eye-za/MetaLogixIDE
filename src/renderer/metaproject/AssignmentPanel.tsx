@@ -103,7 +103,7 @@ function AssignmentSummary({ assignment }: { assignment: MetaprojectAssignment }
   const project = number ? `project ${number}` : 'a project';
   switch (assignment.kind) {
     case 'linked': return <p>Assigned to {project} at {assignment.origin}.</p>;
-    case 'origin-mismatch': return <p role="alert">{failureCopy['origin-mismatch']} Linked to another service: {project} at {assignment.origin}. Choose again to replace it.</p>;
+    case 'origin-mismatch': return <p role="alert">Linked to another service: {project} at {assignment.origin}. Choose again to replace it.</p>;
     case 'unconfirmed': return <p>Previous assignment suggestion: {number ?? project}. Confirm it by choosing an accessible project.</p>;
     case 'unlinked': return <p>No Metaproject assignment for this folder.</p>;
     case 'invalid': return <p role="alert">{failureCopy['invalid-file']}</p>;

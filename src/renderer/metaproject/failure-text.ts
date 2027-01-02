@@ -14,6 +14,18 @@ const detailCopy: Record<MetaprojectDetail, string> = {
   'not-started': 'Metaproject cannot move this ticket right now.',
 };
 
-export function failureText({ reason, detail }: { readonly reason: MetaprojectFailure; readonly detail?: MetaprojectDetail }): string {
+/** The general texts speak of projects, which would be wrong while somebody signs in. */
+const signInCopy: Partial<Record<MetaprojectFailure, string>> = {
+  throttled: 'Too many sign-in attempts. Wait a moment and try again.',
+  conflict: 'Another sign-in is still running. Wait a moment and try again.',
+};
+
+type Failure = { readonly reason: MetaprojectFailure; readonly detail?: MetaprojectDetail };
+
+export function failureText({ reason, detail }: Failure): string {
   return detail ? detailCopy[detail] : failureCopy[reason];
+}
+
+export function signInFailureText(failure: Failure): string {
+  return (failure.detail ? undefined : signInCopy[failure.reason]) ?? failureText(failure);
 }

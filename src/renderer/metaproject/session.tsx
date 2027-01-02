@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { api } from '@renderer/api';
 import { ModalFrame } from '@renderer/components/ModalFrame';
 import type { MetaprojectIpc, MetaprojectSessionSnapshot } from '@shared/metaproject-contract';
-import { failureText } from './failure-text';
+import { METAPROJECT_ADDRESS } from '@shared/metaproject-address';
+import { signInFailureText } from './failure-text';
 import { failureCopy, mpButton, mpInput, persistenceCopy } from './messages';
 import { useRecovery, waitsForServer } from './useRecovery';
 
@@ -92,7 +93,7 @@ function useSignInPrompt(account: ReturnType<typeof useSnapshot>) {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const entry: Prompt = { label, resume, onCancel, opener, origin: now.origin, kind };
     active.current = entry;
-    setError('detail' in now && now.detail ? failureText({ reason: 'rejected', detail: now.detail }) : null);
+    setError('detail' in now && now.detail ? signInFailureText({ reason: 'rejected', detail: now.detail }) : null);
     setPrompt(entry);
     return () => dismiss(entry, true);
   }, [current, dismiss]);
@@ -162,7 +163,7 @@ function settleSignInResult(
   { current, accept, version }: PromptState, { active, dismiss, setError }: PromptActions,
 ) {
   if (active.current !== entry) return;
-  if (!result.ok) { setError(failureText(result)); return; }
+  if (!result.ok) { setError(signInFailureText(result)); return; }
   if (version.current === before) accept(result.value);
   const latest = current();
   if (result.value.phase === 'signed-in' && latest?.phase === 'signed-in' && latest.epoch === result.value.epoch && latest.origin === entry.origin) {
@@ -216,7 +217,7 @@ export function MetaprojectSessionProvider({ children }: { children: ReactNode }
     const before = version.current;
     try {
       const result = await api.invoke(channel, input);
-      if (!result.ok) return failureText(result);
+      if (!result.ok) return signInFailureText(result);
       if (version.current === before) accept(result.value);
       return null;
     } catch { return failureCopy.unavailable; }
@@ -293,7 +294,7 @@ function renderSignedOutAccountStatus(snapshot: SignedOut, { onSignIn, onRetry, 
   return <div className="space-y-2">
     <p role="status">Signed out of Metaproject.</p>
     {!snapshot.origin ? <p>{failureCopy['invalid-origin']}</p> : <>
-      {snapshot.reason && snapshot.reason !== 'signed-out' && <p role="alert">{failureText({ reason: snapshot.reason, detail: snapshot.detail })}</p>}
+      {snapshot.reason && snapshot.reason !== 'signed-out' && <p role="alert">{signInFailureText({ reason: snapshot.reason, detail: snapshot.detail })}</p>}
       <div className="flex flex-wrap gap-2">
         <button className={mpButton} onClick={onSignIn}>Sign in to Metaproject</button>
         {snapshot.retryRestore && <button className={mpButton} disabled={retrying} onClick={onRetry}>Retry remembered sign-in</button>}
@@ -329,7 +330,7 @@ function SignInDialog({ code, label, origin, busy, error, onCancel, onSubmit }: 
       <h2 className="font-semibold">Sign in to Metaproject</h2>
       <p className="break-words text-sm text-[--text-muted]">{label} · {origin}</p>
       <fieldset disabled={busy} className="space-y-3">
-        {code ? <CodeField /> : <><label className="block text-sm">Username or email<input className={mpInput} name="username" autoComplete="username" required maxLength={254} /></label>
+        {code ? <CodeField /> : <><label className="block text-sm">{origin === METAPROJECT_ADDRESS ? 'Email address' : 'Username or email'}<input className={mpInput} name="username" autoComplete="username" required maxLength={254} /></label>
         <label className="block text-sm">Password<input className={mpInput} name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" defaultChecked /> Remember me on this device</label></>}
       </fieldset>

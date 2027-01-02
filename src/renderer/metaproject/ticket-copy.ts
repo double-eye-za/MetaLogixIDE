@@ -61,10 +61,9 @@ export const TICKET_TESTIDS = {
 /** A tooltip stands on one line, which a long title would push out of the window. */
 function shortened(title: string): string { return title.length > MAX_TIP ? `${title.slice(0, MAX_TIP).trimEnd()}…` : title; }
 
-/** The general texts speak of projects and of signing in, which would be wrong for a ticket. */
+/** The general text speaks of a project, which would be wrong for a ticket. */
 const ticketFailures: Partial<Record<MetaprojectFailure, string>> = {
   'not-found': 'This ticket is gone, or you may no longer see it.',
-  throttled: 'Metaproject is busy. Wait a moment and try again.',
 };
 
 export function ticketFailure(failure: { readonly reason: MetaprojectFailure; readonly detail?: MetaprojectDetail }): string {

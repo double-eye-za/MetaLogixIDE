@@ -3,20 +3,20 @@ import type { MetaprojectFailure, PersistenceWarning } from '@shared/metaproject
 
 export const failureCopy: Record<MetaprojectFailure, string> = {
   'invalid-input': 'Check your entries and try again.',
-  'invalid-origin': 'Set a valid service origin in Settings → Metaproject before signing in.',
+  'invalid-origin': 'Enter the address of your Metaproject under Settings → Metaproject before signing in.',
   'signed-out': 'Sign in to Metaproject to continue.',
   rejected: 'Metaproject did not accept those credentials.',
   expired: 'Your Metaproject session expired. Sign in again.',
   denied: 'Your Metaproject account does not have access.',
   'not-found': 'The project could not be found.',
   network: 'Could not reach Metaproject. Try again.',
-  throttled: 'Too many sign-in attempts. Wait and try again.',
+  throttled: 'Metaproject is busy. Wait a moment and try again.',
   protocol: 'Metaproject returned an unexpected response. Try again.',
   stale: 'The account or project changed. Review your selection and try again.',
   conflict: 'The assignment changed on disk. Reload it before trying again.',
   'invalid-file': 'The .metaproject.yaml assignment is invalid. Fix the file before making changes here.',
   unavailable: 'Could not complete the operation. Try again.',
-  'origin-mismatch': 'This project is assigned to a different Metaproject origin.',
+  'origin-mismatch': 'This folder is linked to another Metaproject server.',
 };
 
 export const persistenceCopy: Record<PersistenceWarning, string> = {

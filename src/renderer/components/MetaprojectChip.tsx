@@ -80,7 +80,7 @@ function MountedChip({ projectId, onOpenAssignment }: { projectId: number; onOpe
   const tooltip = assignment.kind === 'unlinked'
     ? 'No metaproject binding for this folder. Click to link.'
     : assignment.kind === 'origin-mismatch'
-    ? `Linked to a different metaproject origin (${assignment.origin}). Click to re-link.`
+    ? `Linked to another Metaproject server (${assignment.origin}). Click to change that.`
     : 'Metaproject binding needs attention. Click to review.';
 
   if (!onOpenAssignment) return null;
