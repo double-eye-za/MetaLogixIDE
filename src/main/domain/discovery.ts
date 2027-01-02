@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 
 const MARKERS = ['.git', '.metaproject.yaml', 'package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod'];
 
@@ -60,7 +60,7 @@ export function discoverProjects(rootPath: string, scanDepth: number): Discovere
   // qualified (otherwise we'd get both `monorepo` AND `monorepo/pkg/a`).
   const claimed = new Set(results.map(r => r.path));
   for (const dir of topLevelWithoutMarkers) {
-    const hasInside = [...claimed].some(p => p.startsWith(dir + '/'));
+    const hasInside = [...claimed].some(p => p.startsWith(dir + sep));
     if (!hasInside) {
       results.push({
         path: dir,
