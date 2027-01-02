@@ -12,8 +12,8 @@ permissions:
 jobs:
   build:
     strategy:
-      # One missing system is no release, so the others needn't go on.
-      fail-fast: true
+      # One missing system is no release, so the others needn't go on. A trial shows what each of them says.
+      fail-fast: ${{ github.ref_type == 'tag' }}
       matrix:
         include:
           - { os: macos-latest, target: mac, arch: '--arm64 --x64', files: 'dmg zip blockmap yml' }
