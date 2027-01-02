@@ -131,6 +131,7 @@ test('the status bar follows the branch to its ticket, which opens in the IDE', 
     await expect(win.getByRole('menuitem')).toHaveText([
       'Open in the IDE',
       'Open in the browser',
+      'Move to In progress',
       'Copy number',
       'Copy link',
     ]);
@@ -256,6 +257,52 @@ test('a branch starts from a ticket and leaves uncommitted changes where they ar
   }
 });
 
+test('the list moves a ticket to work, opens it, and leads back to the branch it already has', async ({
+  profile,
+}) => {
+  const server = await startNextFixture();
+  try {
+    const { app, win, git } = await start(profile, server);
+    git('branch', 'fix/bil-9-round-amounts');
+    await win.getByRole('button', { name: /^Branches/ }).click();
+    const row = win.getByRole('listitem').filter({ hasText: BRANCH });
+    const line = row.getByRole('button', { name: /^Open ticket BIL-7/ });
+    await expect(line).toContainText('To do');
+    await line.focus();
+    await win.keyboard.press('Shift+F10');
+    await expect(win.getByRole('menuitem', { name: 'Open in the IDE' })).toBeFocused();
+    await win.getByRole('menuitem', { name: 'Move to In progress' }).click();
+    await expect(win.getByText('BIL-7 moved to In progress')).toBeVisible();
+    await expect(line).toContainText('In progress');
+    await expect(line).toBeFocused();
+    await expect(chip(win)).toContainText('In progress');
+    expect(server.tickets.started).toEqual(['BIL-7']);
+    await win.keyboard.press('Enter');
+    await expect
+      .poll(() => boardText(app, `${server.origin}/ticket/BIL-7`))
+      .toBe('Billing board Live');
+    await win.getByRole('button', { name: 'Board', exact: true }).click();
+    await expect.poll(() => attachedGuests(app)).toBe(0);
+
+    await win.getByRole('button', { name: 'From a ticket' }).click();
+    const dialog = win.getByRole('dialog', { name: 'New branch from a ticket' });
+    await dialog.getByRole('button', { name: /BIL-7/ }).click();
+    const existing = dialog.getByRole('group', { name: /already has a branch/ });
+    await expect(existing).toContainText('Open here');
+    await dialog.getByRole('button', { name: 'Choose another' }).click();
+    await expect(dialog.getByRole('button', { name: /OPS-3/ })).not.toContainText('Has a branch');
+    await dialog.getByRole('button', { name: /BIL-9/ }).click();
+    await existing.getByRole('button', { name: 'Open fix/bil-9-round-amounts' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(win).toHaveTitle(/fix-bil-9-round-amounts/);
+    await expect(chip(win)).toContainText('BIL-9');
+    expect(git('branch', '--list', '*bil-9*').split('\n')).toHaveLength(1);
+    expect(server.tickets.started).toEqual(['BIL-7']);
+  } finally {
+    await server.close();
+  }
+});
+
 test('the branch stays when the ticket may not be moved, and nobody is signed out', async ({
   profile,
 }) => {
@@ -302,7 +349,7 @@ test('a server without tickets is asked once and shows none of this', async ({ p
   }
 });
 
-test("today's server shows none of this and is asked nothing new", async ({ profile }) => {
+test('the earlier server shows none of this and is asked nothing new', async ({ profile }) => {
   const server = await startMetaprojectFixture('A');
   try {
     const { credentials } = server;
