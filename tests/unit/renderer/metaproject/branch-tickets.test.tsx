@@ -20,9 +20,11 @@ const asked = () => bridge.invoke.mock.calls.filter(([channel]) => channel === '
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const row = (name: string) => screen.getByTitle(name).closest('li');
 
+const onOpenTicket = vi.fn();
+
 async function show(assignment: MetaprojectAssignment = linked, onOpenProject: (() => void) | undefined = () => {}) {
   const ui = (projectId: number) => <MetaprojectSessionProvider><ChatUnreadProvider>
-    <BranchesPanel projectId={projectId} assignment={{ kind: 'loaded', value: { ...assignment, projectId } as MetaprojectAssignment }} onOpenChannel={() => {}} onOpenProject={onOpenProject} />
+    <BranchesPanel projectId={projectId} assignment={{ kind: 'loaded', value: { ...assignment, projectId } as MetaprojectAssignment }} onOpenChannel={() => {}} onOpenProject={onOpenProject} onOpenTicket={onOpenTicket} />
   </ChatUnreadProvider></MetaprojectSessionProvider>;
   const view = render(ui(7));
   await settle();
@@ -110,4 +112,20 @@ it('looks again when the network or the person is back, also for the way to a ne
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   await settle();
   expect(row('fix/BIL-9')?.textContent).toContain('New title of BIL-9');
+});
+
+it('shows where the ticket of a branch stands, opens it, and has its menu', async () => {
+  const review = { ...ticket('BIL-9'), column: { name: 'In review', kind: 'review' } };
+  find = () => ({ ok: true, value: [{ asked: 'BIL-7', ticket: ticket('BIL-7') }, { asked: 'BIL-9', ticket: review }] });
+  await show();
+  expect(row('fix/BIL-9')?.textContent).toContain('In review');
+  const line = screen.getByRole('button', { name: 'Open ticket BIL-9: Title of BIL-9, In review' });
+  expect(row('fix/BIL-9')?.contains(line)).toBe(true);
+  fireEvent.click(line);
+  expect(onOpenTicket).toHaveBeenCalledWith({ asked: 'BIL-9', ticket: review });
+  fireEvent.contextMenu(line);
+  expect(screen.queryByRole('menuitem', { name: 'Move to In progress' })).toBeNull();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Copy number' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Open ticket BIL-7/ }));
+  expect(screen.getByRole('menuitem', { name: 'Move to In progress' })).toBeTruthy();
 });
