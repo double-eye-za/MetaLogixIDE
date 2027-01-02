@@ -2877,6 +2877,15 @@ describe('project file handlers keep every path inside the project root', () => 
     expect(existsSync(join(root, 'f'))).toBe(false);
   });
 
+  it('files:delete removes a folder with read-only files, as every Git repository has them', async () => {
+    const { root, call } = containmentRig();
+    mkdirSync(join(root, 'clone', 'objects'), { recursive: true });
+    writeFileSync(join(root, 'clone', 'objects', 'pack'), 'x');
+    chmodSync(join(root, 'clone', 'objects', 'pack'), 0o444);
+    await expect(call('files:delete', { projectId: 1, relPath: 'clone' })).resolves.toEqual({ ok: true });
+    expect(existsSync(join(root, 'clone'))).toBe(false);
+  });
+
   it('files:reveal shows an in-root file in the OS file manager', async () => {
     const { root, call } = containmentRig();
     electronStubs.showItemInFolder.mockClear();
