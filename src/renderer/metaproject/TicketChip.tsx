@@ -3,7 +3,7 @@
  * board panel, the context menu has the other ways to it. There is no chip without a ticket: a branch
  * may name one that is gone, not visible or never existed, and none of that is worth a message.
  */
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { api } from '@renderer/api';
 import { ContextMenu, type ContextMenuItem } from '@renderer/components/ContextMenu';
@@ -31,12 +31,7 @@ export function TicketChip({ projectId, branch, onOpen }: Props): React.JSX.Elem
 
 function BranchTicket({ projectId, asked, onOpen }: { projectId: number; asked: string; onOpen: Props['onOpen'] }): React.JSX.Element | null {
   const folder = linkedFolder(useAssignment(projectId).state);
-  const { tickets, refresh } = useTickets(folder, [asked]);
-  // Coming back to the window is the moment somebody may have moved the ticket elsewhere.
-  useEffect(() => {
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [refresh]);
+  const { tickets } = useTickets(folder, [asked]);
   const ticket = tickets.get(asked);
   return folder && ticket ? <Chip folder={folder} found={{ asked, ticket }} onOpen={onOpen} /> : null;
 }

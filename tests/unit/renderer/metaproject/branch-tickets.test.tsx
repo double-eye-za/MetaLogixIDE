@@ -97,3 +97,17 @@ it('does not offer it on today\'s server', async () => {
   await show();
   expect(screen.queryByTestId(TICKET_TESTIDS.fromTicket)).toBeNull();
 });
+
+it('looks again when the network or the person is back, also for the way to a new branch', async () => {
+  find = () => ({ ok: false, reason: 'network' });
+  await show();
+  expect(screen.queryByTestId(TICKET_TESTIDS.fromTicket)).toBeNull();
+  find = (keys) => ({ ok: true, value: keys.map((key) => ({ asked: key, ticket: ticket(key) })) });
+  await act(async () => { window.dispatchEvent(new Event('online')); });
+  await settle();
+  expect(screen.getByTestId(TICKET_TESTIDS.fromTicket)).toBeTruthy();
+  find = (keys) => ({ ok: true, value: keys.map((key) => ({ asked: key, ticket: { ...ticket(key), title: `New title of ${key}` } })) });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await settle();
+  expect(row('fix/BIL-9')?.textContent).toContain('New title of BIL-9');
+});

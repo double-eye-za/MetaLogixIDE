@@ -1,5 +1,5 @@
 /** The tickets that branch names point at. Nothing here reports an error: the IDE knows a ticket or stays silent. */
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { api } from '@renderer/api';
 import type { MetaprojectAssignment, MetaprojectTicket } from '@shared/metaproject-contract';
 import { parseBranchTicketKey } from '@shared/ticket-key';
@@ -43,6 +43,12 @@ export function useTickets(folder: LinkedFolder | null, keys: readonly string[] 
     return outOfReach && last.current?.place === place ? { kind: 'loaded', value: last.current.tickets } : { kind: 'error', reason: result.reason };
   }, [place, projectId, epoch, asked]);
   const { state, refresh } = useLoad(scope, load);
+  // Coming back to the window is the moment somebody may have moved a ticket elsewhere.
+  useEffect(() => {
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => { window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); };
+  }, [refresh]);
   // A list that grew by one branch keeps the titles it has until the answer is there.
   const known = state.kind === 'loading' && last.current?.place === place ? last.current.tickets : null;
   const tickets = state.kind === 'loaded' ? state.value : known;
