@@ -11,3 +11,13 @@ export const EARLIER_METAPROJECT_ADDRESSES: readonly string[] = [
   'https://project.metalogix.solutions',
   'https://pm.metalogix.solutions',
 ];
+
+const numbered = (address: string): boolean => address === METAPROJECT_ADDRESS || EARLIER_METAPROJECT_ADDRESSES.includes(address);
+
+/**
+ * Whether a link that names one of these addresses means the same project at another. The numbers
+ * are the same at all of them, also if the earlier server is back. Only the new one knows text ids.
+ */
+export function leadsTo(link: { readonly origin: string; readonly id: number | string }, address: string): boolean {
+  return numbered(link.origin) && numbered(address) && (typeof link.id === 'number' || address === METAPROJECT_ADDRESS);
+}

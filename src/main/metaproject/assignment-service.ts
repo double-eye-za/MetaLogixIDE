@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { Project } from '@shared/types';
 import { parseRemoteProjectId } from '@shared/parse-metaproject';
+import { leadsTo } from '@shared/metaproject-address';
 import { assignmentLink, projectRef, remoteRef } from '@shared/metaproject-ref';
 import { parseMetaprojectOrigin, remoteProjectId, type AssignmentCreateOutcome, type AssignmentMutationOutcome, type MetaprojectAssignment, type MetaprojectCompany, type MetaprojectOrigin, type MetaprojectRemoteProject, type MetaprojectResult, type RemoteLink, type RemoteProjectId, type RemoteProjectRef, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
 import type { ProjectsRepo } from '@main/repos/projects-repo';
@@ -103,7 +104,8 @@ export class AssignmentService {
     const origin = this.assignmentOrigin(document.origin, matching);
     if (document.origin && (!origin || !/^https?:\/\//i.test(document.origin))) return { ...target, kind: 'invalid' };
     const { origin: current } = this.options.session.snapshot();
-    const moved = origin && current && origin !== current && movedOrigins(this.options.settings)[origin] === current;
+    const moved = origin && current && origin !== current
+      && (leadsTo({ origin, id: document.projectId }, current) || movedOrigins(this.options.settings)[origin] === current);
     return { ...versioned, ...classifyAssignment(document.projectId, moved ? current : origin, current) };
   }
 

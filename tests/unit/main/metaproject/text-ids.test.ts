@@ -7,16 +7,21 @@ import { BoardController } from '@main/metaproject/board-controller';
 import { MetaprojectClient } from '@main/metaproject/client';
 import type { SessionTransport } from '@main/metaproject/session-service';
 import type { Project } from '@shared/types';
-import { metaprojectRequests, parseMetaprojectOrigin, remoteProjectId, remoteProjectUid } from '@shared/metaproject-contract';
+import { EARLIER_METAPROJECT_ADDRESSES, METAPROJECT_ADDRESS } from '@shared/metaproject-address';
+import { metaprojectRequests, parseMetaprojectOrigin, remoteProjectId, remoteProjectUid, type MetaprojectOrigin } from '@shared/metaproject-contract';
 
 vi.mock('electron', () => ({ net: {}, session: {} }));
 
 const uid = remoteProjectUid.parse('0192f0c1-7a10-7000-8000-00000000002a');
-const selected = parseMetaprojectOrigin('https://example.test', false);
-if (!selected) throw new Error('invalid fixture');
+const at = (address: string): MetaprojectOrigin => {
+  const parsed = parseMetaprojectOrigin(address, false);
+  if (!parsed) throw new Error('invalid fixture');
+  return parsed;
+};
+const selected = at('https://example.test');
 const origin = selected;
 
-function setup(text: string, stored: unknown = undefined) {
+function setup(text: string, stored: unknown = undefined, origin = selected) {
   const dir = mkdtempSync(join(tmpdir(), 'text-ids-'));
   const path = join(dir, '.metaproject.yaml');
   writeFileSync(path, text);
@@ -78,6 +83,26 @@ it.each([[{ 'https://before.test': origin }, 'linked'], [{ 'https://before.test'
   const { assignment, text, remove } = setup(old, moves);
   try {
     expect(assignment).toMatchObject({ kind, remoteId: 27, origin: kind === 'linked' ? origin : 'https://before.test' });
+    expect(text()).toBe(old);
+  } finally { remove(); }
+});
+
+const [earlier = '', another = ''] = EARLIER_METAPROJECT_ADDRESSES;
+it.each<[string, string | number, string, string, string]>([
+  ...EARLIER_METAPROJECT_ADDRESSES.map((address): [string, number, string, string, string] => ['a folder linked before the move', 27, address, METAPROJECT_ADDRESS, 'linked']),
+  ['a text id under an earlier address', uid, earlier, METAPROJECT_ADDRESS, 'linked'],
+  ['a folder linked since, while the earlier server is back', 27, METAPROJECT_ADDRESS, earlier, 'linked'],
+  ['a folder linked under another earlier address', 27, another, earlier, 'linked'],
+  ['a text id, which the earlier server does not know', uid, METAPROJECT_ADDRESS, earlier, 'origin-mismatch'],
+  ['another server', 27, 'https://before.test', METAPROJECT_ADDRESS, 'origin-mismatch'],
+  ['the company server, while another one is in use', 27, earlier, 'https://example.test', 'origin-mismatch'],
+])('knows the addresses of the company without having seen it move: %s', async (_name, id, link, current, kind) => {
+  const old = `project_id: ${id}\nmetaproject_origin: ${link}\n`;
+  const { assignment, board, openExternal, text, remove } = setup(old, undefined, at(current));
+  try {
+    expect(assignment).toMatchObject({ kind, origin: kind === 'linked' ? current : link });
+    await board.browser(metaprojectRequests['metaproject:board-browser'].parse({ projectId: 1, revision: assignment.revision }));
+    expect(openExternal.mock.calls).toEqual(kind === 'linked' ? [[typeof id === 'number' ? `${current}/projects/${id}` : `${current}/${id}/board`]] : []);
     expect(text()).toBe(old);
   } finally { remove(); }
 });
