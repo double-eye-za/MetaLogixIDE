@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@renderer/api';
 import { useDocumentZoom } from '@renderer/hooks/useDocumentZoom';
 import { Tooltip } from './Tooltip';
@@ -78,6 +78,13 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
     };
   }, [projectId, relPath]);
 
+  const goToPage = useCallback((n: number) => {
+    const safe = Math.max(1, Math.min(pages.length, n));
+    const node = pageNodes.current.get(safe);
+    if (!node) return;
+    node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [pages.length]);
+
   // ⌘+/⌘-/⌘0, PageUp/PageDown, Home/End — all scoped to the viewer.
   useEffect(() => {
     const el = rootRef.current;
@@ -94,14 +101,8 @@ export function PdfViewer({ projectId, relPath, onFullscreenToggle, fullscreen }
     };
     el.addEventListener('keydown', onKey);
     return () => el.removeEventListener('keydown', onKey);
-  }, [zoomIn, zoomOut, resetZoom, activePage, pages.length]);
+  }, [zoomIn, zoomOut, resetZoom, activePage, pages.length, goToPage]);
 
-  function goToPage(n: number) {
-    const safe = Math.max(1, Math.min(pages.length, n));
-    const node = pageNodes.current.get(safe);
-    if (!node) return;
-    node.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 
   function onScroll() {
     // Which page's top is closest to the viewport top? That's the "active" page.

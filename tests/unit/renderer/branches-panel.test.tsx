@@ -104,9 +104,9 @@ beforeEach(() => {
   sessionPhase = 'signed-in';
   withoutChat = {};
   sessionActor = { id: 1, username: 'willie', display_name: 'Willie P.' };
-  for (const k of Object.keys(branchesByProject)) delete branchesByProject[Number(k)];
-  for (const k of Object.keys(statusByProject)) delete statusByProject[Number(k)];
-  for (const k of Object.keys(intentByProject)) delete intentByProject[Number(k)];
+  for (const k of Object.keys(branchesByProject)) Reflect.deleteProperty(branchesByProject, k);
+  for (const k of Object.keys(statusByProject)) Reflect.deleteProperty(statusByProject, k);
+  for (const k of Object.keys(intentByProject)) Reflect.deleteProperty(intentByProject, k);
   channelsResponse.channels = [];
   dmsResponse.dms = [];
   chatListeners.clear();

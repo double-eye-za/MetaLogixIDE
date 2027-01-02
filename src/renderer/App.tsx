@@ -537,7 +537,7 @@ function MainApp() {
     if (activeShellIndex !== 0 && isPopped(selected.id, activeShellIndex)) {
       setActiveShellIndex(0);
     }
-  }, [selected, activeShellIndex, isPopped]);
+  }, [selected, activeShellIndex, isPopped, setActiveShellIndex]);
 
   /** A workspace destination tab was clicked; Shell also puts keyboard focus in the left-pane terminal. */
   function selectDestination(tab: MainTab) {
@@ -828,7 +828,7 @@ function MainApp() {
     };
     window.addEventListener('metaide:open-in-files', handler);
     return () => window.removeEventListener('metaide:open-in-files', handler);
-  }, []);
+  }, [setActiveView, setMainTab]);
 
   // Click-to-focus for "command done" OS notifications: the main process
   // fires `shell:focus-request` with a (projectId, shellIndex). We look up
@@ -933,7 +933,7 @@ function MainApp() {
       window.removeEventListener('keydown', capture, true);
       window.removeEventListener('keydown', bubble);
     };
-  }, [openPalette, toggleSidebar, toggleAgentsDock, platform, restoreClosedTerminal, setSettingsOpen, setNewProjectOpen, setHelpOpen, setSearchOpen, setPromptsOpen, setScrollbackOpen]);
+  }, [openPalette, toggleSidebar, toggleAgentsDock, platform, restoreClosedTerminal, setSettingsOpen, setNewProjectOpen, setHelpOpen, setSearchOpen, setPromptsOpen, setScrollbackOpen, setActiveView]);
 
   // Keep the OS window title in sync with the current project so it reads
   // "lawreader — MetaLogix IDE" in Mission Control, Dock previews, and every
