@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { expect, it, vi } from 'vitest';
+import { EARLIER_METAPROJECT_ADDRESSES, METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { registerMetaprojectIpc, type MetaprojectIpcOptions } from '@main/metaproject/ipc-handlers';
 
 const electron = vi.hoisted(() => ({ request: vi.fn(), partition: vi.fn() }));
@@ -55,7 +56,7 @@ function next(at = origin): Server {
   };
 }
 
-function setup(first: Server) {
+function setup(first: Server, address = origin) {
   let server = first;
   const asked: Asked[] = [];
   electron.request.mockReset();
@@ -92,7 +93,7 @@ function setup(first: Server) {
   const owner = { id: 1 } as BrowserWindow;
   const trusted = { sender: owner, senderFrame: {} } as unknown as IpcMainInvokeEvent;
   const secrets = new Map<string, string>();
-  const stored: Record<string, unknown> = { metaproject_base_url: origin };
+  const stored: Record<string, unknown> = { metaproject_base_url: address };
   const lifecycle = registerMetaprojectIpc({
     ipcMain: { handle: (channel: string, handler: (event: IpcMainInvokeEvent, input?: unknown) => unknown) => { channels.set(channel, async (event, input) => handler(event, input)); }, removeHandler: vi.fn() },
     settings: { get: (key: string) => stored[key] ?? '', readMetaprojectPrivate: (key: string) => stored[key], writeMetaprojectPrivate: (changes: object) => { Object.assign(stored, changes); } },
@@ -258,5 +259,50 @@ it('sends no password while nothing clear answers', async () => {
   await new Promise(resolve => setTimeout(resolve, 800));
   await expect(ide.login()).resolves.toEqual({ ok: false, reason: 'network' });
   expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /api/agents/mcp.json']);
+  ide.lifecycle.dispose();
+});
+
+const [earlier = ''] = EARLIER_METAPROJECT_ADDRESSES;
+/** An installation that was signed in at the earlier address, as the next release finds it after its migration. */
+async function updated(username: string) {
+  const before = setup(classic(), earlier);
+  await before.login({ username });
+  before.lifecycle.dispose();
+  const ide = setup(next(METAPROJECT_ADDRESS), METAPROJECT_ADDRESS);
+  ide.stored.metaproject_restore_grant_v1 = { ...before.stored.metaproject_restore_grant_v1 as object, origin: METAPROJECT_ADDRESS };
+  for (const [name, secret] of before.secrets) ide.secrets.set(name, secret);
+  ide.lifecycle.start();
+  return ide;
+}
+
+it('keeps a remembered person signed in when the release brings the new address', async () => {
+  const ide = await updated(credentials.username);
+  await vi.waitFor(async () => expect(await ide.status()).toMatchObject({ phase: 'signed-in', origin: METAPROJECT_ADDRESS, remembered: true, actor: { uid: 'p-1' } }));
+  expect(new Set(ide.asked.map(entry => entry.origin))).toEqual(new Set([METAPROJECT_ADDRESS]));
+  expect(ide.stored.metaproject_restore_grant_v1).toMatchObject({ origin: METAPROJECT_ADDRESS, actorId: 'p-1' });
+  expect(ide.secrets.size).toBe(1);
+  ide.lifecycle.dispose();
+});
+
+it('asks somebody who signed in with a user name for the email address once, and sends nothing before', async () => {
+  const ide = await updated('nora');
+  await vi.waitFor(async () => expect(await ide.status()).toMatchObject({ phase: 'signed-out', origin: METAPROJECT_ADDRESS, detail: 'use-email' }));
+  expect(ide.paths()).toEqual(['GET /api/agents/mcp.json']);
+  await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', remembered: true } });
+  ide.lifecycle.dispose();
+});
+
+it('leads somebody who types an earlier address to the new one, and to the earlier server while that is back', async () => {
+  const there = next(METAPROJECT_ADDRESS);
+  const ide = setup(asked => asked.origin === METAPROJECT_ADDRESS ? there(asked) : { status: 307, location: `${METAPROJECT_ADDRESS}${asked.path}` }, METAPROJECT_ADDRESS);
+  await ide.call('metaproject:session-origin', { epoch: (await ide.status()).epoch, origin: `${earlier}/` });
+  await expect(ide.login()).resolves.toEqual({ ok: false, reason: 'expired', detail: 'moved' });
+  expect(await ide.status()).toMatchObject({ phase: 'signed-out', origin: METAPROJECT_ADDRESS, detail: 'moved' });
+  expect(ide.asked.every(entry => entry.method === 'GET')).toBe(true);
+  await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', origin: METAPROJECT_ADDRESS } });
+
+  ide.use(classic());
+  await ide.call('metaproject:session-origin', { epoch: (await ide.status()).epoch, origin: earlier });
+  await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', origin: earlier, actor: { id: 3 } } });
   ide.lifecycle.dispose();
 });
