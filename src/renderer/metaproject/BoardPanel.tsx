@@ -1,6 +1,9 @@
 /** IDE chrome and a clipped native Board lease; the renderer never receives a navigable URL. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '@renderer/api';
+import { Tooltip } from '@renderer/components/Tooltip';
+import { ICON_SIZE } from '@renderer/components/icon-size';
 import { MODAL_CLASSES } from '@renderer/modal-glass';
 import type { FoundTicket, MetaprojectAssignment, MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectIpc } from '@shared/metaproject-contract';
 import { AccountStatus, SignedInPersistenceWarning, useMetaprojectSession, useSignInIntent } from './session';
@@ -61,7 +64,7 @@ function useBoardGeometry(host: RefObject<HTMLDivElement | null>, canShow: boole
 }
 
 /** With a ticket, its page takes the place of the board. */
-type LeaseProps = Target & { ticket?: FoundTicket; epoch: number; covered: boolean; controls?: ControlRef; onReturn?: () => void; onSettings?: () => void };
+type LeaseProps = Target & { ticket?: FoundTicket; epoch: number; covered: boolean; controls?: ControlRef; bar?: HTMLElement | null; onReturn?: () => void; onSettings?: () => void };
 type Phase = MetaprojectBoardState['phase'];
 type LeaseLayout = (bounds: Bounds) => Promise<void>;
 type SetError = (error: MetaprojectFailure | null) => void;
@@ -173,7 +176,7 @@ async function focusBoard(lease: RefObject<string | null>, host: RefObject<HTMLD
 
 /** Manages one native view lease, rejecting events for another revision, window view or epoch. */
 export function BoardLease(props: LeaseProps) {
-  const { covered, projectId, revision, ticket, onSettings } = props;
+  const { covered, projectId, revision, ticket, bar, onSettings } = props;
   const board = useLease(props);
   const { lease, phase, error, setError, candidate, layout, retry } = board;
   const host = useRef<HTMLDivElement>(null);
@@ -182,13 +185,15 @@ export function BoardLease(props: LeaseProps) {
   const shown = phase === 'ready' && !covered && !candidate && !error;
   const lost = ticket !== undefined && error === 'not-found';
   useBoardGeometry(host, shown, layout);
+  const actions = <div className="flex min-w-0 items-center gap-1">
+    {error && <button className={mpButton} onClick={retry}>Retry Board</button>}
+    {!lost && (error === 'denied' || error === 'not-found' || error === 'origin-mismatch' || error === 'conflict' || error === 'stale') && onSettings && <button className={mpButton} onClick={onSettings}>Open Project Settings</button>}
+    {/* For the keyboard: Tab can't lead into a native view. A mouse just clicks into the board. */}
+    <button ref={focus} className={`${mpButton} sr-only focus-visible:not-sr-only`} disabled={!shown} onClick={() => void focusBoard(lease, host, layout, setError)}>Focus Board</button>
+    <BrowserButton projectId={projectId} revision={revision} page={ticket?.ticket.address} />
+  </div>;
   return <div className="flex flex-1 min-h-0 min-w-0 flex-col">
-    <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs">
-      <button ref={focus} className={mpButton} disabled={!shown} onClick={() => void focusBoard(lease, host, layout, setError)}>Focus Board</button>
-      <BrowserButton projectId={projectId} revision={revision} page={ticket?.ticket.address} />
-      {error && <button className={mpButton} onClick={retry}>Retry Board</button>}
-      {!lost && (error === 'denied' || error === 'not-found' || error === 'origin-mismatch' || error === 'conflict' || error === 'stale') && onSettings && <button className={mpButton} onClick={onSettings}>Open Project Settings</button>}
-    </div>
+    {bar ? createPortal(actions, bar) : bar === undefined && actions}
     {phase === 'loading' && !error && <p role="status" className="p-3">Loading {ticket?.ticket.key ?? 'Board'}…</p>}
     {error && <p role="alert" className="p-3">{ticket ? ticketFailure({ reason: error }) : failureCopy[error]}</p>}
     {candidate && <div role="group" aria-label="Open external link?" className="space-y-2 p-3" onKeyDown={(event) => {
@@ -206,11 +211,40 @@ export function BoardLease(props: LeaseProps) {
 
 function BrowserButton(target: Target & { page?: string }) {
   const [error, setError] = useState<MetaprojectFailure | null>(null);
-  return <><button className={mpButton} onClick={async () => {
+  return <>{error && <span role="alert">{failureCopy[error]}</span>}<BarButton label="Open in Browser" icon={<BrowserIcon />} onClick={async () => {
     setError(null);
     try { const result = await api.invoke('metaproject:board-browser', target); if (!result.ok) setError(result.reason); }
     catch { setError('unavailable'); }
-  }}>Open in Browser</button>{error && <span role="alert">{failureCopy[error]}</span>}</>;
+  }} /></>;
+}
+
+/** The names show above the bar: below it the native view would lie over them. */
+function BarButton({ label, icon, onClick, button }: { label: string; icon: ReactNode; onClick: () => void; button?: RefObject<HTMLButtonElement> }) {
+  return <Tooltip label={label} side="top" focusable>
+    <button ref={button} type="button" aria-label={label} onClick={onClick}
+      className="flex h-7 w-7 items-center justify-center rounded text-[--text-muted] hover:bg-[--panel-strong] hover:text-[--text] focus-visible:ring-2 focus-visible:ring-[--accent]">
+      <span aria-hidden="true">{icon}</span>
+    </button>
+  </Tooltip>;
+}
+
+function BrowserIcon() {
+  return (
+    <svg width={ICON_SIZE.md} height={ICON_SIZE.md} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width={ICON_SIZE.md} height={ICON_SIZE.md} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 6l12 12" />
+      <path d="M18 6L6 18" />
+    </svg>
+  );
 }
 
 interface PanelProps {
@@ -226,6 +260,7 @@ export function BoardPanel({ name, projectId, ticket, assignment, covered, contr
   const key = ticket?.ticket.key;
   const signIn = useSignInIntent(projectId);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const prompted = useRef(false);
   const [cancelled, setCancelled] = useState(false);
   const requestSignIn = useCallback(() => signIn(`Open Board for ${name}`, () => setCancelled(false), () => setCancelled(true)), [name, signIn]);
@@ -240,9 +275,10 @@ export function BoardPanel({ name, projectId, ticket, assignment, covered, contr
   }, [revision, covered, snapshot, requestSignIn]);
   return <section aria-label={key ? `Ticket ${key} in ${name}` : `Board for ${name}`} className="absolute inset-0 flex min-h-0 flex-col overflow-auto bg-[--surface-sheet] text-sm text-[--text]"
     onKeyDown={(event) => { if (event.key === 'Escape' && !covered) { event.stopPropagation(); onClose(); } }}>
-    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 p-3">
-      <h2 className="min-w-0 break-words font-semibold">{key ?? 'Board'} · {name}</h2>
-      <button ref={closeButton} className={mpButton} onClick={onClose}>Return to workspace</button>
+    <header className="flex shrink-0 items-center gap-1 px-3 py-1">
+      <h2 className="min-w-0 flex-1 truncate text-xs text-[--text-muted]"><span className="font-semibold text-[--text]">{key ?? 'Board'}</span> · {name}</h2>
+      <div ref={setBar} className="flex min-w-0 items-center" />
+      <BarButton label="Return to workspace" icon={<CloseIcon />} onClick={onClose} button={closeButton} />
     </header>
     {snapshot?.phase === 'signed-in' && !cancelled && <div className="px-3"><SignedInPersistenceWarning /></div>}
     {assignment.kind === 'loading' && <p className="p-3" role="status">Loading assignment…</p>}
@@ -251,7 +287,7 @@ export function BoardPanel({ name, projectId, ticket, assignment, covered, contr
       <p>{assignment.value.kind === 'origin-mismatch' ? failureCopy['origin-mismatch'] : 'This folder has no usable Board assignment.'}</p>
       <button className={mpButton} onClick={onSettings}>Open Project Settings</button>
     </div>}
-    {linked && snapshot?.phase === 'signed-in' && !cancelled && <BoardLease key={`${snapshot.epoch}:${linked.revision}:${ticket?.asked ?? ''}`} projectId={projectId} revision={linked.revision} ticket={ticket} epoch={snapshot.epoch} covered={covered} controls={controls} onReturn={returnFocus} onSettings={onSettings} />}
+    {linked && snapshot?.phase === 'signed-in' && !cancelled && <BoardLease key={`${snapshot.epoch}:${linked.revision}:${ticket?.asked ?? ''}`} projectId={projectId} revision={linked.revision} ticket={ticket} epoch={snapshot.epoch} covered={covered} controls={controls} bar={bar} onReturn={returnFocus} onSettings={onSettings} />}
     {linked && (snapshot?.phase !== 'signed-in' || cancelled) && <div className="space-y-3 p-3">
       {snapshot?.phase === 'signed-in' ? <button className={mpButton} onClick={() => setCancelled(false)}>Open Board</button> :
         <AccountStatus onSignIn={requestSignIn} />}

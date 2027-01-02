@@ -2,6 +2,7 @@
 import { WebContentsView, type BrowserWindow, type Session, type WebContents } from 'electron';
 import type { MetaprojectFailure, MetaprojectOrigin, MetaprojectResult } from '@shared/metaproject-contract';
 import { clampBoardBounds, type Bounds } from './board-controller';
+import { bindGuestEscape } from './board-escape';
 import { bindGuestNavigation, type GuestNavigation } from './board-navigation';
 import { classicBoard, type BoardRules } from './board-rules';
 import { failure, ok } from './session-service';
@@ -21,6 +22,9 @@ export interface BoardGuest {
   close(): void;
 }
 
+/** Tells the page that the IDE around it has a navigation of its own. The new server then folds its sidebar away and follows our light or dark. */
+const INSIDE = 'MetaProjectInside/1';
+
 /** Set up native hosting before constructing or exposing any guest content. */
 export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: MetaprojectOrigin, events: GuestEvents, rules = classicBoard): BoardGuest {
   const view = new WebContentsView({ webPreferences: {
@@ -29,12 +33,12 @@ export function createBoardGuest(owner: BrowserWindow, jar: Session, origin: Met
     navigateOnDragDrop: false, devTools: false, spellcheck: false,
   } });
   const contents = view.webContents;
+  contents.setUserAgent(`${contents.getUserAgent()} ${INSIDE}`);
   const state: GuestNavigation = { closed: false, initial: true, outcome: null };
   const detachPolicy = bindGuestNavigation(jar, contents, origin, state, events, rules);
   const host = nativeHost(owner, view, state);
-  contents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
-    event.preventDefault();
+  bindGuestEscape(contents, () => {
+    if (state.closed) return;
     if (!owner.isDestroyed()) owner.webContents.focus();
     events.returnFocus();
   });

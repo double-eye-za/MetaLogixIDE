@@ -39,7 +39,7 @@ const found = (asked: string, key = asked): FoundTicket => ({ asked, ticket: { i
 const show = (ticket?: FoundTicket) => act(async () => root.render(<MetaprojectSessionProvider>
   <BoardPanel name="seven" projectId={7} ticket={ticket} assignment={{ kind: 'loaded', value: assignment }} covered={false} controls={{ current: null }} onClose={() => {}} onSettings={() => {}} onReload={() => {}} />
 </MetaprojectSessionProvider>));
-const click = (text: string) => act(async () => { [...node.querySelectorAll('button')].find((button) => button.textContent === text)?.click(); });
+const click = (text: string) => act(async () => { [...node.querySelectorAll('button')].find((button) => (button.getAttribute('aria-label') ?? button.textContent) === text)?.click(); });
 const opened = () => bridge.invoke.mock.calls.filter(([channel]) => channel === 'metaproject:board-open').map(([, request]) => (request as { ticket?: string }).ticket);
 const layouts = () => bridge.invoke.mock.calls.filter(([channel]) => channel === 'metaproject:board-layout').map(([, request]) => (request as { bounds: object | null }).bounds);
 

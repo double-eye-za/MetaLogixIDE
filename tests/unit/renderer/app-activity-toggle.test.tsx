@@ -384,7 +384,7 @@ it('keeps the same unsaved Files surface behind Board and restores focus on retu
   expect(bridge.calls.filter(({ channel }) => channel === 'metaproject:board-open')).toHaveLength(1);
   expect(bridge.calls.some(({ channel }) => channel === 'metaproject:board-close')).toBe(false);
   expect(document.querySelector('textarea[aria-label="Workspace draft"]')).toBe(draft);
-  const back = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Return to workspace');
+  const back = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Return to workspace');
   await act(async () => back?.click());
   expect(bridge.calls).toContainEqual({ channel: 'metaproject:board-close', payload: { viewId: '0856d88e-bbed-4f3e-8157-b9d3a4b34eea' } });
   expect(document.querySelector('textarea[aria-label="Workspace draft"]')).toBe(draft);

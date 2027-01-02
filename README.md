@@ -72,7 +72,7 @@ projects, tap a project to open its terminal, and dictate into it by voice.
 The IDE connects to `https://metaproject.co.za` by itself. An installed copy that still has one of the earlier addresses moves over once, when it first starts after the update. You can enter another address in Metaproject settings.
 
 1. Open **Project Settings** for the local folder. Under **Metaproject assignment**, select a project and save the link.
-2. Select **Board** to open the Metaproject web Board in the IDE. Use **Open in Browser** for the same project in your default browser. The browser has its own sign-in.
+2. Select **Board** to open the Metaproject web Board in the IDE. It fills the panel with the project's tabs on top and follows the light or dark of the IDE. Everything else of Metaproject waits behind the menu button. Escape closes what is open in the Board, and with nothing open it leads back to the IDE. Use **Open in Browser** for the same project in your default browser. The browser has its own sign-in.
 
 The IDE also knows your tickets:
 

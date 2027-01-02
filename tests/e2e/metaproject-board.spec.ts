@@ -10,7 +10,6 @@ import {
   openAssignment,
   openBoard,
   openProject,
-  PROJECT,
   showServiceSettings,
   signIn,
   switchOrigin,
@@ -211,6 +210,36 @@ test('Remember restores once on full quit; offline sign-out forgets and session-
   ).toHaveLength(1);
 });
 
+test('Escape closes what is open in the Board first and then leads back to the IDE', async ({ profile, originA }) => {
+  const built = await profile.launch();
+  const { app, win } = built;
+  await saveInitialLink(win, profile, originA);
+  await openBoard(built, originA);
+  const inGuest = (script: string, press = false) =>
+    app.evaluate(async ({ BrowserWindow, WebContentsView }, data): Promise<unknown> => {
+      const view = BrowserWindow.getAllWindows().flatMap((window) => window.contentView.children)
+        .find((child) => child instanceof WebContentsView && child.webContents.getURL().startsWith('http'));
+      if (!(view instanceof WebContentsView)) throw new Error('no Board is attached');
+      if (data.press) {
+        view.webContents.focus();
+        for (const type of ['keyDown', 'keyUp'] as const) {
+          view.webContents.sendInputEvent({ type, keyCode: 'Escape' });
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      }
+      return view.webContents.executeJavaScript(data.script);
+    }, { script, press });
+  expect(await inGuest('navigator.userAgent')).toMatch(/ MetaProjectInside\/1$/);
+  await inGuest("document.body.insertAdjacentHTML('beforeend', '<dialog id=extra>Words</dialog>'); document.querySelector('#extra').showModal()");
+  const back = win.getByRole('button', { name: 'Return to workspace' });
+  await win.getByRole('button', { name: 'Open in Browser' }).focus();
+  expect(await inGuest("document.querySelector('#extra').open", true)).toBe(false);
+  await expect(back).not.toBeFocused();
+  await inGuest('0', true);
+  await expect(back).toBeFocused();
+  await expect.poll(() => attachedGuests(app)).toBe(1);
+});
+
 test('same project number on a second origin does not rebase; login and Board redirects do not follow', async ({
   profile,
   originA,
@@ -293,9 +322,12 @@ test('returning from Board retains an unsaved editor buffer at the minimum verif
   const built = await profile.launch();
   const { app, win } = built;
   await saveInitialLink(win, profile, originA);
-  await expect
-    .poll(() => win.evaluate(() => [window.innerWidth, window.innerHeight]))
-    .toEqual([900, 600]);
+  // The fixture asks for 900 x 600. The system makes it no smaller than the window may be, and each counts its frame differently.
+  const smallest = await app.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    return [window?.getSize(), window?.getMinimumSize()];
+  });
+  expect(smallest[0]).toEqual(smallest[1]);
   await win.getByRole('button', { name: 'Files', exact: true }).click();
   await win
     .getByTestId('file-entry')
@@ -318,7 +350,7 @@ test('returning from Board retains an unsaved editor buffer at the minimum verif
   expect(await readFile(profile.notes, 'utf8')).toBe('Original on disk\n');
 });
 
-test('service rejection during Board open signs out the shared session without replaying the remembered login', async ({
+test('service rejection during Board open signs a remembered account in once more and the Board opens again', async ({
   profile,
   originA,
 }) => {
@@ -327,22 +359,21 @@ test('service rejection during Board open signs out the shared session without r
   await saveInitialLink(win, profile, originA, true);
   await openBoard(built, originA);
   await win.getByRole('button', { name: 'Return to workspace' }).click();
-  const loginRequests = originA.requests.filter((entry) => entry.path === LOGIN).length;
+  // Each sign-in fetches the form first. Only the second request carries the password.
+  const signIns = () => originA.requests.filter((entry) => entry.path === LOGIN && entry.method === 'POST').length;
+  expect(signIns()).toBe(1);
   originA.expire();
   await win.getByRole('button', { name: 'Board', exact: true }).click();
-  const board = win.getByRole('region', { name: `Board for ${PROJECT}` });
-  await expect(board.getByRole('alert')).toHaveText(
-    'Your Metaproject session expired. Sign in again.',
-  );
+  await expect.poll(signIns).toBe(2);
   expect(originA.state.rejected).toBeGreaterThan(0);
   expect(originA.requests).toContainEqual({
     path: `/api/projects/${REMOTE_ID}`,
     method: 'GET',
     authenticated: false,
   });
-  await expect.poll(() => attachedGuests(app)).toBe(0);
-  await expect.poll(() => originA.state.sockets).toBe(0);
-  expect(originA.requests.filter((entry) => entry.path === LOGIN)).toHaveLength(loginRequests);
+  await expect.poll(() => attachedGuests(app)).toBe(1);
+  // Once is enough: a second refusal right away would be a reason to ask the person.
+  expect(signIns()).toBe(2);
   expect(await readFile(profile.yaml, 'utf8')).toContain(`metaproject_origin: ${originA.origin}`);
 });
 

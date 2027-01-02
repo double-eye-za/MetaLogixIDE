@@ -24,6 +24,7 @@ function setup() {
   const contents = {
     id: 42, mainFrame: {}, on: bus.on.bind(bus), loadURL: vi.fn(async () => undefined), getURL: () => url,
     setWindowOpenHandler: vi.fn(), isDestroyed: () => false, stop: vi.fn(), close: vi.fn(), focus: vi.fn(),
+    getUserAgent: () => 'Chrome', setUserAgent: vi.fn(),
   };
   native.view.mockReturnValue({ webContents: contents, setBounds: vi.fn() });
   const jar = { webRequest: {
