@@ -38,7 +38,7 @@ export function FeedbackDialog({ open, onClose, terminalEngine }: Props): React.
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<{ markdown: string; boardUrl: string | null; message: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ markdown: string; copied: boolean; boardUrl: string | null; message: string } | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onKeyDown = useDialogFocus(dialogRef);
 
@@ -73,11 +73,11 @@ export function FeedbackDialog({ open, onClose, terminalEngine }: Props): React.
         setError(result.message ?? 'Report was rejected.');
         return;
       }
-      if (result.markdown) {
-        try { await navigator.clipboard.writeText(result.markdown); } catch { /* clipboard permission off — the toast still tells them. */ }
-      }
+      const markdown = result.markdown ?? '';
+      const copied = await navigator.clipboard.writeText(markdown).then(() => true, () => false);
       setConfirmation({
-        markdown: result.markdown ?? '',
+        markdown,
+        copied,
         boardUrl: result.boardUrl ?? null,
         message: result.message ?? 'Report composed.',
       });
@@ -92,7 +92,10 @@ export function FeedbackDialog({ open, onClose, terminalEngine }: Props): React.
     if (!confirmation?.boardUrl) return;
     try {
       await api.invoke('app:open-external', { url: confirmation.boardUrl });
-    } catch { /* leave the dialog open so the user sees what went wrong */ }
+      setError(null);
+    } catch {
+      setError(`Could not open your browser. The board is at ${confirmation.boardUrl}`);
+    }
   }, [confirmation]);
 
   if (!open) return null;
@@ -174,7 +177,24 @@ export function FeedbackDialog({ open, onClose, terminalEngine }: Props): React.
 
         {confirmation && (
           <>
-            <p className="text-[13px] text-[--text]" data-testid="feedback-confirmation">{confirmation.message}</p>
+            <p className="text-[13px] text-[--text]" data-testid="feedback-confirmation">
+              {confirmation.copied ? confirmation.message : 'The report could not go to your clipboard. Copy it here, then paste it into a new ticket on the board.'}
+            </p>
+            {!confirmation.copied && (
+              <textarea
+                readOnly
+                autoFocus
+                rows={8}
+                aria-label="Report text"
+                value={confirmation.markdown}
+                onFocus={(e) => e.currentTarget.select()}
+                className="bg-[--panel] border border-[--border] rounded-md px-2 py-1.5 text-[12px] text-[--text] outline-none focus:border-[--accent] font-mono"
+                data-testid="feedback-text"
+              />
+            )}
+            {error && (
+              <p role="alert" className="text-[12px] text-[--hue-orange-soft-text] bg-[--hue-orange-soft] px-2 py-1 rounded-md break-words select-text">{error}</p>
+            )}
             <div className="flex items-center justify-end gap-2">
               <button onClick={onClose} className="text-[12px] px-3 py-1.5 rounded-md border border-[--border] text-[--text-muted] hover:bg-[--surface-hover]">
                 Close
