@@ -25,7 +25,7 @@ export interface ProjectClient {
   readonly chat?: false;
   /** Asks a server that can run with or without Chat which it is at the moment. */
   hasChat?(): Promise<boolean>;
-  /** How the board page of this server behaves, unless it is today's. */
+  /** How the board page of this server behaves, unless it is the earlier one's. */
   readonly board?: BoardRules;
 }
 

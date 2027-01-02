@@ -35,7 +35,7 @@ it.each<[string, WebReply]>([
   ['a web page', { status: 200, contentType: 'text/html', body: Buffer.from('<h1>Metaproject</h1>') }],
   ['other JSON', json({ success: true })],
   ['broken JSON', { status: 200, contentType: 'application/json', body: Buffer.from('{') }],
-])('takes %s as the answer of the current server', async (_name, reply) => {
+])('takes %s as the answer of the earlier server', async (_name, reply) => {
   await expect(detectServer(origin(), async () => reply, signal)).resolves.toBe('classic');
 });
 

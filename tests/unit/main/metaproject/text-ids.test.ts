@@ -58,7 +58,7 @@ it('reads a link by text id and saves one without touching the rest of the file'
   } finally { remove(); }
 });
 
-it('reports a project of the new server as not found on the current one, without asking for it', async () => {
+it('reports a project of the new server as not found on the earlier one, without asking for it', async () => {
   const { assignment, board, guest, request, text, remove } = setup(linked);
   try {
     const context = metaprojectRequests['metaproject:board-open'].parse({ projectId: 1, revision: assignment.revision, epoch: 9, viewId: '274b7644-ec5c-40e0-bd95-7164b1502bfb' });
@@ -107,7 +107,7 @@ it.each<[string, string | number, string, string, string]>([
   } finally { remove(); }
 });
 
-it('keeps numbers apart from text ids on the current server', async () => {
+it('keeps numbers apart from text ids on the earlier server', async () => {
   const { client, request, remove } = setup('');
   try {
     request.mockResolvedValue({ status: 200, contentType: 'application/json', body: Buffer.from('{"success":true,"project":{"id":27,"name":"remote"}}') });

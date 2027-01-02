@@ -18,7 +18,7 @@ interface Asked { origin: string; method: string; path: string; headers: Record<
 interface Answer { status: number; type?: string; body?: unknown; location?: string }
 type Server = (asked: Asked) => Answer | 'offline';
 
-/** Today's server: a token on the sign-in page, numbers, and a redirect for everybody it doesn't know. */
+/** The earlier server: a token on the sign-in page, numbers, and a redirect for everybody it doesn't know. */
 function classic(chat = () => true): Server {
   const known = new WeakSet<object>();
   return ({ method, path, headers, jar }) => {
@@ -110,7 +110,7 @@ function setup(first: Server, address = origin) {
   return { asked, call, status, login, lifecycle, secrets, stored, paths: () => asked.map(entry => `${entry.method} ${entry.path}`), use: (following: Server) => { server = following; } };
 }
 
-it('works with the current server as before, after one question it has no answer to', async () => {
+it('works with the earlier server as before, after one question it has no answer to', async () => {
   const ide = setup(classic());
   await expect(ide.login()).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', actor: { id: 3, username: 'nora' } } });
   expect(ide.paths()).toEqual(['GET /api/agents/mcp.json', 'GET /auth/login', 'POST /auth/login', 'GET /api/projects', 'GET /api/chat/channels/?scope=global']);
@@ -131,7 +131,7 @@ it('works with the current server as before, after one question it has no answer
   ide.lifecycle.dispose();
 });
 
-it('notices that the current server runs without chat, and that it has it again after a restart', async () => {
+it('notices that the earlier server runs without chat, and that it has it again after a restart', async () => {
   let chat = false;
   const ide = setup(classic(() => chat));
   await ide.login();

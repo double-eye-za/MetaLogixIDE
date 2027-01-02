@@ -94,7 +94,7 @@ it('starts a branch from a ticket where the server has tickets, whatever the bra
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('does not offer it on today\'s server', async () => {
+it('does not offer it on the earlier server', async () => {
   find = () => ({ ok: false, reason: 'unavailable' });
   await show();
   expect(screen.queryByTestId(TICKET_TESTIDS.fromTicket)).toBeNull();

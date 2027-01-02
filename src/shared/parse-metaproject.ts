@@ -53,7 +53,7 @@ export function parseRemoteProjectId(input: string): RemoteProjectId | null {
   return result.success ? result.data : null;
 }
 
-/** What a link can name: a number from the current server or a text id from the new one. */
+/** What a link can name: a number from the earlier server or a text id from the new one. */
 function parseRemoteProjectRef(input: string): RemoteProjectRef | null {
   return remoteProjectUid.safeParse(input).data ?? parseRemoteProjectId(input);
 }

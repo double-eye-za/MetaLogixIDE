@@ -7,7 +7,7 @@ const text = z.string().min(1).max(1024);
 export const nextProject = z.object({
   id: remoteProjectUid, key: text, name: text, company: text,
   address: z.string().max(1024),
-  /** The numbers this project had on the current server. Links written there still name them. */
+  /** The numbers this project had on the earlier server. Links written there still name them. */
   former: z.array(z.number().int().positive()),
 });
 const overview = z.object({

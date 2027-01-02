@@ -87,7 +87,7 @@ it.each<[number, object, object]>([
   expect(rejected).not.toHaveBeenCalled();
 });
 
-it.each<[string, WebReply]>([['an ended session', json(401, { code: 'REFUSED' })], ['the sign-in page of the current server', { status: 302, location: '/auth/login?next=%2Fapi%2Fprojects' }]])('reports %s once', async (_name, reply) => {
+it.each<[string, WebReply]>([['an ended session', json(401, { code: 'REFUSED' })], ['the sign-in page of the earlier server', { status: 302, location: '/auth/login?next=%2Fapi%2Fprojects' }]])('reports %s once', async (_name, reply) => {
   const { client, request, rejected } = setup();
   request.mockResolvedValue(reply);
   await expect(client.listProjects()).rejects.toMatchObject({ reason: 'expired' });

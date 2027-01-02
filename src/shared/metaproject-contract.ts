@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const localProjectId = z.number().int().positive().brand<'LocalProjectId'>();
 export const remoteProjectId = z.number().int().positive().brand<'MetaprojectProjectId'>();
 export const accountId = z.number().int().positive().brand<'MetaprojectAccountId'>();
-/** The new server names projects by text. Its form can't be mistaken for one of today's numbers. */
+/** The new server names projects by text. Its form can't be mistaken for one of the earlier numbers. */
 export const remoteProjectUid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/).brand<'MetaprojectProjectUid'>();
 /** Whatever text the new server names a person by. It is only ever compared. */
 export const accountUid = z.string().min(1).max(128).brand<'MetaprojectAccountUid'>();

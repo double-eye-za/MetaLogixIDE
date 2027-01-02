@@ -180,7 +180,7 @@ it.each(['/api/read', '/api/projects', '/api/actions'])('ends the session when %
   expect(events.expire).toHaveBeenCalledOnce();
 });
 
-it('ends the session when the current server answers again, and not over anything smaller', async () => {
+it('ends the session when the earlier server answers again, and not over anything smaller', async () => {
   const { reply, events } = setup();
   for (const [path, status] of [['/api/auth/two-factor/enable', 401], ['/api/read', 403], ['/api/files/1', 401], ['/api/read', 503]] as const) expect(reply(path, status)).toBe(false);
   await turn();

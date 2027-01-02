@@ -52,7 +52,7 @@ function detailOf(result: FinalAuthentication): MetaprojectDetail | undefined { 
 /** Keep adapter details out of IPC results. */
 export function failureReason(error: unknown): MetaprojectFailure { return error instanceof WebFailure ? error.reason : 'unavailable'; }
 
-/** The one name a server gives this person: a number today, a text on the new server. */
+/** The one name a server gives this person: a number on the earlier server, a text on the new one. */
 function actorRef(actor: MetaprojectActor): RememberedGrant['actorId'] { return actor.id ?? actor.uid; }
 
 /** A failure with what the person can do about it, where the server said so. */
