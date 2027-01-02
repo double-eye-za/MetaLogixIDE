@@ -69,21 +69,23 @@ projects, tap a project to open its terminal, and dictate into it by voice.
 
 ### Metaproject integration
 
+The IDE connects to `https://metaproject.co.za` by itself. An installed copy that still has one of the earlier addresses moves over once, when it first starts after the update. You can enter another address in Metaproject settings.
+
 1. Open **Project Settings** for the local folder. Under **Metaproject assignment**, select a project and save the link.
 2. Select **Board** to open the Metaproject web Board in the IDE. Use **Open in Browser** for the same project in your default browser. The browser has its own sign-in.
 
-On the new Metaproject server the IDE also knows your tickets:
+The IDE also knows your tickets:
 
-- When the current branch names a ticket, as in `feat/mpe-633-short-title`, the status bar shows its number, title and status. In a narrow window the title and the status make room first, and the number stays. Click it to open the ticket in the Board panel. Right-click it to open the ticket in your browser or to copy its number or link.
-- **Branches** shows the title of the ticket under each local branch that names one.
-- **From a ticket** in **Branches** lists your open tickets and finds others by number or title. It suggests a branch name, creates the branch in its own worktree folder and, if you leave the box ticked, moves the ticket to In progress. Changes you have not committed stay in the folder you have open.
+- When the current branch names a ticket, as in `feat/mpe-633-short-title`, the status bar shows its number, title and status. In a narrow window the title and the status make room first, and the number stays. Click it to open the ticket in the Board panel. Right-click it to open the ticket in your browser, to move it to In progress or to copy its number or link.
+- **Branches** shows the title and the status of the ticket under each local branch that names one. Click or right-click that line for the same as in the status bar.
+- **From a ticket** in **Branches** lists your open tickets and finds others by number or title. It suggests a branch name, creates the branch in its own worktree folder and, if you leave the box ticked, moves the ticket to In progress. Changes you have not committed stay in the folder you have open. A ticket that already has a local branch says so and opens that branch instead.
 - If another company uses the same project letters, a number in a branch name means the ticket of the project this folder is linked to.
 
-Board, Chat, and the assignment picker use one IDE sign-in. Select **Remember me** to restore it on restart through the OS credential store. Without it, access ends when you quit the IDE. The new Metaproject server signs people in by email address and asks for a code if you turned on the second step; company sign-in and passkeys work in the browser only. Old saved passwords require re-entry. **Sign out and forget** in Metaproject settings clears local access even when the service is offline.
+Board, Chat, and the assignment picker use one IDE sign-in. Select **Remember me** to restore it on restart through the OS credential store. Without it, access ends when you quit the IDE. Sign in with your email address, and with a code if you turned on the second step. Company sign-in and passkeys work in the browser only. Old saved passwords require re-entry. **Sign out and forget** in Metaproject settings clears local access even when the service is offline.
 
-If startup cannot reach the service, choose **Retry remembered sign-in** once you are back online. If the IDE cannot remove the saved sign-in, it still signs you out locally and reports the storage problem. Retry forgetting before relying on the next restart to stay signed out.
+If the IDE cannot reach the service, it tries again by itself and signs you in once you are back online. **Retry remembered sign-in** does it right away. If the IDE cannot remove the saved sign-in, it still signs you out locally and reports the storage problem. Retry forgetting before relying on the next restart to stay signed out.
 
-You can replace or remove the assignment in Project Settings. Removal changes only the local `.metaproject.yaml`; it does not delete the remote project. A link belongs to the service where you saved it. It keeps working when the new server takes over at the same address. Changing the service signs you out and does not transfer the link to the new service.
+You can replace or remove the assignment in Project Settings. Removal changes only the local `.metaproject.yaml`; it does not delete the remote project. A link belongs to the service where you saved it. Links to the earlier addresses of Metaproject keep working. Changing the service signs you out and does not transfer the link to the other service.
 
 ### `.metaide/` project convention
 Check into git to make the project "just work" on every teammate's machine:
