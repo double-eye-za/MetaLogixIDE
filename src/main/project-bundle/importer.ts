@@ -1,5 +1,5 @@
 import { existsSync as nodeExistsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { runGit } from '@main/git/run-git';
 import type { ProjectBundle } from '@shared/project-bundle';
 
@@ -87,7 +87,7 @@ export async function applyImport(input: ApplyImportInput): Promise<ApplyImportR
       continue;
     }
     const abs = resolve(targetAbs, f.relPath);
-    if (!abs.startsWith(targetAbs + '/') && abs !== targetAbs) {
+    if (!abs.startsWith(targetAbs + sep) && abs !== targetAbs) {
       skippedFiles.push({ relPath: f.relPath, reason: 'escapes target' });
       continue;
     }
