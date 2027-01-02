@@ -56,7 +56,7 @@ let sessionActor: { id: number; username: string; display_name?: string | null }
 vi.mock('@renderer/metaproject/session', () => {
   const session = () => ({
     snapshot: sessionPhase === 'signed-in'
-      ? { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: sessionActor, ...withoutChat }
+      ? { phase: 'signed-in', epoch: 1, origin: 'https://metaproject.co.za', configuredOrigin: 'https://metaproject.co.za', actor: sessionActor, ...withoutChat }
       : { phase: 'signed-out' },
     chatGeneration: 0,
     current: () => ({ epoch: 1 }),
@@ -82,7 +82,7 @@ function linked(remoteId: number): Load<MetaprojectAssignment> {
       localName: 'metaIDE',
       localPath: '/tmp/metaIDE',
       remoteId,
-      origin: 'https://projects.metalogix.solutions',
+      origin: 'https://metaproject.co.za',
       revision: '1',
     } as unknown as MetaprojectAssignment,
   };
@@ -90,7 +90,7 @@ function linked(remoteId: number): Load<MetaprojectAssignment> {
 
 /** A folder whose project has a text id, which only the new server gives out. */
 function linkedByText(): Load<MetaprojectAssignment> {
-  return { kind: 'loaded', value: { kind: 'linked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE', remoteUid: '0192f0c1-7a10-7000-8000-00000000002a', origin: 'https://projects.metalogix.solutions', revision: '1' } as unknown as MetaprojectAssignment };
+  return { kind: 'loaded', value: { kind: 'linked', projectId: 1, localName: 'metaIDE', localPath: '/tmp/metaIDE', remoteUid: '0192f0c1-7a10-7000-8000-00000000002a', origin: 'https://metaproject.co.za', revision: '1' } as unknown as MetaprojectAssignment };
 }
 
 const chatRequests = () => vi.mocked(api.invoke).mock.calls.map(([channel]) => channel).filter((channel) => /list-(all-channels|dms)$/.test(channel));

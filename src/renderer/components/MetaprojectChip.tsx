@@ -4,7 +4,7 @@
  * them is bound to.
  *
  * Linked:    `📌 #129` with a title of "Linked to project #129 at
- *            https://projects.metalogix.solutions · click to open board".
+ *            https://metaproject.co.za · click to open board".
  *            Click opens the kanban URL in the system browser.
  *
  * Unlinked / invalid / mismatch:

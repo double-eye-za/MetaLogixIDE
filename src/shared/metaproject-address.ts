@@ -1,0 +1,13 @@
+/** Where MetaProject of Metalogix Solutions lives, and where it lived before. */
+
+export const METAPROJECT_ADDRESS = 'https://metaproject.co.za';
+
+/**
+ * Since 2 January 2027 these only forward to the address above. Installed copies and folders still
+ * name them, and the earlier server may come back under them for a while, so they stay known.
+ */
+export const EARLIER_METAPROJECT_ADDRESSES: readonly string[] = [
+  'https://projects.metalogix.solutions',
+  'https://project.metalogix.solutions',
+  'https://pm.metalogix.solutions',
+];

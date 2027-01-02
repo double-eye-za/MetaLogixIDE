@@ -15,13 +15,14 @@
 
 import log from 'electron-log/main';
 import { FEEDBACK_PROJECT_ID, type FeedbackReport, type FeedbackSubmitResult } from '@shared/feedback';
+import { METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { composeTicket } from './compose';
 import { createRateLimiter, type RateLimiter } from './rate-limit';
 
 /** Default MetaIDE board origin. The feature targets a specific project
  *  (the MetaIDE board, 129) which lives at a known public host; callers
  *  can override by passing an explicit `origin`. */
-export const DEFAULT_FEEDBACK_ORIGIN = 'https://projects.metalogix.solutions';
+export const DEFAULT_FEEDBACK_ORIGIN = METAPROJECT_ADDRESS;
 
 export interface SubmitDeps {
   /** Metaproject board origin for the user's MetaIDE board session.

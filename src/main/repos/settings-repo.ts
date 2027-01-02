@@ -1,6 +1,7 @@
 import type { Database } from 'better-sqlite3';
 import type { SettingsMap } from '@shared/types';
 import { DEFAULT_TERMINAL_ENGINE, TERMINAL_ENGINE_KEY, isTerminalEngine } from '@shared/terminal-engine';
+import { METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { isTerminalPaddingKey, isTerminalPaddingValue, TERMINAL_PADDING_KEYS } from '@shared/terminal-padding';
 import { withPermissionMode } from '@main/domain/claude-permission-mode';
 
@@ -23,7 +24,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'terminal_font_size':            null,
   'terminal_font_weight':          null,
   'terminal_bold_weight':          null,
-  'metaproject_base_url':          'https://projects.metalogix.solutions',
+  'metaproject_base_url':          METAPROJECT_ADDRESS,
   'metaproject_last_username':     '',
   'window_opacity':                100,
   'claude_permission_mode':        null,

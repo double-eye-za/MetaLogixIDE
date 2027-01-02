@@ -23,7 +23,7 @@ vi.mock('@renderer/api', () => ({
 let withoutChat: { chat?: false } = {};
 vi.mock('@renderer/metaproject/session', () => ({
   useOptionalMetaprojectSession: () => ({
-    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: { id: 1, username: 'willie' }, ...withoutChat },
+    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://metaproject.co.za', configuredOrigin: 'https://metaproject.co.za', actor: { id: 1, username: 'willie' }, ...withoutChat },
     chatGeneration: 0,
     current: () => ({ epoch: 1 }),
   }),

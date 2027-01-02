@@ -36,7 +36,7 @@ vi.mock('@renderer/api', () => ({
 // return a truthy stub).
 vi.mock('@renderer/metaproject/session', () => {
   const session = {
-    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions' },
+    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://metaproject.co.za', configuredOrigin: 'https://metaproject.co.za' },
     current: () => ({ epoch: 1 }),
   };
   return {
@@ -59,7 +59,7 @@ function linked(remoteId: number): MetaprojectAssignment {
     localName: 'metaIDE',
     localPath: '/tmp/metaIDE',
     remoteId,
-    origin: 'https://projects.metalogix.solutions',
+    origin: 'https://metaproject.co.za',
     revision: '1',
   } as unknown as MetaprojectAssignment;
 }
@@ -94,7 +94,7 @@ describe('MetaprojectChip', () => {
     expect(chip.getAttribute('data-remote-id')).toBe('129');
     expect(chip.textContent).toContain('#129');
     fireEvent.click(chip);
-    await waitFor(() => expect(openExternalUrl).toBe('https://projects.metalogix.solutions/projects/129/kanban'));
+    await waitFor(() => expect(openExternalUrl).toBe('https://metaproject.co.za/projects/129/kanban'));
   });
 
   it('shows a Bind chip when unlinked and calls onOpenAssignment on click', async () => {
