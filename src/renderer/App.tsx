@@ -17,6 +17,7 @@ import { ChatTab } from './components/ChatTab';
 import { AgentChatTab } from './components/AgentChatTab';
 import { useSelfDeviceName } from './p2p/useSelfDeviceName';
 import { BoardPanel, type BoardLeaseControl } from './metaproject/BoardPanel';
+import type { FoundTicket } from '@shared/metaproject-contract';
 import { MetaprojectSessionProvider, useMetaprojectSession } from './metaproject/session';
 import { ChatUnreadProvider } from './metaproject/chat-unread';
 import { useAssignment } from './metaproject/useAssignment';
@@ -189,6 +190,7 @@ function MainApp() {
   useFrostedGlassAttributes();
   const { snapshot: account, current: currentAccount, promptOpen } = useMetaprojectSession();
   const [boardProject, setBoardProject] = useState<number | null>(null);
+  const [boardPage, setBoardPage] = useState<{ ticket?: FoundTicket; opened: number }>({ opened: 0 });
   const boardControls = useRef<BoardLeaseControl | null>(null);
   const boardOpener = useRef<HTMLButtonElement>(null);
   const beforeOverlay = useCallback((show: () => void) => {
@@ -535,7 +537,7 @@ function MainApp() {
     if (activeShellIndex !== 0 && isPopped(selected.id, activeShellIndex)) {
       setActiveShellIndex(0);
     }
-  }, [selected, activeShellIndex, isPopped]);
+  }, [selected, activeShellIndex, isPopped, setActiveShellIndex]);
 
   /** A workspace destination tab was clicked; Shell also puts keyboard focus in the left-pane terminal. */
   function selectDestination(tab: MainTab) {
@@ -826,7 +828,7 @@ function MainApp() {
     };
     window.addEventListener('metaide:open-in-files', handler);
     return () => window.removeEventListener('metaide:open-in-files', handler);
-  }, []);
+  }, [setActiveView, setMainTab]);
 
   // Click-to-focus for "command done" OS notifications: the main process
   // fires `shell:focus-request` with a (projectId, shellIndex). We look up
@@ -931,7 +933,7 @@ function MainApp() {
       window.removeEventListener('keydown', capture, true);
       window.removeEventListener('keydown', bubble);
     };
-  }, [openPalette, toggleSidebar, toggleAgentsDock, platform, restoreClosedTerminal, setSettingsOpen, setNewProjectOpen, setHelpOpen, setSearchOpen, setPromptsOpen, setScrollbackOpen]);
+  }, [openPalette, toggleSidebar, toggleAgentsDock, platform, restoreClosedTerminal, setSettingsOpen, setNewProjectOpen, setHelpOpen, setSearchOpen, setPromptsOpen, setScrollbackOpen, setActiveView]);
 
   // Keep the OS window title in sync with the current project so it reads
   // "lawreader — MetaLogix IDE" in Mission Control, Dock previews, and every
@@ -1010,6 +1012,15 @@ function MainApp() {
   useLayoutEffect(() => {
     if (boardVisible && selected && assignment.state.kind === 'loaded' && assignment.state.value.kind !== 'linked') openProjectSettings(selected);
   }, [assignment.state, boardVisible, selected, openProjectSettings]);
+
+  /** Shows a project's board over the workspace, or one ticket in its place. */
+  function showBoard(projectId: number, ticket?: FoundTicket): void {
+    if (activeView === 'fleet') setActiveView('projects');
+    terminalFocus.cancelRequest();
+    // The person may have walked on inside the board. Asking for a ticket again leads back to it.
+    setBoardPage(({ opened }) => ({ ticket, opened: opened + 1 }));
+    setBoardProject(projectId);
+  }
 
   /** The main tab always targets the selected project rather than a previous sidebar override. */
   function openSelectedProjectSettings(): void {
@@ -1262,7 +1273,7 @@ function MainApp() {
                         />
                       )}
                       {activeView === 'git' && <GitPanel projectId={selected?.id ?? null} onOpenInDiff={openInDiff} onOpenProject={pick} />}
-                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} onHandOverBranch={(branchName) => { beforeOverlay(() => { setTransferBranch(branchName); setTransferOpen(true); }); }} />}
+                      {activeView === 'branches' && <BranchesPanel projectId={selected?.id ?? null} assignment={assignment.state} onOpenChannel={(channelId) => { setPendingChatChannel(channelId); setActiveView('chat'); }} onOpenProject={pick} onOpenTicket={(found) => { if (selected) showBoard(selected.id, found); }} onHandOverBranch={(branchName) => { beforeOverlay(() => { setTransferBranch(branchName); setTransferOpen(true); }); }} />}
                       {activeView === 'tasks' && (
                         <TasksPanel
                           projectId={selected?.id ?? null}
@@ -1346,10 +1357,7 @@ function MainApp() {
                         data-testid="metaproject-board" aria-label="Board" aria-pressed={boardVisible} onClick={() => {
                           if (boardVisible) returnToWorkspace();
                           else if (assignment.state.kind === 'loaded' && assignment.state.value.kind !== 'linked') openProjectSettings(selected);
-                          else {
-                            if (activeView === 'fleet') setActiveView('projects');
-                            terminalFocus.cancelRequest(); setBoardProject(selected.id);
-                          }
+                          else showBoard(selected.id);
                         }}>
                         <span aria-hidden="true"><BoardIcon /></span>
                       </button>
@@ -1460,7 +1468,7 @@ function MainApp() {
                     </section>
                 : selected ? mainBody(selected) : <EmptyState sidebarOpen={sidebarOpen} onOpenSidebar={() => toggleSidebar(true)} />}
               </div>
-              {boardVisible && selected && <BoardPanel key={selected.id} projectId={selected.id} name={selected.name}
+              {boardVisible && selected && <BoardPanel key={`${selected.id}:${boardPage.opened}`} projectId={selected.id} name={selected.name} ticket={boardPage.ticket}
                 assignment={assignment.state} covered={overlayOpen} controls={boardControls} onReload={assignment.reload}
                 onClose={returnToWorkspace} onSettings={() => openProjectSettings(selected)} />}
             </div>
@@ -1488,6 +1496,7 @@ function MainApp() {
                     onOpenPalette={() => openPalette('')}
                     keepAwake={keepAwake}
                     onOpenProjectSettings={selected ? () => openProjectSettings(selected) : null}
+                    onOpenTicket={selected ? (found) => showBoard(selected.id, found) : undefined}
                     onReportFeedback={() => setFeedbackOpen(true)}
                   />
                 </div>
@@ -1586,7 +1595,7 @@ function MainApp() {
           toast(msg, { kind: 'success' });
           const signedIn = account && account.phase === 'signed-in' ? account : null;
           const linked = assignment.state.kind === 'loaded' && assignment.state.value.kind === 'linked' ? assignment.state.value : null;
-          if (branch && signedIn && linked) {
+          if (branch && signedIn && linked?.remoteId !== undefined) {
             const epochNow = signedIn.epoch;
             const remoteProjectId = linked.remoteId;
             const self = signedIn.actor.display_name || signedIn.actor.username;

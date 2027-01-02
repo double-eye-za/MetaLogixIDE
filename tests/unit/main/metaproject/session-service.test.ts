@@ -61,6 +61,8 @@ it('never publishes a delayed successful login after cancel', async () => {
   expect(account.forget).not.toHaveBeenCalled();
 });
 
+const actorOf = (id: number) => metaprojectActor.parse({ id, username: 'demo' });
+
 function sessionPort() {
   const origin = parseMetaprojectOrigin('https://example.test', false);
   if (!origin) throw new Error('invalid fixture origin');
@@ -261,4 +263,64 @@ it('retries a startup restore once after a short delay when the network was not 
     expect(service.snapshot()).toMatchObject({ phase: 'signed-in', remembered: true });
     expect(transport.authenticate).toHaveBeenCalledTimes(2);
   } finally { service.dispose(); vi.useRealTimers(); }
+});
+
+it('keeps trying to restore a remembered account while the network stays away, less and less often', async () => {
+  vi.useFakeTimers();
+  const { service, transport } = sessionPort();
+  try {
+    transport.authenticate.mockResolvedValue({ ok: false, reason: 'network' });
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [wait, tries] of [[20_000, 2], [59_999, 2], [1, 3], [180_000, 4], [600_000, 5], [600_000, 6]] as const) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(transport.authenticate).toHaveBeenCalledTimes(tries);
+    }
+    transport.authenticate.mockResolvedValueOnce({ ok: true, value: actorOf(3) });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-in', remembered: true });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(transport.authenticate).toHaveBeenCalledTimes(7);
+  } finally { service.dispose(); vi.useRealTimers(); }
+});
+
+it('comes back by itself when a session ended while the server was out of reach', async () => {
+  vi.useFakeTimers();
+  const { service, transport, input } = sessionPort();
+  try {
+    await service.login({ ...input, remember: true });
+    transport.authenticate.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    service.expire(service.snapshot().epoch);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'network', retryRestore: true });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-in', remembered: true });
+  } finally { service.dispose(); vi.useRealTimers(); }
+});
+
+it('lets somebody who signs in by hand overtake a quiet restore that hangs', async () => {
+  const { service, transport, input } = sessionPort();
+  try {
+    let quiet: AbortSignal | undefined;
+    transport.authenticate.mockImplementationOnce((_credentials, signal) => { quiet = signal; return new Promise(() => undefined); });
+    service.start();
+    await vi.waitFor(() => expect(quiet).toBeDefined());
+    const { epoch } = service.snapshot();
+    expect(service.snapshot().phase).toBe('restoring');
+    await expect(service.login({ ...input, epoch })).resolves.toMatchObject({ ok: true, value: { phase: 'signed-in', epoch: epoch + 1 } });
+    expect(quiet?.aborted).toBe(true);
+    await expect(service.login({ ...input, epoch: epoch + 1 })).resolves.toEqual({ ok: false, reason: 'conflict' });
+  } finally { service.dispose(); }
+});
+
+it('still knows the remembered account after somebody tried to sign in by hand without a network', async () => {
+  const { service, transport, account, input } = sessionPort();
+  try {
+    transport.authenticate.mockResolvedValue({ ok: false, reason: 'network' });
+    await service.login(input);
+    expect(service.snapshot()).toMatchObject({ phase: 'signed-out', reason: 'network', retryRestore: true });
+    account.current.mockReturnValue(null);
+    await vi.waitFor(async () => expect(await service.login({ ...input, epoch: service.snapshot().epoch })).toEqual({ ok: false, reason: 'network' }), 2000);
+    expect(service.snapshot()).not.toHaveProperty('retryRestore');
+  } finally { service.dispose(); }
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@renderer/api';
 import { ModalFrame } from '@renderer/components/ModalFrame';
+import { noChatCopy } from '@renderer/metaproject/messages';
 import { useOptionalMetaprojectSession } from '@renderer/metaproject/session';
 
 interface Channel {
@@ -26,6 +27,7 @@ export function ChannelJumper({ onPickChannel, onClose }: Props) {
   const snapshot = session?.snapshot;
   const signedIn = snapshot?.phase === 'signed-in';
   const epoch = signedIn ? snapshot.epoch : null;
+  const noChat = signedIn && snapshot.chat === false;
   const generation = session?.chatGeneration ?? 0;
   const [channels, setChannels] = useState<Channel[]>([]);
   const [query, setQuery] = useState('');
@@ -35,7 +37,7 @@ export function ChannelJumper({ onPickChannel, onClose }: Props) {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (!signedIn || epoch === null) { setChannels([]); setLoading(false); return; }
+    if (!signedIn || epoch === null || noChat) { setChannels([]); setLoading(false); setError(null); return; }
     let live = true;
     setLoading(true); setError(null);
     void api.invoke('metaproject:list-all-channels', { scope: 'all', epoch }).then((reply) => {
@@ -46,7 +48,7 @@ export function ChannelJumper({ onPickChannel, onClose }: Props) {
       setError('Could not load channels. Try again in a moment.');
     }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [signedIn, epoch, generation]);
+  }, [signedIn, epoch, noChat, generation]);
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -89,7 +91,8 @@ export function ChannelJumper({ onPickChannel, onClose }: Props) {
       />
       {loading && <p className="px-4 py-3 text-[--text-muted] text-sm">Loading channels…</p>}
       {error && <p role="alert" className="px-4 py-3 text-[--danger] text-sm">{error}</p>}
-      {!loading && !error && matches.length === 0 && <p className="px-4 py-3 text-[--text-muted] text-sm">No channels match.</p>}
+      {noChat && <p role="status" className="px-4 py-3 text-[--text-muted] text-sm">{noChatCopy.title}</p>}
+      {!noChat && !loading && !error && matches.length === 0 && <p className="px-4 py-3 text-[--text-muted] text-sm">No channels match.</p>}
       {matches.length > 0 && <ul ref={listRef} role="listbox" aria-label="Channels" className="max-h-[320px] overflow-y-auto py-1">
         {matches.map((channel, i) => (
           <li key={channel.id} role="option" aria-selected={i === selected}>

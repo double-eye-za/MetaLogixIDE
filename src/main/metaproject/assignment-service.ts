@@ -2,12 +2,14 @@
 import { z } from 'zod';
 import type { Project } from '@shared/types';
 import { parseRemoteProjectId } from '@shared/parse-metaproject';
-import { parseMetaprojectOrigin, remoteProjectId, type AssignmentCreateOutcome, type AssignmentMutationOutcome, type MetaprojectAssignment, type MetaprojectOrigin, type MetaprojectRemoteProject, type MetaprojectResult, type RemoteProjectId, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
+import { leadsTo } from '@shared/metaproject-address';
+import { assignmentLink, projectRef, remoteRef } from '@shared/metaproject-ref';
+import { parseMetaprojectOrigin, remoteProjectId, type AssignmentCreateOutcome, type AssignmentMutationOutcome, type MetaprojectAssignment, type MetaprojectCompany, type MetaprojectOrigin, type MetaprojectRemoteProject, type MetaprojectResult, type RemoteLink, type RemoteProjectId, type RemoteProjectRef, type ValidMetaprojectRequest } from '@shared/metaproject-contract';
 import type { ProjectsRepo } from '@main/repos/projects-repo';
 import type { RootsRepo } from '@main/repos/roots-repo';
 import type { SettingsRepo } from '@main/repos/settings-repo';
 import { commitAssignmentFile, readAssignmentFile } from './assignment-file';
-import { failure, failureReason, ok, type SessionService } from './session-service';
+import { failure, failureFrom, failureReason, ok, type SessionService } from './session-service';
 
 const provenance = z.object({ origin: z.string().nullable(), entries: z.record(z.string(), z.object({ revision: z.string().regex(/^[0-9a-f]{64}$/), remoteId: remoteProjectId, kind: z.enum(['yaml', 'db']) })) });
 type Evidence = z.output<typeof provenance>;
@@ -26,9 +28,15 @@ interface AssignmentOptions {
 }
 
 /** Classify a valid ID by provenance, not merely its numeric equality. */
-export function classifyAssignment(remoteId: RemoteProjectId, origin: MetaprojectOrigin | null, current: MetaprojectOrigin | null): { kind: 'unconfirmed'; remoteId: RemoteProjectId } | { kind: 'linked' | 'origin-mismatch'; remoteId: RemoteProjectId; origin: MetaprojectOrigin } {
-  if (!origin) return { kind: 'unconfirmed', remoteId };
-  return { kind: current === origin ? 'linked' : 'origin-mismatch', remoteId, origin };
+export function classifyAssignment(remote: RemoteProjectRef, origin: MetaprojectOrigin | null, current: MetaprojectOrigin | null): RemoteLink & ({ kind: 'unconfirmed' } | { kind: 'linked' | 'origin-mismatch'; origin: MetaprojectOrigin }) {
+  const link = assignmentLink(remote);
+  if (!origin) return { kind: 'unconfirmed', ...link };
+  return { kind: current === origin ? 'linked' : 'origin-mismatch', ...link, origin };
+}
+
+/** Addresses this server had before. Files that still name one of them mean the current one. */
+export function movedOrigins(settings: Pick<AssignmentOptions['settings'], 'readMetaprojectPrivate'>): Record<string, string> {
+  return z.record(z.string(), z.string()).safeParse(settings.readMetaprojectPrivate('metaproject_moved_origins_v1')).data ?? {};
 }
 
 function legacyHint(project: Project): RemoteProjectId | null {
@@ -65,7 +73,7 @@ export class AssignmentService {
         const file = readAssignmentFile(root.path, project.path);
         if (!file.ok || file.value.document.origin) continue;
         const remoteId = file.value.document.projectId ?? legacyHint(project);
-        if (!remoteId) continue;
+        if (typeof remoteId !== 'number') continue;
         entries[project.id] = { revision: file.value.revision, remoteId, kind: file.value.document.projectId ? 'yaml' : 'db' };
       }
     }
@@ -95,7 +103,10 @@ export class AssignmentService {
       : { ...versioned, kind: 'unlinked' };
     const origin = this.assignmentOrigin(document.origin, matching);
     if (document.origin && (!origin || !/^https?:\/\//i.test(document.origin))) return { ...target, kind: 'invalid' };
-    return { ...versioned, ...classifyAssignment(document.projectId, origin, this.options.session.snapshot().origin) };
+    const { origin: current } = this.options.session.snapshot();
+    const moved = origin && current && origin !== current
+      && (leadsTo({ origin, id: document.projectId }, current) || movedOrigins(this.options.settings)[origin] === current);
+    return { ...versioned, ...classifyAssignment(document.projectId, moved ? current : origin, current) };
   }
 
   private matchingEvidence(project: Project, revision: string): EvidenceEntry | undefined {
@@ -118,6 +129,16 @@ export class AssignmentService {
     } catch (error) { return failure(failureReason(error)); }
   }
 
+  /** Return the companies to choose from for a new project; none where the server has no companies. */
+  async companies(epoch: number): Promise<MetaprojectResult<{ epoch: number; companies: MetaprojectCompany[] }>> {
+    const live = this.live(epoch);
+    if (!live.ok) return live;
+    try {
+      const companies = await live.value.client.companies?.() ?? [];
+      return this.options.session.client(epoch) === live.value ? ok({ epoch, companies }) : failure('stale');
+    } catch (error) { return failureFrom(error); }
+  }
+
   /** Save only after current membership and project-detail access both succeed. */
   async save(input: ValidMetaprojectRequest<'metaproject:assignment-save'>, owns: () => boolean): Promise<MetaprojectResult<AssignmentMutationOutcome>> {
     if (!owns()) return failure('stale');
@@ -129,7 +150,7 @@ export class AssignmentService {
     try {
       const projects = await live.value.client.listProjects();
       if (!current()) return failure('stale');
-      if (!projects.some(project => project.id === input.remoteId)) return failure('denied');
+      if (!projects.some(project => projectRef(project) === input.remoteId)) return failure('denied');
       await live.value.client.checkProject(input.remoteId);
       return this.commit(target.value, { id: input.remoteId, origin: live.value.origin }, current);
     } catch (error) { return failure(failureReason(error)); }
@@ -152,9 +173,9 @@ export class AssignmentService {
     if (!owns()) return failure('stale');
     let created: MetaprojectRemoteProject;
     try { created = await live.value.client.createProject(input); }
-    catch (error) { return failure(failureReason(error)); }
+    catch (error) { return failureFrom(error); }
     try {
-      const assignment = await this.save({ ...input, remoteId: created.id }, owns);
+      const assignment = await this.save({ ...input, remoteId: projectRef(created) }, owns);
       return assignment.ok ? assignment : ok({ kind: 'created-not-assigned', project: created, reason: assignment.reason });
     } catch (error) { return ok({ kind: 'created-not-assigned', project: created, reason: failureReason(error) }); }
   }
@@ -177,7 +198,7 @@ export class AssignmentService {
     return ok({ project, file: file.value });
   }
 
-  private commit(target: { project: Project; file: AssignmentFile }, link: { id: RemoteProjectId; origin: MetaprojectOrigin } | null, owns: () => boolean): MetaprojectResult<AssignmentMutationOutcome> {
+  private commit(target: { project: Project; file: AssignmentFile }, link: { id: RemoteProjectRef; origin: MetaprojectOrigin } | null, owns: () => boolean): MetaprojectResult<AssignmentMutationOutcome> {
     const { project, file } = target;
     const result = commitAssignmentFile(file, link, () => {
       return owns() && this.ownsTarget(project, file.root);
@@ -197,11 +218,11 @@ export class AssignmentService {
       && this.options.roots.list().some(item => item.id === project.rootId && item.path === root);
   }
 
-  private readback(projectId: number, link: { id: RemoteProjectId; origin: MetaprojectOrigin } | null): AssignmentMutationOutcome {
+  private readback(projectId: number, link: { id: RemoteProjectRef; origin: MetaprojectOrigin } | null): AssignmentMutationOutcome {
     const result = this.get(projectId);
     if (!result.ok) return { kind: 'committed-reload', projectId };
     const assignment = result.value;
-    const matches = link ? assignment.kind === 'linked' && assignment.remoteId === link.id && assignment.origin === link.origin : assignment.kind === 'unlinked';
+    const matches = link ? assignment.kind === 'linked' && remoteRef(assignment) === link.id && assignment.origin === link.origin : assignment.kind === 'unlinked';
     return matches ? { kind: 'assigned', assignment } : { kind: 'committed-reload', projectId };
   }
 }

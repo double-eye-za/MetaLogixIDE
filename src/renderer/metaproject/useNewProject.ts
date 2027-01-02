@@ -3,13 +3,16 @@ import { useState } from 'react';
 import type { AssignmentCreateOutcome, MetaprojectResult } from '@shared/metaproject-contract';
 import type { Project, Root } from '@shared/types';
 import { api } from '@renderer/api';
-import { useAssignmentOperation, type AssignmentChoice } from './assignment-operations';
+import { projectRef } from '@shared/metaproject-ref';
+import { createdName, useAssignmentOperation, type AssignmentChoice } from './assignment-operations';
+import { useCompanyChoice } from './CompanyChoice';
+import { failureText } from './failure-text';
 import { assignmentReloadCopy, failureCopy } from './messages';
 import { useMetaprojectSession, useSignInIntent } from './session';
 import { useAssignmentChoices } from './useAssignment';
 
 type Mode = 'empty' | 'clone';
-type Wiring = { epoch: number; mode: 'none' | 'link' | 'create'; remoteId: number | null; name: string };
+type Wiring = { epoch: number; mode: 'none' | 'link' | 'create'; remoteId: number | string | null; name: string };
 type LocalDraft = { mode: Mode; name: string; gitUrl: string; rootId: number | null; initGit: boolean };
 
 /** Derives the usual project folder from HTTPS, SSH, or git@ remotes. */
@@ -38,10 +41,11 @@ function useWiring(rootId: number | null) {
   const selected = draft?.remoteId ?? null;
   const name = draft?.name ?? '';
   const { state: choices, reload: retryList } = useAssignmentChoices(mode === 'link');
+  const company = useCompanyChoice(mode === 'create');
   const update = (next: Partial<Wiring>) => {
     if (signedIn) setWiring({ epoch: snapshot.epoch, mode: 'none', remoteId: null, name: '', ...draft, ...next });
   };
-  return { signedIn, mode, selected, name, choices, retryList, update, epoch: draft?.epoch, current,
+  return { signedIn, mode, selected, name, company, choices, retryList, update, epoch: draft?.epoch, current,
     onSignIn: () => signIn('Assign a new local project', (account) => setWiring({ epoch: account.epoch, mode: 'link', remoteId: null, name: '' })) };
 }
 
@@ -85,8 +89,8 @@ export function useNewProject(roots: Root[], defaultRootId: number | null | unde
 
 function pickAssignment(wiring: ReturnType<typeof useWiring>): AssignmentChoice | null | undefined {
   if (wiring.mode === 'none') return null;
-  if (wiring.mode === 'create') return wiring.name.trim() ? { kind: 'create', name: wiring.name.trim() } : undefined;
-  if (wiring.selected === null || wiring.choices.kind !== 'loaded' || !wiring.choices.value.some((p) => p.id === wiring.selected)) return undefined;
+  if (wiring.mode === 'create') return wiring.name.trim() && wiring.company.ready ? { kind: 'create', name: wiring.name.trim(), company: wiring.company.company } : undefined;
+  if (wiring.selected === null || wiring.choices.kind !== 'loaded' || !wiring.choices.value.some((p) => projectRef(p) === wiring.selected)) return undefined;
   return { kind: 'link', remoteId: wiring.selected };
 }
 
@@ -114,8 +118,8 @@ async function assignFolder(projectId: number, { choice, epoch, current }: NewAs
 }
 
 function assignmentNotice(result: MetaprojectResult<AssignmentCreateOutcome>): string | null {
-  if (!result.ok) return `Local project created without a new assignment. ${failureCopy[result.reason]} Review Project Settings.`;
+  if (!result.ok) return `Local project created without a new assignment. ${failureText(result)} Review Project Settings.`;
   const { value } = result;
-  if (value.kind === 'created-not-assigned') return `Created Metaproject project ${value.project.name} (#${value.project.id}), but it was not assigned to the local folder. ${failureCopy[value.reason]} Link the existing project from Project Settings.`;
+  if (value.kind === 'created-not-assigned') return `Created Metaproject project ${createdName(value.project)}, but it was not assigned to the local folder. ${failureCopy[value.reason]} Link the existing project from Project Settings.`;
   return value.kind === 'committed-reload' ? `${assignmentReloadCopy} Open the local project and review Project Settings.` : null;
 }

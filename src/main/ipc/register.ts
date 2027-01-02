@@ -41,6 +41,7 @@ import {
 import { parseViewedShells } from '@main/notifications/viewed-shells';
 import { parseRemoteViewing } from '@main/notifications/fleet-notices';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, renameSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parseGitStatus } from '@shared/parse-git-status';
@@ -1240,7 +1241,8 @@ export const handlers: { [C in Exclude<CoreChannel, 'shells:snapshot' | 'setting
     const abs = resolveInsideRoot(p.path, relPath);
     if (abs === resolve(p.path)) throw new Error('refusing to delete project root');
     if (!existsSync(abs)) return { ok: true as const };
-    rmSync(abs, { recursive: true, force: true });
+    // Not rmSync: on Windows it stops at read-only files, and every Git repository is full of them.
+    await rm(abs, { recursive: true, force: true });
     return { ok: true as const };
   },
 

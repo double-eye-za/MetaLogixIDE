@@ -1,6 +1,7 @@
 /** Exact-origin guest request, response, navigation and interaction policy. */
 import type { OnBeforeRequestListenerDetails, OnHeadersReceivedListenerDetails, Session, WebContents } from 'electron';
 import type { MetaprojectFailure, MetaprojectOrigin } from '@shared/metaproject-contract';
+import { classicBoard, type BoardRules } from './board-rules';
 import type { GuestEvents } from './board-view';
 import { bindPartitionGuard, isLoginLocation } from './web-session';
 
@@ -23,13 +24,6 @@ function logBoardFailure(reason: MetaprojectFailure, detail: Record<string, unkn
   console.warn('[metaproject:board] failed', { reason, ...detail });
 }
 
-function isAuthPath(path: string): boolean { return /^\/auth(?:\/|$)/.test(path); }
-
-function isProtected(path: string, topLevel: boolean): boolean {
-  if (/^\/api\/(?:projects|stories|chat|users|user\/preferences)(?:\/|$)/.test(path)) return true;
-  return topLevel && (path === '/digest' || /^\/(?:projects|dashboard|old-dashboard|help|settings|uploads)(?:\/|$)/.test(path));
-}
-
 function isExpiry(reply: Reply, origin: MetaprojectOrigin): boolean {
   if (reply.statusCode === 401) return true;
   if (reply.statusCode < 300 || reply.statusCode >= 400) return false;
@@ -38,7 +32,7 @@ function isExpiry(reply: Reply, origin: MetaprojectOrigin): boolean {
 }
 
 /** Report only authoritative rejection of an explicitly protected route on the guest's origin. */
-export function guestReplyDecision(reply: Reply, origin: MetaprojectOrigin): MetaprojectFailure | null {
+export function guestReplyDecision(reply: Reply, origin: MetaprojectOrigin, rules = classicBoard): MetaprojectFailure | null {
   const url = URL.parse(reply.url);
   if (url?.origin !== origin) {
     // The board's live updates (Socket.IO) upgrade to a WebSocket on the same host; the request
@@ -47,7 +41,7 @@ export function guestReplyDecision(reply: Reply, origin: MetaprojectOrigin): Met
     return sameHostSocket ? null : 'protocol';
   }
   const topLevel = reply.resourceType === 'mainFrame';
-  if (isProtected(url.pathname, topLevel) && isExpiry(reply, origin)) return 'expired';
+  if (rules.isProtected(url.pathname, topLevel) && isExpiry(reply, origin)) return 'expired';
   if (!topLevel) return null;
   return mainFrameFailure(reply.statusCode);
 }
@@ -55,11 +49,12 @@ export function guestReplyDecision(reply: Reply, origin: MetaprojectOrigin): Met
 function mainFrameFailure(status: number): MetaprojectFailure | null {
   if (status === 403) return 'denied';
   if (status === 404) return 'not-found';
+  if (status === 429) return 'throttled';
   return status >= 500 ? 'network' : null;
 }
 
 /** Bind policy before load and return the teardown that restores the partition's default guard. */
-export function bindGuestNavigation(jar: Session, contents: WebContents, origin: MetaprojectOrigin, state: GuestNavigation, events: GuestEvents): () => void {
+export function bindGuestNavigation(jar: Session, contents: WebContents, origin: MetaprojectOrigin, state: GuestNavigation, events: GuestEvents, rules: BoardRules): () => void {
   let navigable: string | null = null;
   function fail(reason: MetaprojectFailure): void {
     state.outcome = reason;
@@ -72,12 +67,13 @@ export function bindGuestNavigation(jar: Session, contents: WebContents, origin:
       if (mainGet && !state.initial && navigable === url.href) events.candidate(url.href);
       return request.resourceType !== 'webSocket';
     }
-    if (mainGet && url.pathname === '/auth/logout' && !url.search && !url.hash) queueMicrotask(() => { if (!state.closed) events.logout(); });
-    return isAuthPath(url.pathname);
+    const intent = { url, method: request.method, topLevel: request.resourceType === 'mainFrame' };
+    if (rules.isSignOut(intent)) queueMicrotask(() => { if (!state.closed) events.logout(); });
+    return rules.isBlocked(intent);
   }
   bindPartitionGuard(jar, origin, onRequest);
   jar.webRequest.onHeadersReceived((reply, callback) => {
-    const reason = reply.webContentsId === contents.id ? guestReplyDecision(reply, origin) : null;
+    const reason = reply.webContentsId === contents.id ? guestReplyDecision(reply, origin, rules) : null;
     if (reason) logBoardFailure(reason, { via: 'response', url: logUrl(reply.url), status: reply.statusCode, resourceType: reply.resourceType });
     if (reason === 'expired') state.outcome = reason;
     callback({ cancel: !!reason });
@@ -93,7 +89,7 @@ export function bindGuestNavigation(jar: Session, contents: WebContents, origin:
   contents.on('will-redirect', event => {
     navigable = null;
     const url = URL.parse(event.url);
-    if (url?.origin === origin && safeWebUrl(url) && !isAuthPath(url.pathname)) return;
+    if (url?.origin === origin && safeWebUrl(url) && !rules.isBlocked({ url, method: 'GET', topLevel: event.isMainFrame })) return;
     event.preventDefault();
     if (event.isMainFrame && !state.outcome) {
       logBoardFailure('protocol', { via: 'redirect', to: event.url ? logUrl(event.url) : null });

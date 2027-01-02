@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { BrowserWindow, session, type Session, type WebContentsViewConstructorOptions } from 'electron';
+import { BrowserWindow, session, type Session, type WebContents, type WebContentsViewConstructorOptions } from 'electron';
 import { BoardController, clampBoardBounds, safeExternalCandidate } from '@main/metaproject/board-controller';
 import { MetaprojectClient } from '@main/metaproject/client';
 import { metaprojectRequests, parseMetaprojectOrigin, remoteProjectId } from '@shared/metaproject-contract';
@@ -128,6 +128,8 @@ it.each([
   ['/digest', 'xhr', 401, undefined, null],
   ['/digest/unknown', 'mainFrame', 302, '/auth/login?next=/digest/unknown', null],
   ['/digest', 'mainFrame', 503, undefined, 'network'],
+  ['/digest', 'mainFrame', 429, undefined, 'throttled'],
+  ['/api/projects/1/stories', 'xhr', 429, undefined, null],
   ['/old-dashboard', 'mainFrame', 401, undefined, 'expired'],
   ['/api/projects/1/stories', 'xhr', 401, undefined, 'expired'],
   ['/static/app.js', 'script', 401, undefined, null],
@@ -161,6 +163,7 @@ function nativeGuest() {
   const contents = {
     id, mainFrame, on: eventBus.on.bind(eventBus), loadURL: vi.fn<(url: string) => Promise<void>>(async () => {}), getURL: finalUrl,
     setWindowOpenHandler: vi.fn(), isDestroyed: vi.fn(() => false), stop: vi.fn(), close: vi.fn(), focus: vi.fn(),
+    getUserAgent: () => 'Chrome', setUserAgent: vi.fn(), executeJavaScriptInIsolatedWorld: vi.fn<WebContents['executeJavaScriptInIsolatedWorld']>(async () => false),
   };
   const view = { webContents: contents, setBounds: vi.fn() };
   const host = {
@@ -221,10 +224,11 @@ it('hosts the sandboxed native guest, clips attachment and returns focus on Esca
   expect(guest.focus()).toBe(true);
   expect(contents.focus).toHaveBeenCalledOnce();
   const escape = { preventDefault: vi.fn() };
-  eventBus.emit('before-input-event', escape, { type: 'keyUp', key: 'Escape' });
+  const press = async (...types: string[]) => { for (const type of types) eventBus.emit('before-input-event', escape, { type, key: 'Escape' }); await Promise.resolve(); await Promise.resolve(); };
+  await press('keyUp');
+  expect(events.returnFocus).not.toHaveBeenCalled();
+  await press('keyDown', 'keyUp');
   expect(escape.preventDefault).not.toHaveBeenCalled();
-  eventBus.emit('before-input-event', escape, { type: 'keyDown', key: 'Escape' });
-  expect(escape.preventDefault).toHaveBeenCalledOnce();
   expect(host.webContents.focus).toHaveBeenCalledOnce();
   expect(events.returnFocus).toHaveBeenCalledOnce();
   expect(guest.layout({ ...rect, width: 0 })).toBe(false);
@@ -240,6 +244,29 @@ it('hosts the sandboxed native guest, clips attachment and returns focus on Esca
   expect(headers).toHaveBeenLastCalledWith(null);
   expect(contents.close).toHaveBeenCalledOnce();
   expect(contents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false });
+});
+
+it('leaves Escape to the page while that has something open, and says that it stands inside the IDE', async () => {
+  const { guest, contents, events, eventBus } = nativeGuest();
+  try {
+    expect(contents.setUserAgent).toHaveBeenCalledExactlyOnceWith('Chrome MetaProjectInside/1');
+    eventBus.emit('dom-ready');
+    expect(contents.executeJavaScriptInIsolatedWorld.mock.lastCall?.[1][0]?.code).toContain("addEventListener('keydown'");
+    const press = async () => { for (const type of ['keyDown', 'keyUp']) eventBus.emit('before-input-event', {}, { type, key: 'Escape' }); await new Promise(resolve => setTimeout(resolve, 0)); };
+    contents.executeJavaScriptInIsolatedWorld.mockResolvedValueOnce(true);
+    await press();
+    expect(events.returnFocus).not.toHaveBeenCalled();
+    contents.executeJavaScriptInIsolatedWorld.mockRejectedValueOnce(new Error('page gone'));
+    await press();
+    expect(events.returnFocus).toHaveBeenCalledOnce();
+    contents.executeJavaScriptInIsolatedWorld.mockResolvedValue(true);
+    for (let i = 0; i < 3; i++) await press();
+    expect(events.returnFocus, 'a page that keeps every Escape does not hold the keyboard').toHaveBeenCalledTimes(2);
+  } finally { guest.close(); }
+  contents.executeJavaScriptInIsolatedWorld.mockResolvedValueOnce(false);
+  for (const type of ['keyDown', 'keyUp']) eventBus.emit('before-input-event', {}, { type, key: 'Escape' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(events.returnFocus, 'a closed board leaves the focus alone').toHaveBeenCalledTimes(2);
 });
 
 it.each(['sprints', 'dcad/workspace'])('accepts the reference %s Board destination', async suffix => {

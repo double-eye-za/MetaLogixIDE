@@ -2,7 +2,7 @@
 import { io, NodeWebSocket, type Socket } from 'socket.io-client';
 import type { Session } from 'electron';
 import { z } from 'zod';
-import { accountId, metaprojectRemoteProject, type MetaprojectOrigin, type RemoteProjectId } from '@shared/metaproject-contract';
+import { accountId, metaprojectRemoteProject, type MetaprojectOrigin, type RemoteProjectRef } from '@shared/metaproject-contract';
 import { projectList, projectListCap, requireWebBody, webJson, WebFailure, type WebMutation, type WebRequest } from './web-session';
 import { mutateChat, type ChatMutation } from './chat-mutations';
 
@@ -25,7 +25,7 @@ const channelJoined = z.object({ channel_id: id });
 type Join = { result: Promise<{ ok: true }>; finish(error?: WebFailure): void };
 type GlobalSend = { readonly channelId: number; readonly message: string; readonly parentMessageId?: number | null };
 const globalSendEvent = 'send_channel_message';
-export interface CreateRemote { name: string; description?: string; projectType?: 'kanban' | 'sprint' | 'dcad' }
+export interface CreateRemote { name: string; description?: string; projectType?: 'kanban' | 'sprint' | 'dcad'; company?: string }
 interface ClientOptions {
   origin: MetaprojectOrigin;
   jar: Pick<Session, 'getUserAgent'> & { cookies: Pick<Session['cookies'], 'get'> };
@@ -219,7 +219,8 @@ export class MetaprojectClient {
   /** Read the current account's accessible project list. */
   async listProjects(): Promise<z.output<typeof projectList>['projects']> { return (await this.read('/api/projects', projectList)).projects; }
   /** Check current access and verify the project returned by the fixed route. */
-  async checkProject(remoteId: RemoteProjectId): Promise<void> {
+  async checkProject(remoteId: RemoteProjectRef): Promise<void> {
+    if (typeof remoteId !== 'number') throw new WebFailure('not-found');
     if ((await this.read(`/api/projects/${remoteId}`, project)).project.id !== remoteId) throw new WebFailure('protocol');
   }
   /** Create one remote project; never retry automatically. */
@@ -228,6 +229,11 @@ export class MetaprojectClient {
   }
   /** Read workspace or scoped Chat channels. */
   async listAllChannels(scope: 'all' | 'global' | number): Promise<z.output<typeof channels>['channels']> { return (await this.read(`/api/chat/channels/?scope=${scope}`, channels)).channels; }
+  /** Only a clear "not found" says that the server runs without Chat. Trouble on the way says nothing about it. */
+  async hasChat(): Promise<boolean> {
+    try { await this.listAllChannels('global'); return true; }
+    catch (error) { return !(error instanceof WebFailure && error.reason === 'not-found'); }
+  }
   /** Read Chat channels belonging to a remote project. */
   async listChannels(projectId: number): Promise<Array<z.output<typeof channel> & { project_id: number }>> {
     return (await this.read(`/api/projects/${projectId}/chat/channels/`, channels)).channels.map(item => ({ ...item, project_id: item.project_id ?? projectId }));

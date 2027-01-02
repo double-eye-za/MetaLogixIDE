@@ -2,7 +2,7 @@
 import { net, session, type OnBeforeRequestListenerDetails, type Session } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { metaprojectActor, metaprojectRemoteProject, type MetaprojectActor, type MetaprojectFailure, type MetaprojectOrigin, type MetaprojectResult } from '@shared/metaproject-contract';
+import { metaprojectActor, metaprojectRemoteProject, type MetaprojectActor, type MetaprojectDetail, type MetaprojectFailure, type MetaprojectOrigin, type MetaprojectResult } from '@shared/metaproject-contract';
 
 export interface Credentials { readonly username: string; readonly password: string }
 /**
@@ -21,6 +21,8 @@ interface WebInput {
   readonly json?: object;
   readonly raw?: WebMutation['raw'];
   readonly csrf?: string;
+  /** Names the origin on a write to the server that checks it instead of a token. */
+  readonly sameOrigin?: boolean;
   readonly limit?: number;
   readonly method?: WebMutation['method'];
 }
@@ -33,7 +35,7 @@ export const projectListCap = 4 * 1024 * 1024;
 
 /** Safe internal failure without HTTP bodies or credential material. */
 export class WebFailure extends Error {
-  constructor(readonly reason: MetaprojectFailure, readonly retryAfterMs?: number) { super(reason); }
+  constructor(readonly reason: MetaprojectFailure, readonly retryAfterMs?: number, readonly detail?: MetaprojectDetail) { super(reason); }
 }
 
 /** Create a new origin-confined, nonpersistent cookie jar. */
@@ -61,7 +63,7 @@ export function bindPartitionGuard(jar: Session, origin: MetaprojectOrigin, gues
 
 /** Request via Chromium without handling Set-Cookie or following redirects. */
 export function chromiumRequest(jar: Session, origin: MetaprojectOrigin): WebRequest {
-  return async ({ path, method, json, raw, csrf, signal, limit = cap }) => {
+  return async ({ path, method, json, raw, csrf, sameOrigin, signal, limit = cap }) => {
     const url = new URL(path, origin);
     if (url.origin !== origin || url.username || url.password) throw new WebFailure('invalid-origin');
     if (signal.aborted) throw new WebFailure('stale');
@@ -92,7 +94,7 @@ export function chromiumRequest(jar: Session, origin: MetaprojectOrigin): WebReq
         response.on('end', () => {
           const header = response.headers['content-type'];
           const contentType = typeof header === 'string' ? header : header?.[0] ?? '';
-          const retry = response.headers['retry-after'];
+          const retry = response.headers['retry-after'] ?? response.headers['x-retry-after'];
           const retryAfter = typeof retry === 'string' ? retry : retry?.[0];
           finish({ status: response.statusCode, contentType, body: Buffer.concat(parts), ...(retryAfter ? { retryAfter } : {}) });
         });
@@ -104,7 +106,7 @@ export function chromiumRequest(jar: Session, origin: MetaprojectOrigin): WebReq
         req.setHeader('X-CSRFToken', csrf);
         req.setHeader('Referer', url.href);
         req.setHeader('Origin', origin);
-      }
+      } else if (sameOrigin) req.setHeader('Origin', origin);
       req.end(json ? JSON.stringify(json) : raw ? raw.bytes : undefined);
     });
   };
@@ -149,7 +151,17 @@ export function webJson<T>(reply: WebReply, origin: MetaprojectOrigin, schema: z
   catch { throw new WebFailure('protocol'); }
 }
 
-export type AuthenticationResult = MetaprojectResult<MetaprojectActor> | { ok: false; reason: 'throttled'; retryAfterMs: number };
+export type FinalAuthentication = MetaprojectResult<MetaprojectActor> | { ok: false; reason: 'throttled'; retryAfterMs: number };
+/** The password was right and a code is still missing. A wrong code leads to the next request, with the problem to show. */
+export interface CodeRequest {
+  readonly ok: false;
+  readonly reason: 'code-required';
+  readonly problem?: Extract<MetaprojectResult<never>, { ok: false }>;
+  confirm(code: string, signal: AbortSignal): Promise<AuthenticationResult>;
+}
+/** Another address answers for this server now. Nothing was sent there yet. */
+export interface ServerMoved { readonly ok: false; readonly reason: 'moved'; readonly origin: MetaprojectOrigin }
+export type AuthenticationResult = FinalAuthentication | CodeRequest | ServerMoved;
 
 /** Verify the Flask principal response and prove the same jar can reach a protected route. */
 export async function authenticateWeb(origin: MetaprojectOrigin, request: WebRequest, credentials: Credentials, signal: AbortSignal): Promise<AuthenticationResult> {
@@ -171,7 +183,7 @@ export async function authenticateWeb(origin: MetaprojectOrigin, request: WebReq
   }
 }
 
-function authenticationFailure(error: unknown): AuthenticationResult {
+export function authenticationFailure(error: unknown): FinalAuthentication {
   const reason = error instanceof WebFailure ? error.reason : 'network';
   if (reason === 'throttled' && error instanceof WebFailure && error.retryAfterMs !== undefined) return { ok: false, reason, retryAfterMs: error.retryAfterMs };
   return { ok: false, reason: reason === 'expired' ? 'rejected' : reason };

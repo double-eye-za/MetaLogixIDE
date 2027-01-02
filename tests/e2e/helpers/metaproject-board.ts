@@ -166,8 +166,16 @@ export async function createBoardProfile(): Promise<BoardProfile> {
   };
 }
 
+/** Signed out, the app starts with its sign-in dialog in front of everything. */
+async function pastSignIn(win: Page, click: () => Promise<void>): Promise<void> {
+  const prompt = win.getByRole('dialog', { name: 'Sign in to Metaproject' });
+  await win.addLocatorHandler(prompt, () => prompt.getByRole('button', { name: 'Not now' }).click());
+  await click();
+  await win.removeLocatorHandler(prompt);
+}
+
 export async function openProject(win: Page): Promise<void> {
-  await projectRow(win).click();
+  await pastSignIn(win, () => projectRow(win).click());
   await expect(win).toHaveTitle(`${PROJECT} — MetaLogix IDE`);
 }
 
@@ -179,13 +187,16 @@ function projectRow(win: Page): Locator {
 }
 
 export async function showServiceSettings(win: Page): Promise<Locator> {
-  await win.getByRole('button', { name: /^Settings \(/ }).click();
+  await pastSignIn(win, () => win.getByRole('button', { name: /^Settings \(/ }).click());
   const settings = win.getByTestId('settings-modal');
   await settings.getByRole('button', { name: 'Metaproject', exact: true }).click();
   return settings;
 }
 
-export async function switchOrigin(settings: Locator, fixture: MetaprojectFixture): Promise<void> {
+export async function switchOrigin(
+  settings: Locator,
+  fixture: Pick<MetaprojectFixture, 'origin'>,
+): Promise<void> {
   const url = new URL(fixture.origin);
   expect(url.hostname, 'fixture is the only permitted service').toBe(HOST);
   await settings.getByRole('textbox', { name: 'Service origin' }).fill(fixture.origin);
@@ -200,7 +211,7 @@ export async function switchOrigin(settings: Locator, fixture: MetaprojectFixtur
 
 export async function signIn(
   win: Page,
-  fixture: MetaprojectFixture,
+  fixture: Pick<MetaprojectFixture, 'credentials'>,
   remember = false,
 ): Promise<void> {
   const prompt = win.getByRole('dialog', { name: 'Sign in to Metaproject' });

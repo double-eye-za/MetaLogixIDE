@@ -13,6 +13,10 @@ interface Options {
   readonly onClose: () => void;
   readonly onCreated: () => void;
   readonly onOpenProject: (project: Project) => unknown;
+  /** Runs once the worktree exists and before it opens, which may replace the view that asked. */
+  readonly beforeOpen?: (() => Promise<void>) | undefined;
+  /** Puts git's message into words for `problem`. Without it the message toasts as it is. */
+  readonly explain?: (message: string) => string;
 }
 
 const INVALID_TEXT: Record<CreateInvalidReason, string> = { ...COPY.branchInvalid, ...COPY.createInvalid };
@@ -26,7 +30,7 @@ const lastSegment = (path: string): string => path.split(/[\\/]/).filter(Boolean
  * toasts and leaves the dialog open. Success toasts, opens the new worktree when Open as project is
  * ticked (a blocked or stale open result toasts, as the row's Open does), calls `onCreated` and closes.
  */
-export function useWorktreeCreate({ projectId, form, onClose, onCreated, onOpenProject }: Options): {
+export function useWorktreeCreate({ projectId, form, onClose, onCreated, onOpenProject, beforeOpen, explain }: Options): {
   pending: boolean;
   problem: string | null;
   submit: (event: FormEvent) => Promise<void>;
@@ -36,6 +40,7 @@ export function useWorktreeCreate({ projectId, form, onClose, onCreated, onOpenP
 
   async function finish(path: string): Promise<void> {
     toast(COPY.created(lastSegment(path)), { kind: 'success' });
+    await beforeOpen?.();
     if (form.openAfter) {
       try { handleOpenResult(await api.invoke('git:worktrees-open', { projectId, path }), onOpenProject); } catch (e) { toast(messageOf(e), { kind: 'error' }); }
     }
@@ -46,6 +51,7 @@ export function useWorktreeCreate({ projectId, form, onClose, onCreated, onOpenP
   async function report(r: CreateResult): Promise<boolean> {
     if (r.kind === 'created') { await finish(r.path); return true; }
     if (r.kind === 'invalid') setProblem(INVALID_TEXT[r.reason]);
+    else if (r.kind === 'git-error' && explain) setProblem(explain(r.message));
     else toast(r.kind === 'timeout' ? COPY.createTimeout : r.message, { kind: 'error' });
     return false;
   }

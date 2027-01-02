@@ -1,14 +1,17 @@
 /** Owns the Board context lease and main-derived destinations. */
 import { randomUUID } from 'node:crypto';
-import type { MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectOrigin, MetaprojectResult, ValidMetaprojectRequest } from '@shared/metaproject-contract';
+import type { MetaprojectBoardState, MetaprojectExternalCandidate, MetaprojectFailure, MetaprojectOrigin, MetaprojectResult, RemoteLink, RemoteProjectRef, ValidMetaprojectRequest } from '@shared/metaproject-contract';
+import { remoteRef } from '@shared/metaproject-ref';
 import type { AssignmentService } from './assignment-service';
 import { failure, failureReason, ok, type SessionService } from './session-service';
 import type { BoardGuest, GuestEvents } from './board-view';
+import { WebFailure } from './web-session';
 
 type Open = ValidMetaprojectRequest<'metaproject:board-open'>;
 type Target = ValidMetaprojectRequest<'metaproject:board-browser'>;
 export type Bounds = NonNullable<ValidMetaprojectRequest<'metaproject:board-layout'>['bounds']>;
 type Live = NonNullable<ReturnType<SessionService['client']>>;
+type LinkedProject = RemoteLink & { origin: MetaprojectOrigin };
 type Phase = { phase: 'ready' | 'loading' } | { phase: 'error'; reason: MetaprojectFailure };
 interface Lease {
   context: Open;
@@ -81,11 +84,12 @@ export class BoardController {
     this.lease = lease;
     this.options.state(this.state(lease));
     try {
-      await live.client.checkProject(target.value.remoteId);
+      const path = await this.page(live, context, remoteRef(target.value));
       if (!this.current(lease, live)) return this.superseded(lease);
       const checked = this.target(context);
       if (!checked.ok) return ok(this.update(lease, { phase: 'error', reason: checked.reason }));
-      return await this.loadGuest(lease, live, checked.value);
+      const { origin } = checked.value;
+      return await this.loadGuest(lease, live, typeof path === 'string' ? `${origin}${path}` : this.url(origin, remoteRef(checked.value)));
     } catch (error) {
       return this.failOpen(lease, error);
     }
@@ -117,10 +121,12 @@ export class BoardController {
     return ok(undefined);
   }
 
-  /** Open the canonical linked project in the separate default browser, including while signed out. */
+  /** Open the canonical linked project or its ticket in the separate default browser, including while signed out. */
   async browser(context: Target): Promise<MetaprojectResult<undefined>> {
     const target = this.target(context);
-    return target.ok ? this.launch(this.url(target.value.origin, target.value.remoteId)) : target;
+    if (!target.ok) return target;
+    const { origin } = target.value;
+    return this.launch(context.page ? `${origin}${context.page}` : this.url(origin, remoteRef(target.value)));
   }
 
   /** Consume a fresh, main-issued external candidate once, with no renderer-supplied URL. */
@@ -141,6 +147,13 @@ export class BoardController {
     return ok(undefined);
   }
 
+  /** Confirms current access to what is about to be shown. */
+  private page({ client }: Live, { ticket }: Open, project: RemoteProjectRef): Promise<void> | Promise<string> {
+    if (!ticket) return client.checkProject(project);
+    if (!client.tickets) throw new WebFailure('unavailable');
+    return client.tickets.page(ticket, project);
+  }
+
   private current(lease: Lease, live: Live): boolean {
     return this.lease === lease && this.options.session.client(lease.context.epoch) === live && lease.phase.phase === 'loading';
   }
@@ -155,9 +168,9 @@ export class BoardController {
     return ok(this.update(lease, { phase: 'error', reason }));
   }
 
-  private async loadGuest(lease: Lease, live: Live, target: { origin: MetaprojectOrigin; remoteId: number }): Promise<MetaprojectResult<MetaprojectBoardState>> {
+  private async loadGuest(lease: Lease, live: Live, address: string): Promise<MetaprojectResult<MetaprojectBoardState>> {
     lease.guest = this.options.guest(lease.ownerId, live, this.events(lease));
-    const loaded = await lease.guest.load(this.url(target.origin, target.remoteId));
+    const loaded = await lease.guest.load(address);
     if (!this.current(lease, live)) return this.superseded(lease);
     const checked = loaded.ok ? this.target(lease.context) : loaded;
     return ok(this.update(lease, checked.ok ? { phase: 'ready' } : { phase: 'error', reason: checked.reason }));
@@ -171,7 +184,7 @@ export class BoardController {
     return target;
   }
 
-  private target(context: Target): MetaprojectResult<{ origin: MetaprojectOrigin; remoteId: Parameters<Live['client']['checkProject']>[0] }> {
+  private target(context: Target): MetaprojectResult<LinkedProject> {
     const result = this.options.assignments.get(context.projectId);
     if (!result.ok) return result;
     const assignment = result.value;
@@ -224,7 +237,7 @@ export class BoardController {
     if (!lease.guest) { lease.attached = false; return; }
     lease.attached = beforeAttach ? lease.guest.layout(bounds, beforeAttach) : lease.guest.layout(bounds);
   }
-  private url(origin: MetaprojectOrigin, remoteId: number): string { return `${origin}/projects/${remoteId}`; }
+  private url(origin: MetaprojectOrigin, remote: RemoteProjectRef): string { return typeof remote === 'number' ? `${origin}/projects/${remote}` : `${origin}/${remote}/board`; }
   private async launch(url: string): Promise<MetaprojectResult<undefined>> {
     try { await this.options.openExternal(url); return ok(undefined); }
     catch { return failure('unavailable'); }

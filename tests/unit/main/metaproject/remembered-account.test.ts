@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { RememberedAccount } from '@main/metaproject/remembered-account';
 import type { MetaprojectKeyring } from '@main/metaproject/ipc-handlers';
+import { encodeStoredSecret } from '@main/credential-encoding';
+import { EARLIER_METAPROJECT_ADDRESSES, METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { accountId, parseMetaprojectOrigin } from '@shared/metaproject-contract';
 
 it('never loads a legacy keyring password merely because settings contain a username', () => {
@@ -68,4 +70,30 @@ it('does not authorize an expired secure write, and removes only its unique slot
     expect(keyring.deletePassword).toHaveBeenCalledWith('metaIDE.metaproject.web.v1', slot);
     expect(write).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
+});
+
+const grantId = 'a7e66190-1d27-4e5c-80c0-c13080a3a9be';
+const entered = { username: 'nora@example.test', password: 'fixture-only' };
+/** The password as it lies in the keychain for one address, read with a grant for another. */
+async function read(storedFor: string, grantFor: string) {
+  const at = parseMetaprojectOrigin(grantFor, false);
+  if (!at) throw new Error('invalid fixture origin');
+  const grant = { grantId, origin: at, actorId: accountId.parse(3) };
+  const secret = encodeStoredSecret(JSON.stringify({ ...grant, origin: storedFor, ...entered }));
+  const keyring = { getPassword: vi.fn(async () => secret), setPassword: vi.fn(), deletePassword: vi.fn() };
+  return new RememberedAccount({ read: () => grant, write: vi.fn(), legacyUsername: () => '' }, keyring, false).credentials(grant);
+}
+
+it.each(EARLIER_METAPROJECT_ADDRESSES)('takes the password saved for %s along to the new address of the same company', async earlier => {
+  await expect(read(earlier, METAPROJECT_ADDRESS)).resolves.toEqual(entered);
+});
+
+it.each([
+  ['https://example.test', METAPROJECT_ADDRESS],
+  [METAPROJECT_ADDRESS, 'https://projects.metalogix.solutions'],
+  ['https://projects.metalogix.solutions', 'https://pm.metalogix.solutions'],
+  ['https://projects.metalogix.solutions', 'https://example.test'],
+  ['https://demo.metalogix.solutions', METAPROJECT_ADDRESS],
+])('never hands the password saved for %s to %s', async (storedFor, grantFor) => {
+  await expect(read(storedFor, grantFor)).resolves.toBeNull();
 });

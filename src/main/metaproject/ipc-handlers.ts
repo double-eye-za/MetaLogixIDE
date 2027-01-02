@@ -8,14 +8,16 @@ import { epoch, metaprojectRequests as requests, type MetaprojectOrigin, type Me
 import type { ProjectsRepo } from '@main/repos/projects-repo';
 import type { RootsRepo } from '@main/repos/roots-repo';
 import type { SettingsRepo } from '@main/repos/settings-repo';
-import { AssignmentService } from './assignment-service';
+import { AssignmentService, movedOrigins } from './assignment-service';
 import { AssignmentOperations } from './assignment-operations';
 import { BoardController } from './board-controller';
 import { createBoardGuest } from './board-view';
 import { MetaprojectClient } from './client';
 import { RememberedAccount } from './remembered-account';
 import { failure, failureReason, SessionService, type SessionTransport } from './session-service';
-import { authenticateWeb, chromiumRequest, createPartition, WebFailure } from './web-session';
+import { TicketService } from './ticket-service';
+import { authenticationFailure, chromiumRequest, createPartition, WebFailure } from './web-session';
+import { recognizeServer, type MetaprojectServer } from './server';
 import { bridgeMetaprojectMessageToAgentBus } from './chat-bridge';
 import type { ChatService } from '@main/chat/service';
 
@@ -56,11 +58,19 @@ type HandlerResult<T> = Promise<T> | T;
 function sessionTransport(origin: MetaprojectOrigin, jars: WeakMap<SessionTransport, Session>): SessionTransport {
   const jar = createPartition(origin);
   const request = chromiumRequest(jar, origin);
+  let server: MetaprojectServer | undefined;
   const transport: SessionTransport = {
-    authenticate: (credentials, signal) => authenticateWeb(origin, request, credentials, signal),
-    client: ({ actor, ...options }) => new MetaprojectClient({ ...options, origin, request, jar, userId: actor.id }),
+    async authenticate(credentials, signal) {
+      try { server = await recognizeServer({ origin, jar, request }, signal); }
+      catch (error) { return authenticationFailure(error); }
+      return server.authenticate(credentials, signal);
+    },
+    client(options) {
+      if (!server) throw new WebFailure('stale');
+      return server.client(options);
+    },
     async retire(logout) {
-      try { if (logout) await request({ path: '/auth/logout', signal: AbortSignal.timeout(2500) }); }
+      try { if (logout) await server?.logout(AbortSignal.timeout(2500)); }
       finally { await Promise.allSettled([jar.clearStorageData(), jar.clearCache(), jar.closeAllConnections()]); }
     },
   };
@@ -82,6 +92,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
     transport: origin => sessionTransport(origin, jars),
     publish: state => { board.invalidate(state.epoch); send('metaproject:session-changed', state); },
     chat: (epoch, event, payload) => send('metaproject:chat-event', { epoch, event, payload }),
+    moved: (from, to) => settings.writeMetaprojectPrivate({ metaproject_moved_origins_v1: { ...movedOrigins(settings), [from]: to } }),
   });
   const assignment = new AssignmentService({
     projects: options.projects, roots: options.roots, settings, session, allowLoopback: options.allowLoopbackHttp,
@@ -92,7 +103,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
       const owner = options.owner();
       const jar = jars.get(live.transport);
       if (!owner || owner.isDestroyed() || owner.id !== ownerId || !jar) throw new WebFailure('stale');
-      return createBoardGuest(owner, jar, live.origin, events);
+      return createBoardGuest(owner, jar, live.origin, events, live.client.board);
     },
     state: state => send('metaproject:board-state', state),
     candidate: candidate => send('metaproject:board-external-candidate', candidate),
@@ -102,6 +113,7 @@ export function registerMetaprojectIpc(options: MetaprojectIpcOptions): Metaproj
   const bound = bindOwner(options, () => context);
   registerSessionHandlers(bound, session);
   registerAssignmentHandlers(bound, assignment);
+  registerTicketHandlers(bound, new TicketService({ assignments: assignment, session }));
   registerBoardHandlers(bound, board);
   registerChatHandlers(bound, session, options.chat ?? (() => null));
   assignment.captureLegacy();
@@ -145,6 +157,7 @@ type Binder = ReturnType<typeof bindOwner>;
 function registerSessionHandlers({ raw, result }: Binder, session: SessionService): void {
   raw('metaproject:session-status', requests['metaproject:session-status'], () => session.snapshot());
   result('metaproject:session-login', requests['metaproject:session-login'], input => session.login(input));
+  result('metaproject:session-code', requests['metaproject:session-code'], input => session.confirmCode(input));
   raw('metaproject:session-cancel', requests['metaproject:session-cancel'], ({ attemptId }) => session.cancel(attemptId));
   result('metaproject:session-retry', requests['metaproject:session-retry'], input => session.retry(input.epoch));
   result('metaproject:session-logout', requests['metaproject:session-logout'], input => session.logout(input.epoch));
@@ -155,10 +168,17 @@ function registerAssignmentHandlers({ result }: Binder, assignment: AssignmentSe
   const operations = new AssignmentOperations();
   result('metaproject:assignment-get', requests['metaproject:assignment-get'], input => assignment.get(input.projectId));
   result('metaproject:assignment-list', requests['metaproject:assignment-list'], input => assignment.list(input.epoch));
+  result('metaproject:assignment-companies', requests['metaproject:assignment-companies'], input => assignment.companies(input.epoch));
   result('metaproject:assignment-save', requests['metaproject:assignment-save'], (input, scope) => operations.run(input, scope, owns => assignment.save(input, owns)));
   result('metaproject:assignment-remove', requests['metaproject:assignment-remove'], (input, scope) => operations.run(input, scope, owns => assignment.remove(input, owns)));
   result('metaproject:assignment-create', requests['metaproject:assignment-create'], (input, scope) => operations.run(input, scope, owns => assignment.create(input, owns)));
   result('metaproject:assignment-cancel', requests['metaproject:assignment-cancel'], (input, scope) => operations.cancel(input, scope.frame));
+}
+
+function registerTicketHandlers({ result }: Binder, tickets: TicketService): void {
+  result('metaproject:tickets-find', requests['metaproject:tickets-find'], input => tickets.find(input));
+  result('metaproject:tickets-list', requests['metaproject:tickets-list'], input => tickets.list(input));
+  result('metaproject:tickets-start', requests['metaproject:tickets-start'], input => tickets.start(input));
 }
 
 function registerBoardHandlers({ result }: Binder, board: BoardController): void {
@@ -185,8 +205,10 @@ function chatHandlers({ raw }: Binder, session: SessionService) {
       const live = session.client(input.epoch);
       if (!live) throw new WebFailure(session.snapshot().epoch === input.epoch ? 'signed-out' : 'stale');
       const current = (): boolean => scope.owns() && session.client(input.epoch) === live;
+      const { client } = live;
+      if (!(client instanceof MetaprojectClient)) throw new WebFailure('unavailable');
       try {
-        const value = await act(live.client, input, current);
+        const value = await act(client, input, current);
         if (!current()) throw new WebFailure('stale');
         return value;
       } catch (error) { throw new WebFailure(failureReason(error)); }

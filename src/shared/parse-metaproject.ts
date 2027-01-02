@@ -1,6 +1,6 @@
 /** Lossless assignment edits for single-document YAML whose root is a block mapping. */
 import { isMap, isScalar, LineCounter, parseAllDocuments, type Pair } from 'yaml';
-import { remoteProjectId, type RemoteProjectId } from './metaproject-contract';
+import { remoteProjectId, remoteProjectUid, type RemoteProjectId, type RemoteProjectRef } from './metaproject-contract';
 
 export interface MetaprojectLink {
   projectId: string | null;
@@ -35,9 +35,9 @@ export function parseMetaproject(text: string): MetaprojectLink {
 
 type Field = 'project_id' | 'metaproject_origin';
 type Entry = { field: Field; index: number; prefix: string; value: string; quote: string; suffix: string };
-type AssignmentLink = { id: RemoteProjectId; origin: string };
+type AssignmentLink = { id: RemoteProjectRef; origin: string };
 interface AssignmentDocument {
-  readonly projectId: RemoteProjectId | null;
+  readonly projectId: RemoteProjectRef | null;
   readonly origin: string | null;
   readonly entries: readonly Entry[];
   readonly lines: readonly string[];
@@ -51,6 +51,11 @@ export function parseRemoteProjectId(input: string): RemoteProjectId | null {
   if (!match) return null;
   const result = remoteProjectId.safeParse(Number(match[1]));
   return result.success ? result.data : null;
+}
+
+/** What a link can name: a number from the earlier server or a text id from the new one. */
+function parseRemoteProjectRef(input: string): RemoteProjectRef | null {
+  return remoteProjectUid.safeParse(input).data ?? parseRemoteProjectId(input);
 }
 
 function fieldOf(key: string): Field | null {
@@ -123,7 +128,7 @@ export function parseAssignmentDocument(input: string): AssignmentDocument | nul
   if (!entries) return null;
   const sourceId = entries.find(entry => entry.field === 'project_id');
   const origin = entries.find(entry => entry.field === 'metaproject_origin')?.value ?? null;
-  const projectId = sourceId ? parseRemoteProjectId(sourceId.value) : null;
+  const projectId = sourceId ? parseRemoteProjectRef(sourceId.value) : null;
   if ((sourceId || origin) && projectId === null) return null;
   return { lines, entries, origin, projectId, bom };
 }

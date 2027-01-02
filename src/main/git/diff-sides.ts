@@ -4,11 +4,12 @@
  * from `git cat-file blob`, which runs no textconv or filter; working-tree reads never follow a symlink.
  * A content read that fails only removes highlighting for that side, with a typed `skipped` reason.
  */
-import { closeSync, constants, lstatSync, openSync, readlinkSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, lstatSync, readlinkSync, readSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import log from 'electron-log/main';
 import type { GitDiffKind, GitSideContent, IpcResponse } from '@shared/ipc-contract';
+import { openNoFollow } from '../open-no-follow';
 import { readFileDiff, type FileDiffDeps } from './file-diff';
 import { assertWorktreeContained, toRepoRelativePath } from './repo-path';
 import { runGit, type GitRunner } from './run-git';
@@ -31,7 +32,7 @@ export interface WorktreeFs {
 export interface DiffSidesDeps extends FileDiffDeps { fs: WorktreeFs }
 
 function readBounded(abs: string, limit: number): Buffer {
-  const fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openNoFollow(abs);
   try {
     const buf = Buffer.alloc(limit + 1);
     let filled = 0;
@@ -46,7 +47,7 @@ function readBounded(abs: string, limit: number): Buffer {
   }
 }
 
-/** The real filesystem: `readFile` opens with O_NOFOLLOW, so a file swapped for a symlink after `lstat` is refused. */
+/** The real filesystem: `readFile` never opens through a link, so a file swapped for a symlink after `lstat` is refused. */
 export const nodeWorktreeFs: WorktreeFs = {
   lstat: (abs) => lstatSync(abs),
   readlink: (abs) => readlinkSync(abs, 'utf8'),

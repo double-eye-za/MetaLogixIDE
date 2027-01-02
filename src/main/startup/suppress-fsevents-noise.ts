@@ -18,7 +18,8 @@
  * actually suppresses the write is `errorHandler.setOptions({ onError })`
  * — returning `false` skips `logFn`, which is the only path that logs.
  * The declared return type is `void`, but the ErrorHandler explicitly
- * checks `if (result === false) return` before logging, so the cast is safe.
+ * checks `if (result === false) return` before logging, so the cast of the
+ * whole callback is safe.
  */
 import log from 'electron-log/main';
 
@@ -34,7 +35,7 @@ export function installFseventsNoiseFilter(): () => void {
         log.info('[fsevents] native module incompatible under Electron — chokidar falls back to fs.watch; suppressing further errors');
         loggedOnce = true;
       }
-      return false as unknown as void;
+      return false;
     }) as never,
   });
   return () => log.errorHandler.setOptions({ onError: undefined as never });

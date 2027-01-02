@@ -110,7 +110,7 @@ function readyLease() {
     render: () => act(async () => root.render(<BoardLease projectId={target.projectId} revision={target.revision} epoch={target.epoch} covered={false} onSettings={onSettings} />)),
     draw: () => act(async () => { const scheduled = [...callbacks.values()]; callbacks.clear(); for (const draw of scheduled) draw(0); }),
     click: async (name: string) => {
-      const button = [...main.querySelectorAll('button')].find((b) => b.textContent === name);
+      const button = [...main.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
       if (!button || button.disabled) throw new Error(`Unavailable ${name} button`);
       await act(async () => button.click());
     },

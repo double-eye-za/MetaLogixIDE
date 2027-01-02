@@ -20,17 +20,21 @@ vi.mock('@renderer/api', () => ({
   },
 }));
 
+let withoutChat: { chat?: false } = {};
 vi.mock('@renderer/metaproject/session', () => ({
   useOptionalMetaprojectSession: () => ({
-    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://projects.metalogix.solutions', configuredOrigin: 'https://projects.metalogix.solutions', actor: { id: 1, username: 'willie' } },
+    snapshot: { phase: 'signed-in', epoch: 1, origin: 'https://metaproject.co.za', configuredOrigin: 'https://metaproject.co.za', actor: { id: 1, username: 'willie' }, ...withoutChat },
     chatGeneration: 0,
     current: () => ({ epoch: 1 }),
   }),
 }));
 
+const { api } = await import('@renderer/api');
 const { ChannelJumper } = await import('@renderer/components/ChannelJumper');
 
 beforeEach(() => {
+  withoutChat = {};
+  vi.mocked(api.invoke).mockClear();
   channelsResponse.channels = [
     { id: 10, project_id: 42, name: 'frontend', is_private: false },
     { id: 11, project_id: 42, name: 'backend', is_private: false },
@@ -41,6 +45,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); });
 
 describe('ChannelJumper', () => {
+  it('says that the server has no chat instead of asking for channels', () => {
+    withoutChat = { chat: false };
+    render(<ChannelJumper onPickChannel={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole('status').textContent).toContain('no team chat');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('No channels match.')).toBeNull();
+    expect(api.invoke).not.toHaveBeenCalled();
+  });
+
   it('renders every visible channel after loading', async () => {
     render(<ChannelJumper onPickChannel={() => {}} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByText('frontend')).toBeTruthy());

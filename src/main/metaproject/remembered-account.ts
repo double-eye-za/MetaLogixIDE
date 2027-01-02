@@ -1,7 +1,8 @@
 /** Profile-authorized, origin-bound Keychain grants; legacy credentials are never read. */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { accountId, parseMetaprojectOrigin, type MetaprojectOrigin, type PersistenceWarning } from '@shared/metaproject-contract';
+import { accountId, accountUid, parseMetaprojectOrigin, type MetaprojectOrigin, type PersistenceWarning } from '@shared/metaproject-contract';
+import { EARLIER_METAPROJECT_ADDRESSES, METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { decodeStoredSecret, encodeStoredSecret } from '@main/credential-encoding';
 import type { MetaprojectKeyring } from './ipc-handlers';
 import type { Credentials } from './web-session';
@@ -10,7 +11,7 @@ const service = 'metaIDE.metaproject.web.v1';
 const legacyService = 'metaIDE.metaproject';
 const keyringDeadlineMs = 3_000;
 const timeout = Symbol('keyring deadline');
-const grantSchema = z.object({ grantId: z.uuid(), origin: z.string(), actorId: accountId });
+const grantSchema = z.object({ grantId: z.uuid(), origin: z.string(), actorId: z.union([accountId, accountUid]) });
 const secretSchema = grantSchema.extend({ username: z.string().trim().min(1).max(254), password: z.string().min(1).max(256) });
 export type RememberedGrant = Omit<z.output<typeof grantSchema>, 'origin'> & { readonly origin: MetaprojectOrigin };
 export type GrantSave = { remembered: true } | { remembered: false; warning?: PersistenceWarning };
@@ -26,6 +27,14 @@ async function bounded<T>(work: Promise<T>): Promise<T | typeof timeout> {
   const deadline = new Promise<typeof timeout>(resolve => { timer = setTimeout(() => resolve(timeout), keyringDeadlineMs); });
   try { return await Promise.race([work, deadline]); }
   finally { clearTimeout(timer); }
+}
+
+/**
+ * A password belongs to the address it was saved for. The one exception is the company's own move,
+ * and only forwards: both ends stand in this release, so no reply of a server can steer it.
+ */
+function savedFor(origin: string, grant: RememberedGrant): boolean {
+  return origin === grant.origin || (grant.origin === METAPROJECT_ADDRESS && EARLIER_METAPROJECT_ADDRESSES.includes(origin));
 }
 
 /** Rotates the profile's one authorized pointer without reusing a secure slot. */
@@ -50,7 +59,7 @@ export class RememberedAccount {
       const decoded = decodeStoredSecret(stored);
       if (decoded.legacy) return null;
       const entry = secretSchema.parse(JSON.parse(decoded.text));
-      if (entry.actorId !== grant.actorId || entry.grantId !== grant.grantId || entry.origin !== grant.origin) return null;
+      if (entry.actorId !== grant.actorId || entry.grantId !== grant.grantId || !savedFor(entry.origin, grant)) return null;
       return { username: entry.username, password: entry.password };
     } catch { return null; }
   }

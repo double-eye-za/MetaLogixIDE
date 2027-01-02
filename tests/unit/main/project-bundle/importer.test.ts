@@ -36,7 +36,7 @@ describe('planImport', () => {
     const bundle = makeBundle();
     const plan = planImport({ bundle, rootPath: '/root', existsSync: () => false } as ImportPlanInput);
     expect(plan.action).toBe('clone');
-    expect(plan.targetPath).toBe('/root/demo');
+    expect(plan.targetPath).toBe(join('/root', 'demo'));
     expect(plan.gitRemoteUrl).toBe('git@github.com:a/b.git');
   });
 
@@ -44,14 +44,14 @@ describe('planImport', () => {
     const bundle = makeBundle();
     const plan = planImport({ bundle, rootPath: '/root', existsSync: () => true } as ImportPlanInput);
     expect(plan.action).toBe('reuse');
-    expect(plan.targetPath).toBe('/root/demo');
+    expect(plan.targetPath).toBe(join('/root', 'demo'));
   });
 
   it('suggests mkdir when there is no git remote and target does not exist', () => {
     const bundle = makeBundle({ gitRemote: null });
     const plan = planImport({ bundle, rootPath: '/root', existsSync: () => false } as ImportPlanInput);
     expect(plan.action).toBe('mkdir');
-    expect(plan.targetPath).toBe('/root/demo');
+    expect(plan.targetPath).toBe(join('/root', 'demo'));
   });
 });
 

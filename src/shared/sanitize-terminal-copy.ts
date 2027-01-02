@@ -21,7 +21,6 @@
  */
 
 // Broad ANSI stripper: CSI, OSC, DCS/APC/PM/SOS, single-char ESC.
-// eslint-disable-next-line no-control-regex
 const ANSI_RE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P_^X][^\x1b]*\x1b\\|[@-Z\\-_])/g;
 
 // Private-use-area characters: BMP PUA + supplementary PUA-A / PUA-B.

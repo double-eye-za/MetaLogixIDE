@@ -1,6 +1,7 @@
 /** Existing application-settings entry for Metaproject account and origin controls. */
 import { useState } from 'react';
 import { parseMetaprojectOrigin, type MetaprojectSessionSnapshot } from '@shared/metaproject-contract';
+import { METAPROJECT_ADDRESS } from '@shared/metaproject-address';
 import { Header } from '@renderer/components/settings/primitives';
 import { failureCopy, mpButton, mpInput } from '@renderer/metaproject/messages';
 import { AccountStatus, useMetaprojectSession, useSignInIntent } from '@renderer/metaproject/session';
@@ -29,7 +30,7 @@ function AccountControls({ snapshot }: { snapshot: MetaprojectSessionSnapshot })
   const text = draft?.from === origin ? draft.value : origin;
   const pending = confirm?.epoch === snapshot.epoch ? confirm : undefined;
   const maySignOut = snapshot.phase === 'signed-in' || (snapshot.phase === 'signed-out' && !!snapshot.warning);
-  const transitioning = snapshot.phase === 'restoring' || snapshot.phase === 'signing-in';
+  const transitioning = snapshot.phase === 'restoring' || snapshot.phase === 'signing-in' || snapshot.phase === 'needs-code';
 
   async function save(newOrigin: string, epoch: number) {
     if (current()?.epoch !== epoch) return;
@@ -52,11 +53,11 @@ function AccountControls({ snapshot }: { snapshot: MetaprojectSessionSnapshot })
     }}>
       <label className="block">Service origin<input className={mpInput} maxLength={2048} disabled={busy || transitioning}
         data-testid="metaproject-base-url" value={text} onChange={(event) => { setConfirm(undefined); setDraft({ from: origin, value: event.target.value }); }} /></label>
-      <p className="text-xs text-[--text-muted]">Use the root HTTPS address of your Metaproject service; do not include a project path.</p>
+      <p className="text-xs text-[--text-muted]">The web address of your Metaproject without anything behind it, usually {METAPROJECT_ADDRESS}.</p>
       <button className={mpButton} disabled={busy || transitioning || !!pending} type="submit">Save service origin</button>
     </form>
     {pending && <div className="space-y-2" role="group" aria-label="Confirm service origin change">
-      <p className="break-words">Switch to {pending.origin}? This signs you out and forgets remembered sign-in. Existing assignments are not moved to the new origin.</p>
+      <p className="break-words">Switch to {pending.origin}? This signs you out and forgets remembered sign-in. Folders keep the links they have.</p>
       <div className="flex flex-wrap gap-2">
         <button className={mpButton} onClick={() => setConfirm(undefined)}>Cancel origin change</button>
         <button className={mpButton} onClick={() => void save(pending.origin, pending.epoch)}>Switch origin</button>
