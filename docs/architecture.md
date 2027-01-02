@@ -2039,6 +2039,10 @@ Rules:
   mode.
 - A closed lid on battery still sleeps the Mac. The popover says so.
 
+### New versions
+
+New versions of the IDE come from GitHub Releases. `src/main/updates/update-service.ts` holds the states and knows nothing of Electron, `install.ts` connects it to electron-updater, and `updates:changed` tells every window. A look nobody asked for fails quietly. A download that runs or is done is never given up for a newer look.
+
 ### Agent bus
 
 The agent bus is a loopback MCP service in the main process. It gives

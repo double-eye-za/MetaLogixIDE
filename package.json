@@ -164,6 +164,7 @@
     "better-sqlite3": "13.2.0",
     "chokidar": "^3.6.0",
     "electron-log": "^5.4.4",
+    "electron-updater": "6.8.12",
     "fuse.js": "^7.0.0",
     "highlight.js": "^11.11.1",
     "katex": "^0.19.1",

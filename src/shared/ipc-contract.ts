@@ -11,6 +11,7 @@ import type { SetProjectAgentChatRequest } from './agent-chat';
 import type { AppFileDragPayload, ClipboardImageResult, ResolveAppFileResult, StageFileRequest, StageResult } from './terminal-drop-contract';
 import type { TasksDiscovery } from './tasks-contract';
 import type { UsageSnapshot } from './usage-contract';
+import type { UpdateInstallResult, UpdateState } from './updates-contract';
 import type { KeepAwakeDarkenResult, KeepAwakeStartRequest, KeepAwakeStartResult, KeepAwakeState } from './keep-awake-contract';
 import type { PrimarySessionInspection, StopPrimarySessionRequest, StopPrimarySessionResult } from './unload-session-contract';
 import type { FleetEntry, P2PSettings, P2PSettingsView } from './p2p-contract';
@@ -727,6 +728,13 @@ export interface IpcContract extends MetaprojectIpc {
     };
   };
 
+  // new versions of the IDE
+  'updates:get':       { request: undefined; response: UpdateState };
+  'updates:check':     { request: undefined; response: UpdateState };
+  'updates:download':  { request: undefined; response: UpdateState };
+  'updates:install':   { request: { confirmed: boolean }; response: UpdateInstallResult };
+  'updates:open-page': { request: undefined; response: { ok: true } };
+
   // keep-awake (macOS only; off darwin start/darken return 'unsupported')
   'keep-awake:get':    { request: undefined; response: KeepAwakeState };
   'keep-awake:start':  { request: KeepAwakeStartRequest; response: KeepAwakeStartResult };
@@ -802,6 +810,7 @@ export interface IpcEvents extends MetaprojectEvents {
    */
   'app:open-file-request':  { path: string };
   /** Keep-awake state changed (start, re-start, stop, expiry, quit); sent to every window. */
+  'updates:changed':        UpdateState;
   'keep-awake:changed':     KeepAwakeState;
   /** Both darken actions (`pmset displaysleepnow`, ScreenSaverEngine) failed; keep-awake stays on. */
   'keep-awake:darken-failed': Record<string, never>;

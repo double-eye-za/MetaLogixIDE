@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'agent_bus_shell_integration':   true,
   'agent_chat_enabled':            true,
   'restore_shells_on_launch':      false,
+  'updates_check_automatically':   true,
 };
 
 type MetaprojectPrivateKey = 'metaproject_restore_grant_v1' | 'metaproject_legacy_assignments_v1' | 'metaproject_moved_origins_v1';

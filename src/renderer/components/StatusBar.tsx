@@ -13,6 +13,7 @@ import type { ShortcutPlatform } from '@renderer/shortcut-contract';
 import { SHORTCUT_COPY } from '@renderer/shortcut-copy';
 import { RUNTIME_SHORTCUT_PLATFORM, useShortcutPlatform } from '@renderer/shortcut-platform';
 import type { KeepAwakeControls } from '@renderer/hooks/useKeepAwake';
+import { UPDATE_COPY, UPDATE_TESTIDS, type UpdateState } from '@shared/updates-contract';
 import { KeepAwakeChip } from './KeepAwakeChip';
 import { MetaprojectChip } from './MetaprojectChip';
 import { TicketChip } from '@renderer/metaproject/TicketChip';
@@ -50,6 +51,9 @@ interface StatusBarProps {
    *  button is hidden. A visible entry point here makes the dialog
    *  discoverable to users who don't know the command palette shortcut. */
   readonly onReportFeedback?: (() => void) | null;
+  /** What is known about a newer version. It stands at the version number, which opens the dialog about it. */
+  readonly updates?: UpdateState | null;
+  readonly onOpenUpdates?: (() => void) | null;
 }
 
 /**
@@ -67,7 +71,7 @@ const GIVES_WAY_SOON = 'shrink-[99999]';
 const WHOLE_ITEMS = "min-w-0 h-5 flex flex-wrap items-center overflow-hidden whitespace-nowrap [&>*]:h-5 before:h-5 before:content-['']";
 
 /** The window's bottom bar: project, metaproject binding, ticket of the branch, active agent, git branch, shells chip, port chips, the ⌘K palette hint and the app version. */
-export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activeAgent, activeAgentState, activeShellIndex = 0, onOpenProjectSettings, onOpenTicket, onReportFeedback }: StatusBarProps): React.JSX.Element {
+export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activeAgent, activeAgentState, activeShellIndex = 0, onOpenProjectSettings, onOpenTicket, onReportFeedback, updates, onOpenUpdates }: StatusBarProps): React.JSX.Element {
   const { status: localGit } = useGitStatus(project?.id ?? null);
   const git = { ...localGit, changedCount: Object.keys(localGit.files).length };
   const showPorts = useShowStatusBarPorts();
@@ -80,6 +84,7 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
   // they're running when they hit a bug or file feedback. Cached for the
   // session — a version bump requires a relaunch anyway.
   const [version, setVersion] = useState<string>('');
+  const newer = updates ? UPDATE_COPY.chip(updates) : null;
   useEffect(() => {
     void api.invoke('app:get-version', undefined as never).then(({ version }) => setVersion(version)).catch(() => {});
   }, []);
@@ -133,6 +138,12 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
           ))}
         </span>
       )}
+      {newer && onOpenUpdates && (
+        <button type="button" onClick={onOpenUpdates} data-testid={UPDATE_TESTIDS.chip} title={UPDATE_COPY.title}
+          className="pressable order-last shrink-0 rounded-md bg-[--accent-soft] px-1.5 text-[--accent-soft-text] hover:brightness-125">
+          {newer}
+        </button>
+      )}
       <span className={`ml-auto justify-end gap-x-3 opacity-70 ${WHOLE_ITEMS} ${GIVES_WAY_FIRST}`}>
         {onReportFeedback && (
           <button
@@ -150,7 +161,9 @@ export function StatusBar({ project, aliveCount, onOpenPalette, keepAwake, activ
         {version && (
           <span className="flex items-center gap-3">
             <span className="opacity-40">·</span>
-            <span className="opacity-80" title={`MetaLogix IDE ${version}`}>v{version}</span>
+            {onOpenUpdates
+              ? <button type="button" onClick={onOpenUpdates} data-testid={UPDATE_TESTIDS.version} title={`MetaLogix IDE ${version}: ${UPDATE_COPY.check}`} className="pressable opacity-80 hover:text-[--text]">v{version}</button>
+              : <span className="opacity-80" title={`MetaLogix IDE ${version}`}>v{version}</span>}
           </span>
         )}
       </span>
