@@ -147,7 +147,7 @@ test('one assignment sign-in opens the real Board, edits a card, drives Chat and
     await expect.poll(() => attachedGuests(app)).toBe(0);
     const signInPrompt = win.getByRole('dialog', { name: 'Sign in to Metaproject' });
     await expect(win.getByText('Signed out of Metaproject.').first()).toBeVisible();
-    await signInPrompt.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await signInPrompt.getByRole('button', { name: 'Not now', exact: true }).click();
     await expect(win.getByText('Signed out of Metaproject.').first()).toBeVisible();
     await expect(win.getByText('Fixture Socket.IO update', { exact: true })).toHaveCount(0);
     await expect.poll(() => originA.state.sockets).toBe(0);
