@@ -28,6 +28,7 @@
     "dist:win": "electron-vite build && electron-builder --win --x64 && pnpm rebuild:electron",
     "dist:linux": "electron-vite build && electron-builder --linux --x64 && pnpm rebuild:electron",
     "dist:all": "node scripts/dist-all.mjs && pnpm rebuild:electron",
+    "release": "node scripts/release.mjs",
     "gen:icons": "node scripts/gen-icons.mjs",
     "postinstall": "install-electron && (test -d node_modules/node-pty/prebuilds/darwin-arm64 && chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper || true) && pnpm rebuild:electron"
   },
@@ -35,6 +36,11 @@
     "appId": "com.metalogix.metaide",
     "productName": "MetaLogix IDE",
     "afterPack": "scripts/sign-macos-bundle.mjs",
+    "publish": {
+      "provider": "github",
+      "owner": "double-eye-za",
+      "repo": "MetaLogixIDE"
+    },
     "directories": {
       "output": "dist"
     },
@@ -99,7 +105,7 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "identity": null,
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "MetaLogix-IDE-${version}-${arch}.${ext}"
     },
     "dmg": {
       "sign": false,
@@ -120,10 +126,10 @@
           ]
         }
       ],
-      "artifactName": "${productName}-${version}-${arch}-setup.${ext}"
+      "artifactName": "MetaLogix-IDE-${version}-${arch}-setup.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-${arch}-portable.${ext}"
+      "artifactName": "MetaLogix-IDE-${version}-${arch}-portable.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -146,7 +152,7 @@
         }
       ],
       "category": "Development",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "MetaLogix-IDE-${version}-${arch}.${ext}"
     }
   },
   "dependencies": {
