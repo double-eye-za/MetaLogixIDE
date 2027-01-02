@@ -6,6 +6,7 @@ import { MetaprojectSessionProvider } from '@renderer/metaproject/session';
 import { TicketBranchDialog } from '@renderer/metaproject/TicketBranchDialog';
 import type { LinkedFolder } from '@renderer/metaproject/useTickets';
 import type { MetaprojectTicket } from '@shared/metaproject-contract';
+import type { BranchOption } from '@shared/worktree-types';
 
 const bridge = vi.hoisted(() => ({ invoke: vi.fn(), on: vi.fn(() => () => {}) }));
 const toast = vi.hoisted(() => vi.fn());
@@ -25,9 +26,9 @@ const settle = (ms = 0) => act(async () => { await new Promise((resolve) => setT
 const field = (id: string) => screen.getByTestId(id) as HTMLInputElement;
 const type = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
 
-async function show() {
+async function show(branches?: ReadonlyMap<string, readonly BranchOption[]>) {
   const fns = { onClose: vi.fn(), onCreated: vi.fn(), onOpenProject: vi.fn() };
-  render(<MetaprojectSessionProvider><TicketBranchDialog folder={folder} {...fns} /></MetaprojectSessionProvider>);
+  render(<MetaprojectSessionProvider><TicketBranchDialog folder={folder} branches={branches} {...fns} /></MetaprojectSessionProvider>);
   await settle();
   return fns;
 }
@@ -176,4 +177,50 @@ it('says why when this folder cannot have worktrees', async () => {
   await show();
   await choose('BIL-7');
   expect(screen.getByRole('alert').textContent).toBe('Worktrees need git 2.36 or later');
+});
+
+const branchOf = (key: string, name: string, checkedOutAt: string | null) => new Map([[`id-${key}`, [{ name, checkedOutAt }]]]);
+
+it('opens the folder of the branch a ticket already has instead of making a second one', async () => {
+  const { onClose, onOpenProject } = await show(branchOf('BIL-7', 'feat/bil-7-due', '/seven/.worktrees/feat-bil-7-due'));
+  expect(screen.getByRole('button', { name: /BIL-7/ }).textContent).toContain(C.hasBranch);
+  expect(screen.getByRole('button', { name: /BIL-9/ }).textContent).not.toContain(C.hasBranch);
+  await choose('BIL-7');
+  expect(screen.getByRole('dialog').textContent).toContain('feat/bil-7-due');
+  fireEvent.click(screen.getByRole('button', { name: C.openBranch('feat/bil-7-due') }));
+  await settle();
+  expect(sent('git:worktrees-open')).toEqual([{ projectId: 7, path: '/seven/.worktrees/feat-bil-7-due' }]);
+  expect(onOpenProject).toHaveBeenCalledWith({ id: 9 });
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(order()).toEqual(['git:worktrees-open']);
+});
+
+it('gives a branch without a folder one, and leaves the ticket where it is', async () => {
+  await show(branchOf('BIL-7', 'feat/bil-7-due', null));
+  await choose('BIL-7');
+  fireEvent.click(screen.getByRole('button', { name: C.openBranch('feat/bil-7-due') }));
+  await settle();
+  expect(sent('git:worktrees-create')).toEqual([{ projectId: 7, branch: { mode: 'existing', name: 'feat/bil-7-due' }, path: '/seven/.worktrees/feat-bil-7-due' }]);
+  expect(order()).toEqual(['git:worktrees-create', 'git:worktrees-open']);
+});
+
+it('only says so when that branch is the one in front of you', async () => {
+  answers['git:worktrees-list'] = () => ({ ...list, head: { ...list.head, branch: 'feat/bil-7-due' } });
+  await show(branchOf('BIL-7', 'feat/bil-7-due', '/seven'));
+  await choose('BIL-7');
+  expect(screen.getByRole('dialog').textContent).toContain(C.branchHere);
+  expect(screen.queryByRole('button', { name: C.openBranch('feat/bil-7-due') })).toBeNull();
+  await submit();
+  expect(sent('git:worktrees-create')).toHaveLength(1);
+});
+
+it('explains it when the folder of that branch can not be made', async () => {
+  answers['git:worktrees-create'] = () => ({ kind: 'git-error', message: 'fatal: no space left' });
+  const { onClose } = await show(branchOf('BIL-7', 'feat/bil-7-due', null));
+  await choose('BIL-7');
+  fireEvent.click(screen.getByRole('button', { name: C.openBranch('feat/bil-7-due') }));
+  await settle();
+  expect(screen.getByRole('alert').textContent).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(order()).toEqual(['git:worktrees-create']);
 });

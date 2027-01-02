@@ -1,12 +1,14 @@
 /** The way from the branch list to a new branch for a ticket. */
 import { useState } from 'react';
 import type { Project } from '@shared/types';
+import type { BranchOption } from '@shared/worktree-types';
 import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS } from './ticket-copy';
 import { TicketBranchDialog } from './TicketBranchDialog';
 import type { LinkedFolder } from './useTickets';
 
 interface Props {
   readonly folder: LinkedFolder;
+  readonly branches: ReadonlyMap<string, readonly BranchOption[]>;
   readonly onCreated: () => void;
   readonly onOpenProject: (project: Project) => unknown;
 }

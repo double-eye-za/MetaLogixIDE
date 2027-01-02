@@ -129,3 +129,16 @@ it('shows where the ticket of a branch stands, opens it, and has its menu', asyn
   fireEvent.contextMenu(screen.getByRole('button', { name: /^Open ticket BIL-7/ }));
   expect(screen.getByRole('menuitem', { name: 'Move to In progress' })).toBeTruthy();
 });
+
+it('knows which tickets have a branch already, also under a number from before', async () => {
+  branches[7] = ['main', 'fix/old-4'];
+  find = () => ({ ok: true, value: [{ asked: 'OLD-4', ticket: ticket('BIL-9') }] });
+  const usual = bridge.invoke.getMockImplementation();
+  bridge.invoke.mockImplementation(async (channel: string, request: object) => channel === 'metaproject:tickets-list'
+    ? { ok: true, value: { here: [ticket('BIL-7'), ticket('BIL-9')], elsewhere: [] } } : usual?.(channel, request));
+  await show();
+  fireEvent.click(screen.getByTestId(TICKET_TESTIDS.fromTicket));
+  await settle();
+  expect(document.querySelector('[role=dialog] [data-ticket="BIL-9"]')?.textContent).toContain(TICKET_COPY.hasBranch);
+  expect(document.querySelector('[role=dialog] [data-ticket="BIL-7"]')?.textContent).not.toContain(TICKET_COPY.hasBranch);
+});

@@ -91,6 +91,14 @@ function BranchesSection({ projectId, folder, alone, youInitials, youLabel, onOp
   const [refreshToken, setRefreshToken] = useState(0);
   const keyOf = useMemo(() => new Map(branches.map(({ name }) => [name, ticketKeyOf(name)])), [branches]);
   const { tickets, offered, refresh: refreshTickets } = useTickets(folder, branches.length ? [...keyOf.values()].filter((key) => key !== undefined) : null);
+  const branchesOf = useMemo(() => {
+    const all = new Map<string, BranchOption[]>();
+    for (const branch of branches) {
+      const id = tickets.get(keyOf.get(branch.name) ?? '')?.id;
+      if (id !== undefined) all.set(id, [...(all.get(id) ?? []), branch]);
+    }
+    return all;
+  }, [branches, tickets, keyOf]);
 
   useEffect(() => {
     if (projectId == null) { setLoading(false); setBranches([]); setStatus(null); setError(null); return; }
@@ -127,7 +135,7 @@ function BranchesSection({ projectId, folder, alone, youInitials, youLabel, onOp
     <div className="px-3 py-2 flex items-center justify-between gap-2">
       <span className="text-[10px] uppercase tracking-wider text-[--text-muted] font-semibold">Branches</span>
       <div className="flex items-center gap-1">
-        {folder && offered && onOpenProject && <TicketBranchStart folder={folder} onCreated={reload} onOpenProject={onOpenProject} />}
+        {folder && offered && onOpenProject && <TicketBranchStart folder={folder} branches={branchesOf} onCreated={reload} onOpenProject={onOpenProject} />}
         <button type="button" aria-label="Refresh branches" title="Refresh" onClick={reload}
           className="min-h-6 min-w-6 rounded-md border border-[--border] bg-[--surface-active] hover:bg-[--panel-strong] text-[--text] text-xs px-2 focus-visible:ring-2 focus-visible:ring-[--accent]">↻</button>
       </div>

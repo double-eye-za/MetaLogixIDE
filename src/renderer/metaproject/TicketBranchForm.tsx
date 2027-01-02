@@ -9,7 +9,9 @@ import { WORKTREES_COPY } from '@renderer/worktrees-copy';
 import type { MetaprojectTicket } from '@shared/metaproject-contract';
 import { BRANCH_TYPES, branchType, suggestBranchName, withBranchType, type BranchType } from '@shared/ticket-branch-name';
 import type { Project } from '@shared/types';
+import type { BranchOption } from '@shared/worktree-types';
 import { TICKET_COPY as COPY, TICKET_TESTIDS as IDS } from './ticket-copy';
+import { TicketBranches, useOpenBranch } from './TicketBranches';
 import { dialogButton, TicketDialogFrame } from './TicketDialogFrame';
 import { TicketStatus } from './TicketStatus';
 import { isNotStarted, useStartTicket } from './useStartTicket';
@@ -18,25 +20,30 @@ interface Props {
   readonly projectId: number;
   readonly list: OkList;
   readonly ticket: MetaprojectTicket;
+  /** What there is for this ticket already. */
+  readonly branches: readonly BranchOption[];
   readonly onBack: () => void;
   readonly onClose: () => void;
   readonly onCreated: () => void;
   readonly onOpenProject: (project: Project) => unknown;
 }
 
-export function TicketBranchForm({ projectId, list, ticket, onBack, onClose, onCreated, onOpenProject }: Props): React.JSX.Element {
+export function TicketBranchForm({ projectId, list, ticket, branches, onBack, onClose, onCreated, onOpenProject }: Props): React.JSX.Element {
   const start = useStartTicket(projectId);
   const notStarted = isNotStarted(ticket);
   const [move, setMove] = useState(true);
   const form = useWorktreeCreateForm(projectId, list, { name: suggestBranchName('feat', ticket), openAfter: true });
-  const { pending, problem, submit } = useWorktreeCreate({
+  const existing = useOpenBranch({ projectId, list, onClose, onCreated, onOpenProject });
+  const create = useWorktreeCreate({
     projectId, form, onClose, onCreated, onOpenProject, explain: gitRefusal,
     // The branch comes first: a ticket in progress without one would be the worse half.
     // A no to moving it is worth a message, but it stops nothing.
     beforeOpen: notStarted && move ? () => start(ticket, COPY.notMoved(ticket.key)) : undefined,
   });
+  const pending = create.pending || existing.opening;
+  const problem = create.problem ?? existing.problem;
   return <TicketDialogFrame title={COPY.dialogTitle} busy={pending} onClose={onClose}>
-    <form onSubmit={(event) => { void submit(event); }} className="space-y-4">
+    <form onSubmit={(event) => { void create.submit(event); }} className="space-y-4">
       <div className="flex items-start gap-3 rounded-md border border-[--border] px-3 py-2">
         <div className="min-w-0 flex-1">
           <p className="break-words">{ticket.title}</p>
@@ -45,13 +52,14 @@ export function TicketBranchForm({ projectId, list, ticket, onBack, onClose, onC
         </div>
         <button type="button" onClick={onBack} disabled={pending} className="shrink-0 rounded text-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[--accent] disabled:opacity-50">{COPY.chooseAnother}</button>
       </div>
+      <TicketBranches branches={branches} here={list.head.branch} disabled={pending} onOpen={(branch) => void existing.open(branch)} />
       <NameFields form={form} pending={pending} />
       <Checkbox testId={IDS.openAfter} label={COPY.openAfter} checked={form.openAfter} disabled={pending} onChange={form.setOpenAfter} />
       {notStarted && <Checkbox testId={IDS.move} label={COPY.move} checked={move} disabled={pending} onChange={setMove} />}
       {problem && <p role="alert" className="text-[--danger] break-words">{problem}</p>}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <button type="button" onClick={onClose} disabled={pending} className={`${dialogButton} bg-[--panel-strong]`}>{COPY.cancel}</button>
-        <button type="submit" data-testid={IDS.branchSubmit} disabled={pending} className={`${dialogButton} bg-[color:var(--accent)] text-[--accent-text]`}>{pending ? COPY.creating : COPY.create}</button>
+        <button type="submit" data-testid={IDS.branchSubmit} disabled={pending} className={`${dialogButton} bg-[color:var(--accent)] text-[--accent-text]`}>{create.pending ? COPY.creating : COPY.create}</button>
       </div>
     </form>
   </TicketDialogFrame>;
